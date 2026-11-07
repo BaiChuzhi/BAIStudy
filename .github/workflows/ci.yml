@@ -1,0 +1,123 @@
+name: CI
+
+# The gate runs on every push and pull request. Luma Study is a Windows
+# desktop app: the focus lock (kiosk + always-on-top), the media pause
+# probe (Windows SMTC) and the window chrome can only be verified on
+# Windows, so the runner is Windows — not Linux with xvfb.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# ELECTRON_RUN_AS_NODE makes electron run as plain Node instead of as the
+# app — the renderer then dies on `ipcMain is undefined`. It is a
+# documented trap in this project, so it is cleared for every job here
+# rather than left to chance.
+env:
+  ELECTRON_RUN_AS_NODE: ''
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------
+  # Fast gate: the pure logic and the project rules. No Electron, so it
+  # runs in seconds and fails fast on a broken domain function.
+  # ---------------------------------------------------------------------
+  unit:
+    name: unit + visual rules
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # The unit tests use node:test's own glob support, which needs
+          # Node >= 22.6.
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Report the toolchain
+        run: |
+          node --version
+          npm --version
+          echo "ELECTRON_RUN_AS_NODE=[$env:ELECTRON_RUN_AS_NODE]"
+
+      - name: Visual rules guard
+        run: npm run test:guard
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Storage contract (ADR-001)
+        # The ADR-001 storage contract is still being implemented, so this
+        # gate reports its state without blocking the build yet. It becomes
+        # blocking the moment the contract lands — flip this to a plain
+        # `run:` once `npm run test:contract` is green.
+        continue-on-error: true
+        run: npm run test:contract
+
+  # ---------------------------------------------------------------------
+  # The end-to-end suites. One job per suite: each job gets its own
+  # runner VM, so the focus lock can take over the screen without
+  # fighting the other suites, and a failure in one suite does not hide
+  # the others.
+  # ---------------------------------------------------------------------
+  e2e:
+    name: e2e (${{ matrix.suite }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - ui
+          - modules
+          - programs
+          - studio
+          - modes
+          - game
+          - storage
+          - features
+          - focus
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sanity check the electron binary
+        run: |
+          if (-not (Test-Path "node_modules\electron\dist\electron.exe")) {
+            Write-Error "electron.exe is missing - npm ci did not fetch the binary"
+            exit 1
+          }
+          Write-Output "electron binary: OK"
+
+      - name: Run the ${{ matrix.suite }} suite
+        # run-suite.js fingerprints the shared %APPDATA% profiles before
+        # the run and compares them afterwards, so a suite that writes
+        # into a profile it does not own fails here instead of quietly
+        # destroying a save.
+        run: node test/run-suite.js --only ${{ matrix.suite }}
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.suite }}
+          path: test/shots/
+          if-no-files-found: ignore
+          retention-days: 7
