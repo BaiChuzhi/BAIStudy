@@ -33,8 +33,7 @@ function readDict(file) {
   const from = begin + marker.length;
   const end = src.indexOf('\n  };', from);
   if (end < 0) throw new Error('cannot find the end of the dictionary literal');
-  const literal = src.slice(from, end + 4);   // includes the closing brace
-  // eslint-disable-next-line no-eval
+  const literal = src.slice(from, end + 4); // includes the closing brace
   return eval('(' + literal + ')');
 }
 
@@ -51,7 +50,9 @@ function main() {
   const baseSet = new Set(baseKeys);
 
   let failed = false;
-  console.log(`i18n-parity: ${languages.length} languages — ${base} carries ${baseKeys.length} keys`);
+  console.log(
+    `i18n-parity: ${languages.length} languages — ${base} carries ${baseKeys.length} keys`,
+  );
   for (const lang of others) {
     const keys = Object.keys(dict[lang]);
     const set = new Set(keys);

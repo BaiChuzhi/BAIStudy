@@ -51,18 +51,53 @@ const EMOJI_ESCAPED =
   /\\(?:u\{1F[0-9A-Fa-f]{3}\}|u1F[0-9A-Fa-f]{3}|u\{?26[0-9A-Fa-f]{2}\}|u\{?27[0-9A-Fa-f]{2}\})/g;
 
 /**
- * Reviewed exceptions. `line` is 1-based; `match` is the exact offending
- * text, so a file that grows must be re-reviewed rather than silently
- * inheriting the exemption.
+ * Reviewed exceptions.
+ *
+ * An entry exempts ONE exact character sequence in ONE file. It is not a
+ * range exemption: if the offending line carries a single character more
+ * than the entry lists, the line is reported again. Adding a star next to
+ * the allowed stars must fail — that is the whole point of the list.
+ *
+ * Every entry records why it is legal, which module owns it, and when the
+ * exemption must be dropped, so the next person can judge it instead of
+ * guessing.
  */
 const EMOJI_ALLOWLIST = [
   {
     file: 'renderer/js/modules/garden/index.js',
     match: '★★★☆☆☆',
-    reason: 'star rating glyphs used as text content for the level star row, not a functional icon',
+    module: 'garden (词语花园)',
+    reason:
+      'the level star row renders the stars as text content (a rating), not as a functional ' +
+      'button/nav/status icon, so the "no emoji as a UI icon" rule does not apply to it',
     ticket: 'QA-001',
+    removeWhen:
+      'the star row is replaced by an SVG icon set (or another project icon library) — ' +
+      'then this entry must be deleted, not left to rot',
   },
 ];
+
+/**
+ * Is this line exempt?
+ *
+ * The exemption holds only when the emoji ON THE LINE are exactly the
+ * emoji the entry lists — same characters, same multiplicities, nothing
+ * more. A line that adds one more character loses its exemption.
+ */
+function isAllowed(relative, line) {
+  const found = findEmoji(line);
+  if (!found.length) return false;
+
+  return EMOJI_ALLOWLIST.some((entry) => {
+    if (entry.file !== relative) return false;
+    const allowed = Array.from(entry.match);
+    if (allowed.length !== found.length) return false;
+    // same multiset of characters
+    const a = allowed.slice().sort().join('');
+    const b = found.slice().sort().join('');
+    return a === b;
+  });
+}
 
 /* ------------------------------------------------------------------ */
 /* Rule 2 — purple to pink gradient (P1)                              */
@@ -109,20 +144,29 @@ function walk(dir, out) {
   return out;
 }
 
-function collectFiles() {
+function collectFiles(roots) {
   const files = [];
-  for (const dir of SCAN_DIRS) {
-    const full = path.join(ROOT, dir);
-    if (fs.existsSync(full)) walk(full, files);
+  const custom = roots && roots.length;
+  const dirs = custom ? roots : SCAN_DIRS;
+  let base = ROOT;
+  for (const dir of dirs) {
+    const full = path.isAbsolute(dir) ? dir : path.join(ROOT, dir);
+    if (!fs.existsSync(full)) continue;
+    if (fs.statSync(full).isDirectory()) {
+      if (custom) base = full;
+      walk(full, files);
+    } else if (EXTENSIONS.has(path.extname(full))) files.push(full);
   }
-  for (const file of SCAN_FILES) {
-    const full = path.join(ROOT, file);
-    if (fs.existsSync(full)) files.push(full);
+  if (!custom) {
+    for (const file of SCAN_FILES) {
+      const full = path.join(ROOT, file);
+      if (fs.existsSync(full)) files.push(full);
+    }
   }
-  return files.sort();
+  return { files: files.sort(), base };
 }
 
-const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
+const rel = (p, base) => path.relative(base || ROOT, p).split(path.sep).join('/');
 
 function findEmoji(line) {
   const hits = [];
@@ -134,31 +178,26 @@ function findEmoji(line) {
   return hits;
 }
 
-function main() {
+function main(roots) {
   const findings = [];
-  const files = collectFiles();
+  const { files, base } = collectFiles(roots);
 
   for (const file of files) {
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-    const relative = rel(file);
+    const relative = rel(file, base);
 
     lines.forEach((line, index) => {
       const lineNo = index + 1;
 
       // Rule 1 — emoji
       const emoji = findEmoji(line);
-      if (emoji.length) {
-        const allowed = EMOJI_ALLOWLIST.some(
-          (a) => a.file === relative && a.match && line.includes(a.match),
-        );
-        if (!allowed) {
-          findings.push({
-            rule: 'P0 emoji-as-icon',
-            file: relative,
-            line: lineNo,
-            detail: `found ${emoji.map((e) => JSON.stringify(e)).join(', ')} — use the project icon set instead`,
-          });
-        }
+      if (emoji.length && !isAllowed(relative, line)) {
+        findings.push({
+          rule: 'P0 emoji-as-icon',
+          file: relative,
+          line: lineNo,
+          detail: `found ${emoji.map((e) => JSON.stringify(e)).join(', ')} — use the project icon set instead`,
+        });
       }
 
       // Rule 2 — purple to pink
@@ -195,7 +234,10 @@ function main() {
       `guard-visual-rules: ${EMOJI_ALLOWLIST.length} reviewed emoji exception(s) registered`,
     );
     for (const a of EMOJI_ALLOWLIST) {
-      console.log(`  - ${a.file} (${a.ticket}): ${a.reason}`);
+      console.log(`  - ${a.file} (${a.ticket}) — module: ${a.module}`);
+      console.log(`      allowed: ${a.match}`);
+      console.log(`      why    : ${a.reason}`);
+      console.log(`      drop it: ${a.removeWhen}`);
     }
   }
 
@@ -211,4 +253,6 @@ function main() {
   process.exit(1);
 }
 
-main();
+// Scan roots can be given as arguments so the gate can be exercised against
+// a fixture directory (that is how its own tests prove it still bites).
+main(process.argv.slice(2));
