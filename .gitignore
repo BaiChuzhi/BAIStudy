@@ -1,0 +1,61 @@
+# ---- dependencies -------------------------------------------------------
+node_modules/
+
+# ---- build output -------------------------------------------------------
+dist/
+release/
+release-installer/
+out/
+build/
+*.tsbuildinfo
+
+# ---- test artifacts -----------------------------------------------------
+# Screenshots produced by test/smoke.js and the e2e-*.js runs.
+test/shots/
+# Screenshots produced by test/e2e-*.js runs.
+test/**/*.png
+# Playwright / temp profiles used by e2e runs.
+test/.tmp/
+test/tmp/
+
+# ---- secrets ------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# ---- logs & scratch -----------------------------------------------------
+*.log
+*.tmp
+*.ts
+!*.d.ts
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+coverage/
+.nyc_output/
+
+# ---- editor / OS --------------------------------------------------------
+.idea/
+.vscode/
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~
+
+# ---- WorkBuddy local session state --------------------------------------
+# NOTE: .workbuddy/memory/*.md is deliberately TRACKED (see ADR note in
+# CONTRIBUTING.md) — it holds hard-won local pitfalls that are worthless
+# in a personal notes file but critical for anyone rebuilding this project.
+# Only the transient/session state is ignored.
+.workbuddy/session/
+.workbuddy/tmp/
+.workbuddy/cache/
+.workbuddy/logs/
+.workbuddy/*.json
+.workbuddy/*.db

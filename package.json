@@ -1,0 +1,58 @@
+{
+  "name": "luma-study",
+  "productName": "Luma Study",
+  "version": "2.0.0",
+  "description": "A calm, modular desktop learning workspace: 27 capabilities, a flashcard engine, focus lock, micro learning and a study-linked game.",
+  "main": "main.js",
+  "author": "Luma",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BaiChuzhi/luma-study.git"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "brand": "node tools/build-brand.js",
+    "assets": "node tools/prepare-assets.js",
+    "test:ui": "electron test/smoke.js",
+    "test:focus": "electron test/e2e-focus.js",
+    "test:features": "electron test/e2e-features.js",
+    "test:modules": "electron test/e2e-modules.js",
+    "test:game": "electron test/e2e-game.js",
+    "test:programs": "electron test/e2e-programs.js",
+    "test:studio": "electron test/e2e-studio.js",
+    "test:modes": "electron test/e2e-modes.js",
+    "test:storage": "electron test/e2e-storage.js",
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test:guard": "node test/guard-visual-rules.js",
+    "test:contract": "node test/storage-contract.js",
+    "test:e2e": "node test/run-suite.js",
+    "test": "npm run test:guard && npm run test:unit && npm run test:e2e",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "electron": "33.4.11",
+    "electron-builder": "^26.18.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0",
+    "prettier": "^3.9.10"
+  },
+  "overrides": {
+    "minimatch": "11.0.5"
+  }
+}

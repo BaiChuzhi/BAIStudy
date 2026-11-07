@@ -1,0 +1,60 @@
+# ---------------------------------------------------------------------
+# Luma Study — Git attributes
+#
+# Two rules matter for this project:
+#   1. Line endings: the repository stores LF, the working tree checks out
+#      CRLF on Windows. Electron/Node tooling and JS files are LF-native.
+#   2. Windows batch files MUST stay CRLF. cmd.exe parses a .bat whose
+#      labels are LF-terminated incorrectly (goto/labels break), so the
+#      two launcher scripts are pinned to CRLF explicitly.
+# ---------------------------------------------------------------------
+
+# Default: treat text files as text and keep them LF everywhere — in the
+# repository AND in the working tree, on every platform. Electron, Node and
+# the renderer are all LF-native, so a single consistent convention beats
+# "native per platform". The two exceptions are pinned below.
+
+# --- Windows batch files: force CRLF both ways ------------------------
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# --- Shell scripts: force LF (they must run under sh/bash) ------------
+*.sh text eol=lf
+
+# --- Binary assets: never touch, never diff ---------------------------
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.bmp binary
+*.mp3 binary
+*.wav binary
+*.mp4 binary
+*.webm binary
+*.pdf binary
+*.zip binary
+*.7z binary
+*.exe binary
+*.dll binary
+*.asar binary
+
+# --- Explicitly text ----------------------------------------------------
+*.js   text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.html text eol=lf
+*.css  text eol=lf
+*.mjs  text eol=lf
+*.cjs  text eol=lf
+
+# --- Lockfiles are generated — keep them LF and diffable ----------------
+package-lock.json text eol=lf
+
+# --- Editor / OS noise --------------------------------------------------
+*.eol     text eol=lf
+.gitattributes text eol=lf
+.gitignore     text eol=lf
