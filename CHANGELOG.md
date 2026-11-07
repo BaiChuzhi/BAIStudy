@@ -1,0 +1,123 @@
+# 更新日志 · Luma Study
+
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+---
+
+## [Unreleased]
+
+正在进行：
+
+- 单测套件与 CI 门禁（QA 负责）
+- 存储版本化迁移与存档容错契约（架构师 / 后端负责）
+
+---
+
+## [2.0.0] - 2026-11-07
+
+这一版的重点不是"加功能"，而是**给已有的 27 项能力补上工程地基**：
+从"能跑"变成"可复现、可回滚、可分发、可审计"。
+
+### 工程基建
+
+**版本控制与可复现安装**
+
+- 建立 git 仓库（`main` 分支），项目首次进入版本控制
+- 生成 `package-lock.json`（lockfileVersion 3，392 个包），`npm ci` 可精确复现依赖树
+- `electron` 从 `^33.0.0` 改为**精确锁定 `33.4.11`**——caret 范围 + 无 lock
+  意味着每次安装可能拿到不同版本
+- lockfile 的 `resolved` 指向官方 `registry.npmjs.org`；
+  国内开发者本地 `npm ci` 仍走 npmmirror（npm 的 `replace-registry-host=npmjs` 自动替换）
+- 新增 `.gitattributes`：仓库统一 LF，`*.bat` / `*.cmd` 强制 CRLF
+  （`cmd.exe` 解析 LF 结尾的 batch 标签会出错，`Start Luma Study.bat` 依赖这个）
+- 完善 `.gitignore`：补齐 `release/`、`test/shots/`、密钥文件、编辑器配置
+
+**打包与分发**
+
+- 引入 `electron-builder` 26.18.0（**仅 devDependency**，不进运行时）
+- 产出 Windows NSIS 安装包与免安装目录
+- `files` 采用**白名单**（`main.js` / `preload.js` / `renderer/` / `assets/`），
+  `test/` `design/` `tools/` `docs/` `production/` 一律不进安装包
+- 排除约 14 MB 素材构建中间产物（`_raw/` `_brand/` 与生成原图），
+  它们是 `tools/prepare-assets.js` / `tools/build-brand.js` 的输入，不是运行时资源
+- 卸载时**不删除**用户学习数据（`deleteAppDataOnUninstall: false`）
+- 安装时自动创建桌面与开始菜单快捷方式，指向打包后的 exe
+
+**代码规范门禁**
+
+- 引入 ESLint 9（flat config）+ Prettier 3 + EditorConfig
+- 存量代码**只告警不阻塞**（全部规则设为 `warn`，`npm run lint` 退出码恒为 0）；
+  新代码受严格门禁：提交前 husky + lint-staged 对暂存文件跑
+  `eslint --max-warnings=0`，CI 对相对 `main` 改动的文件跑同一条
+- **不对 15676 行存量代码做全量 prettier 重排**——那会产生一个无法 review 的
+  上万行 diff。prettier 只对新增文件自动执行
+- 清理死代码 `renderer/js/modules/study/index.js` 的 `gameKeysUnused` 空函数
+
+**治理文档**
+
+| 文件 | 内容 |
+| --- | --- |
+| `LICENSE` | MIT，与 `package.json` 的 `license` 字段对齐 |
+| `CONTRIBUTING.md` | 环境要求、跑测试、模块契约、提交规范、**已知坑清单** |
+| `SECURITY.md` | 漏洞报告渠道、威胁模型、诚实的安全缺口清单 |
+| `docs/DEPLOYMENT.md` | 打包、发布、SmartScreen 影响、回滚 |
+| `docs/CI-DRAFT.md` | CI 流水线设计 + 两个必踩的坑（含实测复现） |
+| `docs/decisions/ADR-002-native-js-no-build-step.md` | 为什么不用 webpack / vite |
+| `docs/decisions/ADR-003-json-file-storage.md` | 为什么不用 SQLite |
+
+**已知坑被固化进仓库**
+
+原先只存在于个人笔记（`.workbuddy/memory/`）里的 14 条踩坑记录，
+现在整理进 `CONTRIBUTING.md` 第 6 节——包括 `ELECTRON_RUN_AS_NODE` 置空仍然失效、
+Electron 主进程不往 stdout 输出、Git Bash 路径传给 `electron.exe` 不会转换等。
+
+### 修复
+
+- **桌面快捷方式不再指向 `.bat`**：改为优先指向打包后的 exe，其次是
+  `node_modules/electron/dist/electron.exe`，最后才回退到 bat。
+  快捷方式目标改指 exe 之后，启动时不再有黑色控制台窗口一闪而过
+- 修复 `hub/index.js` 中裸 `t(...)` 导致的 `ReferenceError`
+  （该文件的其它位置一律使用 `window.t(...)`）
+
+### 安全
+
+| 项 | 变化 |
+| --- | --- |
+| `npm audit` | 从 **11 条（9 moderate + 2 high）** 降到 **2 high** |
+| moderate 清零 | 8 条全部来自 `minimatch` 的 globparts 放大 DoS（GHSA-g3hv-75wg-m249）。修复方式：eslint 10 → 9.39.5（eslint 10 依赖的 `minimatch ^10.2.4` 整条线无修复版，且 minimatch 11 是 ESM-only），并在 `package.json` 加 `overrides` 固定 `minimatch: 11.0.5`（它同时提供 CJS 构建） |
+| 剩余 2 条 high | `electron` 33.4.11 已 EOL（修复需跨 12 个大版本），`extract-zip` 2.0.1 上游**未发布**修复版。两者均已在 `SECURITY.md` 与 `docs/decisions/OPEN-DECISIONS.md` 登记 |
+| 供应链 | `package.json` 增加 `private: true`，杜绝误发 npm |
+
+### 已知边界（本版明确不做）
+
+| 项 | 原因 |
+| --- | --- |
+| 代码签名 | 证书需采购。未签名安装包会触发 SmartScreen「Windows 已保护你的电脑」，需点「更多信息 → 仍要运行」 |
+| 自动更新 | 不接入 `electron-updater`——它需要发布渠道（GitHub Releases 或更新服务器），本轮没有 |
+| Electron 大版本升级（33 → 45） | 需逐个大版本跨越，每步跑全量 e2e。前置条件是 CI 绿灯 + 单测覆盖 |
+| 依赖自动更新（Dependabot / Renovate） | 建议等 CI 绿灯后再开，否则 bot 会直接撞红 |
+| 覆盖率门禁 | 依赖单测套件先建起来 |
+
+---
+
+## 产品能力（v2.0.0 交付范围内的功能面）
+
+本节记录 v2.0.0 交付时**代码里实际存在**的能力面，供对照：
+
+- **27 项学习能力**：16 可用 · 3 内测 · 8 规划中
+- **24 个功能模块**：10 个主界面（侧边栏）+ 14 个隐藏项目（从 Hub 进入）
+- **分层**：`core`（内核 / i18n / UI）← `domain`（store / srs / quiz / programs / prefs / curriculum）← `modules` ← `shell`
+- **全量中英双语**，默认英文
+- **数据只存本地**：无账号、无联网依赖，单文件 JSON + 原子写入 + 三代替代副本
+- **专注锁机**：主进程权威计时（渲染层无法作弊），kiosk + alwaysOnTop，
+  可选暂停其它应用的媒体播放（WinRT），放弃需长按 3 秒
+- **词语花园 2.0**：18 关 × 3 模式（关卡 / 无限 / 每日），4 种道具 + Fever + Boss 三阶段
+- **个性化**：外观（背景色 / 强调色 / 圆角 / 密度 / 动效 / 主题）+ 9 种学习方式的默认值
+- **导入 / 导出**：讲义解析（md / txt / markdown / csv / tsv / json）、
+  卡片与课程导出（CSV / JSON / Markdown）
+- **e2e 断言**：188 条真行为断言（含分数黄金带 `[1070, 1100]`），
+  模块级错误边界、原子写入、严格的 `file:save-*` 参数校验
+
+> 详细能力清单见 [`README.md`](./README.md) 与
+> [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)。
