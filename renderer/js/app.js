@@ -1,0 +1,449 @@
+'use strict';
+
+/**
+ * App shell — thin layer over the module kernel.
+ *
+ * Responsibilities (and nothing more):
+ *   1. mount/unmount modules through Luma (one mounted at a time)
+ *   2. render the grouped nav from the registry
+ *   3. language / theme / wallpaper chrome
+ *   4. onboarding
+ *
+ * Feature logic lives in renderer/js/modules/*; shared domain logic in
+ * renderer/js/domain/*; cross-module utilities in renderer/js/core/*.
+ */
+(function () {
+  const GROUP_CAPTIONS = ['learn', 'practice', 'reflect', 'system'];
+
+  const state = {
+    route: 'home',
+    params: {},
+    current: null,
+  };
+
+  /* --------------------------------- nav --------------------------------- */
+
+  function navModules() {
+    return window.Luma.list({ surface: 'nav' });
+  }
+
+  function renderNav() {
+    const nav = document.getElementById('nav');
+    const mods = navModules();
+    let html = '';
+    let lastGroup = null;
+    for (const m of mods) {
+      if (m.group !== lastGroup && GROUP_CAPTIONS.includes(m.group)) {
+        lastGroup = m.group;
+        html += `<div class="nav__caption">${window.t('nav.group.' + m.group)}</div>`;
+      }
+      const badge = typeof m.badge === 'function'
+        ? `<span class="nav__badge" data-badge="${m.id}" hidden>0</span>` : '';
+      html += `
+        <button class="nav__item ${state.route === m.id ? 'is-active' : ''}" data-route="${m.id}">
+          <span class="nav__ic">${window.UI.icon(m.icon, 19)}</span>
+          <span class="nav__label">${window.t('nav.' + m.id)}</span>
+          ${badge}
+        </button>`;
+    }
+    nav.innerHTML = html;
+    nav.querySelectorAll('[data-route]').forEach((b) => {
+      b.addEventListener('click', () => App.go(b.dataset.route));
+    });
+    refreshBadges();
+  }
+
+  function refreshBadges() {
+    for (const m of navModules()) {
+      if (typeof m.badge !== 'function') continue;
+      const badge = document.querySelector(`[data-badge="${m.id}"]`);
+      if (!badge) continue;
+      let n = 0;
+      try { n = m.badge() || 0; } catch (e) { /* badge is best-effort */ }
+      badge.textContent = n > 99 ? '99+' : String(n);
+      badge.hidden = n === 0;
+    }
+  }
+
+  /* -------------------------------- chrome ------------------------------- */
+
+  function bindChrome() {
+    document.querySelectorAll('[data-win]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const action = b.dataset.win;
+        if (!window.luma) {
+          if (action === 'close') window.close();
+          return;
+        }
+        if (action === 'minimize') window.luma.win.minimize();
+        if (action === 'maximize') window.luma.win.maximize();
+        if (action === 'close') window.luma.win.close();
+      });
+    });
+
+    if (window.luma && window.luma.win) {
+      window.luma.win.onState((max) => {
+        const btn = document.querySelector('[data-win="maximize"]');
+        if (!btn) return;
+        btn.innerHTML = max
+          ? '<svg width="10" height="10" viewBox="0 0 10 10"><rect x="2.5" y="0.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/><path d="M7.5 2.5H0.5v7h7" fill="none" stroke="currentColor" stroke-width="1"/></svg>'
+          : '<svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg>';
+      });
+    }
+
+    document.querySelectorAll('#lang-pill [data-lang]').forEach((b) => {
+      b.addEventListener('click', () => App.setLanguage(b.dataset.lang));
+    });
+
+    document.querySelector('#nav-settings').addEventListener('click', () => App.go('settings'));
+
+    // Ctrl+1..N jumps through the nav in registry order
+    document.addEventListener('keydown', (e) => {
+      if (document.getElementById('modal-root').classList.contains('is-open')) return;
+      if (window.FocusLock && window.FocusLock.active) return;
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const idx = Number(e.key) - 1;
+      const mods = navModules();
+      if (idx >= 0 && idx < mods.length) {
+        e.preventDefault();
+        App.go(mods[idx].id);
+      }
+    });
+  }
+
+  function syncLanguageChrome() {
+    document.querySelectorAll('[data-i18n]').forEach((n) => {
+      n.textContent = window.t(n.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach((n) => {
+      n.setAttribute('aria-label', window.t(n.dataset.i18nAria));
+    });
+    const tagline = document.getElementById('brand-tagline');
+    if (tagline) tagline.textContent = window.t('app.tagline');
+
+    document.querySelectorAll('#lang-pill [data-lang]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.lang === window.I18N.lang);
+    });
+    document.documentElement.setAttribute('lang', window.I18N.lang === 'zh' ? 'zh-CN' : 'en');
+  }
+
+  /* --------------------------- save health banner ---------------------- */
+
+  /**
+   * The persistent save-health strip.
+   *
+   * ADR-003 asks for a *visible* answer whenever the save file was damaged,
+   * recovered or written by a newer build. A toast lives for 2.4 seconds: a
+   * user who looked away at the wrong moment would never learn that their
+   * save had been replaced by a backup — and a silent recovery is not a
+   * recovery. So the shell keeps a strip above the content, built from
+   * `Store.recovery` rather than from a one-off event, which means it also
+   * survives a language switch and every module remount.
+   *
+   *   ok / missing   nothing to say
+   *   recovered      warn, dismissible — the data is back, but say so
+   *   corrupt        alert, not dismissible — writing is blocked
+   *   future         alert, not dismissible — the save is from a newer build
+   *   error          alert, not dismissible — the file could not be read
+   */
+  const BANNER_TONES = {
+    recovered: { tone: 'warn', icon: 'refresh', role: 'status', live: 'polite', dismissible: true },
+    corrupt: { tone: 'danger', icon: 'heartShield', role: 'alert', live: 'assertive', dismissible: false },
+    future: { tone: 'info', icon: 'download', role: 'alert', live: 'assertive', dismissible: false },
+    error: { tone: 'danger', icon: 'lock', role: 'alert', live: 'assertive', dismissible: false },
+  };
+
+  /** The status the user has closed — it stays closed until the state changes. */
+  let bannerDismissed = '';
+
+  const fileName = (p) => String(p || '').split(/[\\/]/).pop();
+
+  /** The copy for one status: a title, a sentence, an optional file line. */
+  function bannerCopy(rec) {
+    const t = window.t;
+    if (rec.status === 'recovered') {
+      return {
+        title: t('store.health.recoveredTitle'),
+        body: t('store.health.recoveredBody'),
+        file: rec.recoveredFrom ? t('store.health.recoveredFile', { file: fileName(rec.recoveredFrom) }) : '',
+      };
+    }
+    if (rec.status === 'corrupt') {
+      return {
+        title: t('store.health.corruptTitle'),
+        body: t('store.health.corruptBody'),
+        file: rec.corruptPath ? t('store.health.corruptFile', { file: rec.corruptPath }) : '',
+      };
+    }
+    if (rec.status === 'future') {
+      return {
+        title: t('store.health.futureTitle'),
+        body: t('store.health.futureBody'),
+        file: '',
+      };
+    }
+    return {
+      title: t('store.health.errorTitle'),
+      body: t('store.health.errorBody', { error: rec.error || 'unknown error' }),
+      file: '',
+    };
+  }
+
+  /**
+   * Draw the strip. Called after every load, after a restore and after a
+   * language switch — never only once at boot, or the text would go stale.
+   */
+  function renderSaveBanner() {
+    const host = document.getElementById('shell-banner');
+    if (!host) return;
+    const rec = (window.Store && window.Store.recovery) || { status: 'ok' };
+    const spec = BANNER_TONES[rec.status];
+    if (!spec || bannerDismissed === rec.status) {
+      host.hidden = true;
+      host.innerHTML = '';
+      return;
+    }
+
+    const copy = bannerCopy(rec);
+    // Only the two protected states offer a way forward; a damaged save needs
+    // a restore, a newer one needs the data settings.
+    const action = rec.status === 'corrupt'
+      ? { label: window.t('store.health.actionRestore'), icon: 'refresh', focus: 'backups' }
+      : { label: window.t('store.health.actionData'), icon: 'sliders', focus: 'health' };
+
+    host.className = 'shell-banner shell-banner--' + spec.tone;
+    host.setAttribute('role', spec.role);
+    host.setAttribute('aria-live', spec.live);
+    host.innerHTML = `
+      <span class="shell-banner__ic">${window.UI.icon(spec.icon, 16)}</span>
+      <div class="shell-banner__body">
+        <div class="shell-banner__title">${window.Luma.esc(copy.title)}</div>
+        <div class="shell-banner__text">${window.Luma.esc(copy.body)}</div>
+        ${copy.file ? `<div class="shell-banner__file">${window.Luma.esc(copy.file)}</div>` : ''}
+      </div>
+      <div class="shell-banner__actions">
+        <button class="btn btn--soft btn--sm" id="shell-banner-action">
+          ${window.UI.icon(action.icon, 14)} ${window.Luma.esc(action.label)}
+        </button>
+        ${spec.dismissible ? `<button class="icon-btn" id="shell-banner-close" aria-label="${window.Luma.esc(window.t('store.health.dismiss'))}">${window.UI.icon('close', 16)}</button>` : ''}
+      </div>`;
+    host.hidden = false;
+
+    const act = host.querySelector('#shell-banner-action');
+    if (act) act.addEventListener('click', () => App.go('settings', { focus: action.focus }));
+    const close = host.querySelector('#shell-banner-close');
+    if (close) {
+      close.addEventListener('click', () => {
+        bannerDismissed = rec.status;
+        renderSaveBanner();
+      });
+    }
+  }
+
+  /* ------------------------------ onboarding ----------------------------- */
+
+  function onboardTexts() {
+    const t = window.t;
+    document.getElementById('onboard-title').textContent = t('onboarding.title');
+    document.getElementById('onboard-sub').textContent = t('onboarding.subtitle');
+    document.getElementById('onboard-lang-label').textContent = t('onboarding.lang');
+    document.getElementById('onboard-name-label').textContent = t('onboarding.name');
+    document.getElementById('onboard-name').placeholder = t('onboarding.namePlaceholder');
+    document.getElementById('onboard-begin').textContent = t('onboarding.begin');
+    document.getElementById('onboard-skip').textContent = t('onboarding.skip');
+    document.querySelectorAll('#onboard-lang [data-lang]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.lang === window.I18N.lang);
+    });
+  }
+
+  function showOnboarding() {
+    const el = document.getElementById('onboarding');
+    el.hidden = false;
+    onboardTexts();
+
+    document.querySelectorAll('#onboard-lang [data-lang]').forEach((b) => {
+      b.addEventListener('click', () => {
+        window.Store.data.settings.lang = b.dataset.lang;
+        window.I18N.setLang(b.dataset.lang);
+        window.Store.save(true);
+        onboardTexts();
+        syncLanguageChrome();
+        renderNav();
+      });
+    });
+
+    const finish = (skip) => {
+      const name = document.getElementById('onboard-name').value.trim();
+      window.Store.data.profile.name = skip ? window.Store.data.profile.name : name;
+      window.Store.data.profile.onboarded = true;
+      window.Store.save(true);
+      el.hidden = true;
+      App.render();
+      refreshBadges();
+    };
+
+    document.getElementById('onboard-begin').addEventListener('click', () => finish(false));
+    document.getElementById('onboard-skip').addEventListener('click', () => finish(true));
+    document.getElementById('onboard-name').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') finish(false);
+    });
+    setTimeout(() => document.getElementById('onboard-name').focus(), 400);
+  }
+
+  /* --------------------------------- app --------------------------------- */
+
+  function buildCtx(params) {
+    return {
+      params: params || {},
+      store: window.Store,
+      srs: window.SRS,
+      quiz: window.Quiz,
+      catalog: window.Catalog,
+      programs: window.Programs,
+      ui: window.UI,
+      t: window.t,
+      bus: window.Luma.bus,
+      go: (route, p) => App.go(route, p),
+    };
+  }
+
+  const App = {
+    go(route, params) {
+      const mod = window.Luma.get(route) || window.Luma.get('home');
+      if (state.current && state.current !== mod) {
+        try { state.current.unmount(); } catch (e) { console.error('[Luma] unmount failed', e); }
+        state.current = null;
+      }
+      state.route = mod.id;
+      state.params = params || {};
+      document.querySelectorAll('#nav [data-route]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.route === mod.id);
+      });
+      document.getElementById('nav-settings').classList.toggle('is-active', mod.id === 'settings');
+      this.render();
+      const main = document.getElementById('main');
+      if (main) main.scrollTop = 0;
+    },
+
+    render() {
+      const el = document.getElementById('view');
+      const mod = window.Luma.get(state.route) || window.Luma.get('home');
+      el.innerHTML = '';
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      try {
+        mod.mount(el, buildCtx(state.params));
+        state.current = mod;
+      } catch (err) {
+        console.error('[Luma] mount failed for ' + mod.id, err);
+        el.innerHTML = `<div class="empty-state"><strong>Module error</strong><p>${window.Luma.esc(err.message)}</p></div>`;
+      }
+      refreshBadges();
+    },
+
+    refreshChrome() {
+      refreshBadges();
+    },
+
+    /**
+     * Appearance is owned by domain/prefs.js: it writes the theme attribute
+     * *and* the colour tokens derived from the chosen background/accent.
+     * Keeping the theme switch here without the tokens would leave a dark
+     * attribute on light surfaces.
+     */
+    applyTheme() {
+      window.Prefs.apply();
+    },
+
+    /** Custom wallpaper: shell backdrop + welcome screen + lock screen. */
+    applyWallpaper() {
+      const bg = window.Store.data.settings.background || {};
+      const custom = bg.custom || '';
+      const dim = typeof bg.dim === 'number' ? bg.dim : 0.58;
+
+      const layer = document.getElementById('wallpaper');
+      const img = document.getElementById('wallpaper-img');
+      if (layer && img) {
+        layer.style.opacity = custom ? '1' : '0';
+        layer.style.setProperty('--veil', String(dim));
+        img.style.backgroundImage = custom ? `url("${custom}")` : 'none';
+      }
+      document.body.classList.toggle('has-wallpaper', Boolean(custom));
+
+      const lockBg = document.getElementById('lock-bg');
+      if (lockBg) lockBg.style.backgroundImage = custom ? `url("${custom}")` : '';
+      const lock = document.getElementById('lock');
+      if (lock) lock.classList.toggle('lock--custom', Boolean(custom));
+      const onbBg = document.getElementById('onboard-bg');
+      if (onbBg) onbBg.style.backgroundImage = custom ? `url("${custom}")` : '';
+    },
+
+    setLanguage(lang) {
+      if (!lang || lang === window.I18N.lang) return;
+      window.I18N.setLang(lang);
+      window.Store.data.settings.lang = lang;
+      window.Store.save(true);
+      syncLanguageChrome();
+      renderNav();
+      this.render();
+      window.UI.toast(window.t('toast.lang'));
+    },
+  };
+
+  window.App = App;
+
+  /* --------------------------------- chime ------------------------------- */
+
+  let audioCtx = null;
+  window.chime = function chime() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      [660, 880].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, now + i * 0.16);
+        gain.gain.linearRampToValueAtTime(0.12, now + i * 0.16 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.9);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now + i * 0.16);
+        osc.stop(now + i * 0.16 + 1);
+      });
+    } catch (e) { /* audio unavailable */ }
+  };
+
+  /* --------------------------------- boot -------------------------------- */
+
+  async function boot() {
+    await window.Store.load();
+    window.Programs.ensure();   // phase-2 state shape, one place
+    window.Prefs.ensure();      // appearance + per-mode defaults
+    window.Curriculum.ensure(); // imported material, lessons, session logs
+    window.I18N.setLang(window.Store.data.settings.lang || 'en');
+    App.applyTheme();
+    App.applyWallpaper();
+
+    bindChrome();
+    renderNav();
+    syncLanguageChrome();
+    window.FocusLock.init();
+
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', () => {
+      if (window.Store.data.settings.theme === 'system') App.applyTheme();
+    });
+
+    App.go('home');
+
+    if (!window.Store.data.profile.onboarded) {
+      showOnboarding();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();

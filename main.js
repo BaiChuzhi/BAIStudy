@@ -1,0 +1,777 @@
+'use strict';
+
+/**
+ * Luma Study — Electron main process
+ * ------------------------------------------------------------
+ * Responsibilities:
+ *  1. Frameless Win11-style window + custom window controls IPC
+ *  2. JSON persistence in userData (atomic writes)
+ *  3. Focus lock: kiosk fullscreen, shortcut swallowing,
+ *     optional blocked-app watchdog, authoritative timer in main
+ *     (so the renderer cannot cheat the countdown), optional pause of
+ *     any other media playback through the Windows media sessions API
+ */
+
+const { app, BrowserWindow, Menu, ipcMain, globalShortcut, nativeImage, shell, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+
+const isDev = process.argv.includes('--dev');
+let win = null;
+
+/* ------------------------------------------------------------------ */
+/* Media sessions (pause whatever else is playing while locked)         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Windows exposes currently-playing media through
+ * GlobalSystemMediaTransportControlsSessionManager (WinRT). PowerShell 5.1
+ * can drive it once System.Runtime.WindowsRuntime is loaded; every call is
+ * wrapped defensively — if the machine does not allow it we simply report
+ * UNAVAILABLE and the lock keeps working.
+ */
+const MEDIA_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+try { Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null } catch { }
+
+function Await($op, $type) {
+  $m = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1'
+  } | Select-Object -First 1
+  if (-not $m) { throw 'no AsTask' }
+  $task = $m.MakeGenericMethod($type).Invoke($null, @($op))
+  [void]$task.Wait(5000)
+  return $task.Result
+}
+
+try {
+  [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+  $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+  $s = $mgr.GetCurrentSession()
+  if ($null -eq $s) { 'NOSESSION'; exit 0 }
+  $status = $s.GetPlaybackInfo().PlaybackStatus.ToString()
+  if ($status -eq 'Playing') {
+    [void](Await ($s.TryPauseAsync()) ([bool]))
+    'PAUSED'
+  } else {
+    'IDLE'
+  }
+} catch {
+  'UNAVAILABLE'
+}
+`;
+
+const media = {
+  broken: false,
+  scriptPath: '',
+
+  ensureScript() {
+    if (this.scriptPath && fs.existsSync(this.scriptPath)) return this.scriptPath;
+    this.scriptPath = path.join(app.getPath('temp'), 'luma-pause-media.ps1');
+    fs.writeFileSync(this.scriptPath, MEDIA_SCRIPT.replace(/^\n/, ''), 'utf8');
+    return this.scriptPath;
+  },
+
+  /** @returns {Promise<'PAUSED'|'IDLE'|'NOSESSION'|'UNAVAILABLE'>} */
+  pauseOther() {
+    if (this.broken) return Promise.resolve('UNAVAILABLE');
+    return new Promise((resolve) => {
+      let file;
+      try {
+        file = this.ensureScript();
+      } catch (err) {
+        this.broken = true;
+        return resolve('UNAVAILABLE');
+      }
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file],
+        { windowsHide: true, timeout: 9000 },
+        (err, stdout) => {
+          if (err) {
+            this.broken = true;
+            console.log('[media] pause failed:', err.message);
+            return resolve('UNAVAILABLE');
+          }
+          const line = String(stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || '';
+          const status = ['PAUSED', 'IDLE', 'NOSESSION', 'UNAVAILABLE'].includes(line) ? line : 'UNAVAILABLE';
+          if (status === 'UNAVAILABLE') this.broken = true;
+          console.log('[media]', status);
+          resolve(status);
+        }
+      );
+    });
+  },
+};
+
+
+/* ------------------------------------------------------------------ */
+/* Persistence                                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The save is one JSON file in userData. Everything around it exists so a
+ * broken file can never cost the user their work:
+ *
+ *   luma-data.json           the live save (written atomically: tmp + rename)
+ *   luma-data.1.json         the state from before the last commit
+ *   luma-data.2.json         one generation older
+ *   luma-data.3.json         two generations older
+ *   luma-data.corrupt-<sha>.json
+ *                           the bytes of a file that could not be parsed
+ *                           (content addressed, so nothing is overwritten)
+ *
+ * `store:load` never answers "no data" for a broken file. It answers
+ * status 'corrupt' (or 'ok' + recoveredFrom when a backup could be put
+ * back), so the renderer can tell the user instead of quietly starting
+ * over from the factory seed — that silent reset is what used to wipe a
+ * damaged save.
+ *
+ * Paths are resolved lazily on every call: the e2e tests move userData
+ * after this file has been loaded.
+ */
+
+const DATA_FILE = 'luma-data.json';
+const BACKUP_COUNT = 3;
+const MAX_STORE_BYTES = 64 * 1024 * 1024;   // hard cap for a single save
+const SNAP_FILE = 'luma-data.snap.tmp';
+
+const dataFile = () => path.join(app.getPath('userData'), DATA_FILE);
+const backupFile = (n) => path.join(app.getPath('userData'), `luma-data.${n}.json`);
+const corruptFile = (hash) => path.join(app.getPath('userData'), `luma-data.corrupt-${hash}.json`);
+const snapFile = () => path.join(app.getPath('userData'), SNAP_FILE);
+
+/**
+ * Read + parse one file.
+ * @returns {{ok:boolean,data:object|null,raw:string,error:string,code:string}}
+ */
+function readJsonFile(file) {
+  let st = null;
+  try {
+    st = fs.statSync(file);
+  } catch (err) {
+    return {
+      ok: false, data: null, raw: '',
+      error: String(err && err.message), code: String((err && err.code) || ''),
+    };
+  }
+  if (st.size > MAX_STORE_BYTES) {
+    // a huge broken file must never be pulled into memory
+    return {
+      ok: false, data: null, raw: '',
+      error: `file too large: ${st.size} bytes (limit ${MAX_STORE_BYTES})`,
+      code: 'TOO_LARGE',
+    };
+  }
+  let raw = '';
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    return {
+      ok: false, data: null, raw: '',
+      error: String(err && err.message), code: String((err && err.code) || ''),
+    };
+  }
+  if (!raw.trim()) return { ok: false, data: null, raw, error: 'empty file', code: 'EPARSE' };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, data: null, raw, error: 'root is not a JSON object', code: 'ESHAPE' };
+    }
+    return { ok: true, data: parsed, raw, error: '', code: '' };
+  } catch (err) {
+    return {
+      ok: false, data: null, raw,
+      error: 'invalid JSON: ' + String(err && err.message), code: 'EPARSE',
+    };
+  }
+}
+
+/** Write a file through a temp file + rename, so a reader never sees half. */
+function writeAtomic(file, text) {
+  const tmp = file + '.tmp';
+  try {
+    fs.writeFileSync(tmp, text, 'utf8');
+    fs.renameSync(tmp, file);
+    return { ok: true, error: '' };
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch (_) { /* nothing to clean up */ }
+    return { ok: false, error: String(err && err.message) };
+  }
+}
+
+/**
+ * Keep the bytes of a file we could not parse.
+ *
+ * The archive is content addressed (sha1 of the raw bytes), so the same
+ * broken file never piles up copies and a second, different corruption
+ * never overwrites the first one. The archive is evidence, not a backup:
+ * the user can open it and salvage what the text editor still shows.
+ */
+function archiveCorrupt(raw) {
+  if (!raw) return '';
+  try {
+    const hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8);
+    const target = corruptFile(hash);
+    if (fs.existsSync(target)) return target;   // same bytes: never archive twice
+    fs.writeFileSync(target, raw, 'utf8');
+    return target;
+  } catch (err) {
+    console.log('[store] could not archive the damaged file:', err && err.message);
+    return '';
+  }
+}
+
+/**
+ * Copy the current primary into the snapshot file.
+ *
+ * This is the only moment the previous good state exists outside the
+ * primary: after the rename below the old content is gone for good.
+ * A damaged primary is archived instead — it must never enter the ring.
+ */
+function snapshotPrimary() {
+  const primary = dataFile();
+  if (!fs.existsSync(primary)) return { ok: false, reason: 'missing' };
+  const res = readJsonFile(primary);
+  if (!res.ok) {
+    return { ok: false, reason: 'corrupt', corruptPath: archiveCorrupt(res.raw) };
+  }
+  try {
+    fs.copyFileSync(primary, snapFile());
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: 'io', error: String(err && err.message) };
+  }
+}
+
+/**
+ * Rotate the backup ring — only after a new good state was committed.
+ * .1 becomes the state from before that commit, .2 and .3 keep the older
+ * generations. Every step is a rename, so a backup is never half written.
+ */
+function rotateBackups() {
+  try {
+    if (fs.existsSync(backupFile(3))) fs.unlinkSync(backupFile(3));
+    if (fs.existsSync(backupFile(2))) fs.renameSync(backupFile(2), backupFile(3));
+    if (fs.existsSync(backupFile(1))) fs.renameSync(backupFile(1), backupFile(2));
+    if (fs.existsSync(snapFile())) fs.renameSync(snapFile(), backupFile(1));
+  } catch (err) {
+    // a failed backup must never turn a good save into a failed save
+    console.log('[store] backup rotation failed:', err && err.message);
+  }
+}
+
+/**
+ * The live file is damaged: keep its bytes, then try the backups from the
+ * newest to the oldest and put the first usable one back in place.
+ */
+function recoverStore(broken) {
+  const corruptPath = archiveCorrupt(broken.raw);
+  for (let n = 1; n <= BACKUP_COUNT; n += 1) {
+    const backup = backupFile(n);
+    const candidate = readJsonFile(backup);
+    if (!candidate.ok) continue;
+    const restored = writeAtomic(dataFile(), candidate.raw);
+    if (!restored.ok) break;
+    return {
+      status: 'ok',
+      data: candidate.data,
+      error: broken.error,
+      path: dataFile(),
+      recoveredFrom: backup,
+      corruptPath,
+    };
+  }
+  return {
+    status: 'corrupt',
+    data: null,
+    error: broken.error,
+    path: dataFile(),
+    recoveredFrom: '',
+    corruptPath,
+  };
+}
+
+/**
+ * @returns {{status:'ok'|'missing'|'corrupt', data:object|null, error:string,
+ *            path:string, recoveredFrom:string, corruptPath:string}}
+ */
+function readStore() {
+  const file = dataFile();
+  const res = readJsonFile(file);
+  if (res.ok) {
+    return {
+      status: 'ok', data: res.data, error: '', path: file,
+      recoveredFrom: '', corruptPath: '',
+    };
+  }
+  if (res.code === 'ENOENT') {
+    // first run, not damage: the renderer may use the factory seed
+    return {
+      status: 'missing', data: null, error: '', path: file,
+      recoveredFrom: '', corruptPath: '',
+    };
+  }
+  return recoverStore(res);
+}
+
+/** Keys that would poison the prototype chain if they were merged. */
+function hasReservedKey(value, depth) {
+  if (!value || typeof value !== 'object' || depth > 20) return false;
+  for (const key of Object.keys(value)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return true;
+    if (hasReservedKey(value[key], depth + 1)) return true;
+  }
+  return false;
+}
+
+/**
+ * Write the store.
+ *
+ *   ① validate the payload (shape, version, reserved keys, size)
+ *   ② snapshot the current primary — the only moment the previous good
+ *      state exists outside the primary
+ *   ③ write the payload to a temp file
+ *   ④ rename it over the primary — the atomic commit point
+ *   ⑤ only now rotate the backup ring
+ *
+ * A failed write leaves the primary exactly as it was and throws the
+ * snapshot away: the primary is still the newest good state.
+ */
+function writeStore(data) {
+  const file = dataFile();
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return { ok: false, path: file, error: 'invalid payload: expected a JSON object', code: 'INVALID_PAYLOAD' };
+  }
+  if (!Number.isInteger(data.version) || data.version < 1) {
+    return { ok: false, path: file, error: 'invalid payload: version must be an integer >= 1', code: 'INVALID_VERSION' };
+  }
+  if (hasReservedKey(data, 0)) {
+    return { ok: false, path: file, error: 'invalid payload: reserved key in the document', code: 'INVALID_PAYLOAD' };
+  }
+  let text = '';
+  try {
+    text = JSON.stringify(data, null, 2);
+  } catch (err) {
+    return { ok: false, path: file, error: 'payload is not serialisable: ' + String(err && err.message), code: 'INVALID_PAYLOAD' };
+  }
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes > MAX_STORE_BYTES) {
+    return {
+      ok: false, path: file, code: 'TOO_LARGE',
+      error: `payload too large: ${bytes} bytes (limit ${MAX_STORE_BYTES})`,
+    };
+  }
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+  } catch (err) {
+    return { ok: false, path: file, error: String(err && err.message), code: 'WRITE_FAILED' };
+  }
+
+  // ② snapshot the previous good state (a damaged primary is archived instead)
+  snapshotPrimary();
+
+  // ③ write  ④ commit
+  const tmp = file + '.tmp';
+  try {
+    fs.writeFileSync(tmp, text, 'utf8');
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch (_) { /* nothing to clean up */ }
+    try { fs.unlinkSync(snapFile()); } catch (_) { /* the primary is still good */ }
+    return { ok: false, path: file, error: String(err && err.message), code: 'WRITE_FAILED' };
+  }
+
+  // ⑤ the ring may only move forward once the new state is committed
+  rotateBackups();
+  return {
+    ok: true, path: file, bytes, error: '', code: '',
+    backup: fs.existsSync(backupFile(1)) ? backupFile(1) : '',
+  };
+}
+
+/**
+ * The files a user could restore from: the live save, the backup ring and
+ * the damage archives. Read only — nothing is touched here.
+ */
+function listRecoverable() {
+  const dir = app.getPath('userData');
+  const out = [];
+  const push = (file, kind, index) => {
+    try {
+      const st = fs.statSync(file);
+      if (!st.isFile()) return;
+      out.push({
+        path: file, kind, index,
+        size: st.size, mtime: st.mtimeMs,
+        valid: readJsonFile(file).ok,
+      });
+    } catch (_) { /* gone between the scan and the stat */ }
+  };
+  push(dataFile(), 'primary', 0);
+  for (let n = 1; n <= BACKUP_COUNT; n += 1) push(backupFile(n), 'backup', n);
+  try {
+    fs.readdirSync(dir)
+      .filter((name) => /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(name))
+      .forEach((name) => push(path.join(dir, name), 'corrupt', 0));
+  } catch (_) { /* no userData listing available */ }
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+
+/**
+ * `store:restore` writes a file back to the primary. Without a path check
+ * it would be an arbitrary file write, so only the known candidates inside
+ * userData are accepted. The comparison is on resolved path components,
+ * never on a string prefix.
+ */
+function isRestorablePath(p) {
+  const dir = path.resolve(app.getPath('userData'));
+  const target = path.resolve(String(p || ''));
+  if (path.dirname(target) !== dir) return false;
+  const base = path.basename(target);
+  return /^luma-data\.[123]\.json$/.test(base) ||
+    /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base);
+}
+
+function restoreFrom(p) {
+  const file = dataFile();
+  if (!isRestorablePath(p)) return { ok: false, error: 'not restorable', code: 'INVALID_PATH' };
+  const candidate = readJsonFile(String(p));
+  if (!candidate.ok) return { ok: false, error: candidate.error, code: 'INVALID_PAYLOAD' };
+  // archive the current primary before it is replaced
+  const current = readJsonFile(file);
+  if (!current.ok && current.raw) archiveCorrupt(current.raw);
+  const written = writeAtomic(file, candidate.raw);
+  if (!written.ok) return { ok: false, error: written.error, code: 'WRITE_FAILED' };
+  return { ok: true, path: file, restoredFrom: String(p) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Window                                                              */
+/* ------------------------------------------------------------------ */
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1200,
+    height: 780,
+    minWidth: 960,
+    minHeight: 640,
+    show: false,
+    frame: false,
+    backgroundColor: '#F7F7F5',
+    title: 'Luma Study',
+    icon: path.join(__dirname, 'assets', 'img', 'icon.ico'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+    },
+  });
+
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => win.show());
+
+  win.on('maximize', () => win.webContents.send('win:state', true));
+  win.on('unmaximize', () => win.webContents.send('win:state', false));
+
+  // Guard the window while a focus lock is running
+  win.on('close', (event) => {
+    if (focus.active) {
+      event.preventDefault();
+      win.webContents.send('focus:blocked-close');
+      focus.refocus();
+    }
+  });
+  win.on('minimize', () => {
+    if (focus.active) {
+      setTimeout(() => { if (win && !win.isDestroyed()) win.restore(); }, 60);
+    }
+  });
+  win.on('blur', () => {
+    if (focus.active) {
+      setTimeout(() => focus.refocus(), 120);
+    }
+  });
+  win.on('closed', () => { win = null; });
+
+  if (isDev) win.webContents.openDevTools({ mode: 'detach' });
+}
+
+/* ------------------------------------------------------------------ */
+/* Focus lock                                                          */
+/* ------------------------------------------------------------------ */
+
+const BLOCKED_SHORTCUTS = [
+  'Alt+Tab', 'Alt+F4', 'Alt+Esc', 'Alt+Space',
+  'Super', 'Super+D', 'Super+Tab', 'Super+E', 'Super+R', 'Super+S',
+  'Control+Esc', 'Control+W', 'Control+R', 'Control+Shift+I',
+  'F11', 'F12',
+];
+
+const focus = {
+  active: false,
+  endsAt: 0,
+  totalMs: 0,
+  ticker: null,
+  watchdog: null,
+  blockedApps: [],
+  shortcuts: [],
+  pauseMedia: true,
+  mediaTimer: null,
+
+  start(minutes, blockedApps, options) {
+    if (this.active) return { ok: false, error: 'ALREADY_ACTIVE' };
+    const ms = Math.max(1, Math.min(240, Number(minutes) || 30)) * 60 * 1000;
+    this.active = true;
+    this.totalMs = ms;
+    this.endsAt = Date.now() + ms;
+    this.blockedApps = Array.isArray(blockedApps) ? blockedApps.filter(Boolean) : [];
+    this.pauseMedia = !options || options.pauseMedia !== false;
+
+    if (win && !win.isDestroyed()) {
+      win.setKiosk(true);
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.setFullScreenable(true);
+      win.show();
+      win.focus();
+      win.moveTop();
+    }
+
+    // Swallow system-level shortcuts where the OS lets us (best effort)
+    this.shortcuts = [];
+    for (const acc of BLOCKED_SHORTCUTS) {
+      try {
+        if (globalShortcut.register(acc, () => {})) this.shortcuts.push(acc);
+      } catch (_) { /* not registrable on this machine */ }
+    }
+
+    // Keep the app in front: re-front on every tick
+    this.ticker = setInterval(() => this.tick(), 500);
+
+    // Optional watchdog for distracting executables the user opted into
+    if (this.blockedApps.length) {
+      this.watchdog = setInterval(() => this.killBlocked(), 4000);
+      this.killBlocked();
+    }
+
+    // Pause other audio once, then keep checking so a resumed player is quiet again
+    if (this.pauseMedia) {
+      this.quiet();
+      this.mediaTimer = setInterval(() => this.quiet(), 20000);
+    }
+
+    return { ok: true, endsAt: this.endsAt, totalMs: this.totalMs };
+  },
+
+  async quiet() {
+    if (!this.active || !this.pauseMedia) return;
+    const status = await media.pauseOther();
+    if (win && !win.isDestroyed()) win.webContents.send('focus:media', { status });
+  },
+
+  tick() {
+    const remaining = Math.max(0, this.endsAt - Date.now());
+    if (win && !win.isDestroyed()) win.webContents.send('focus:tick', { remaining, total: this.totalMs });
+    if (remaining <= 0) this.finish();
+  },
+
+  finish() {
+    const total = this.totalMs;
+    this.cleanup();
+    this.active = false;
+    if (win && !win.isDestroyed()) {
+      win.setKiosk(false);
+      win.setAlwaysOnTop(false);
+      win.setFullScreen(false);
+      win.webContents.send('focus:complete', { total });
+    }
+  },
+
+  abort() {
+    this.cleanup();
+    this.active = false;
+    if (win && !win.isDestroyed()) {
+      win.setKiosk(false);
+      win.setAlwaysOnTop(false);
+      win.setFullScreen(false);
+      win.webContents.send('focus:aborted');
+    }
+  },
+
+  cleanup() {
+    clearInterval(this.ticker);
+    clearInterval(this.watchdog);
+    clearInterval(this.mediaTimer);
+    this.ticker = null;
+    this.watchdog = null;
+    this.mediaTimer = null;
+    for (const acc of this.shortcuts) {
+      try { globalShortcut.unregister(acc); } catch (_) {}
+    }
+    this.shortcuts = [];
+  },
+
+  refocus() {
+    if (!this.active || !win || win.isDestroyed()) return;
+    if (!win.isFocused()) { win.show(); win.focus(); win.moveTop(); }
+  },
+
+  killBlocked() {
+    for (const name of this.blockedApps) {
+      const safe = String(name).replace(/[^a-zA-Z0-9_.\-]/g, '');
+      if (!safe) continue;
+      execFile('taskkill', ['/IM', safe, '/F'], { windowsHide: true }, () => {});
+    }
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* IPC                                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The store contract the renderer sees:
+ *   store:load -> { status: 'ok' | 'missing' | 'corrupt', data, error,
+ *                   path, recoveredFrom, corruptPath }
+ *   store:save -> { ok, path, bytes, error }
+ * A save that fails always comes back as { ok: false, error } — the
+ * renderer checks it and tells the user, instead of dropping it.
+ */
+ipcMain.handle('store:load', () => readStore());
+ipcMain.handle('store:save', (_e, data) => writeStore(data));
+ipcMain.handle('store:path', () => dataFile());
+/** The candidates a user could restore from (read only). */
+ipcMain.handle('store:backups', () => listRecoverable());
+/** Put one of those candidates back — path checked against userData. */
+ipcMain.handle('store:restore', (_e, p) => restoreFrom(p));
+ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform }));
+
+ipcMain.on('win:minimize', () => { if (win && !win.isDestroyed()) win.minimize(); });
+ipcMain.on('win:maximize', () => {
+  if (!win || win.isDestroyed()) return;
+  win.isMaximized() ? win.unmaximize() : win.maximize();
+});
+ipcMain.on('win:close', () => { if (win && !win.isDestroyed()) win.close(); });
+ipcMain.handle('win:is-maximized', () => Boolean(win && !win.isDestroyed() && win.isMaximized()));
+
+ipcMain.handle('focus:start', (_e, payload) => focus.start(
+  payload && payload.minutes,
+  payload && payload.blockedApps,
+  payload && payload.options
+));
+ipcMain.handle('focus:give-up', () => { focus.abort(); return { ok: true }; });
+ipcMain.handle('focus:state', () => ({ active: focus.active, endsAt: focus.endsAt, total: focus.totalMs }));
+ipcMain.handle('media:probe', () => media.pauseOther());
+
+/**
+ * Save a renderer-generated PNG (certificates) next to the user's pictures.
+ * The payload is a data URL; we validate the prefix so this handler can never
+ * be used to write arbitrary bytes.
+ */
+ipcMain.handle('file:save-png', async (_e, payload) => {
+  const dataUrl = payload && payload.dataUrl;
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+    return { ok: false, error: 'bad payload' };
+  }
+  const safe = String((payload && payload.name) || 'luma-image').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80);
+  const res = await dialog.showSaveDialog(win, {
+    title: 'Save image',
+    defaultPath: path.join(app.getPath('pictures'), safe + '.png'),
+    filters: [{ name: 'PNG image', extensions: ['png'] }],
+  });
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(res.filePath, Buffer.from(dataUrl.split(',')[1], 'base64'));
+    return { ok: true, path: res.filePath };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message) };
+  }
+});
+
+/**
+ * Save a text file (course exports, markdown notes). Content is written as
+ * UTF-8; the payload is validated so this handler cannot be used to write
+ * arbitrary binary data.
+ */
+ipcMain.handle('file:save-text', async (_e, payload) => {
+  const name = String((payload && payload.name) || 'luma-export');
+  const content = String((payload && payload.content) || '');
+  if (!content.length) return { ok: false, error: 'empty content' };
+  const safe = name.replace(/[\\/:*?"<>|]/g, '-').slice(0, 80);
+  const res = await dialog.showSaveDialog(win, {
+    title: 'Save file',
+    defaultPath: path.join(app.getPath('pictures'), safe),
+    filters: [{ name: payload && payload.mime ? String(payload.mime) : 'Text', extensions: ['txt', 'md', 'csv', 'json'] }],
+  });
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(res.filePath, content, 'utf8');
+    return { ok: true, path: res.filePath };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message) };
+  }
+});
+
+ipcMain.handle('shell:open-external', (_e, url) => {
+  if (/^https?:\/\//i.test(String(url))) shell.openExternal(url);
+});
+
+/* ------------------------------------------------------------------ */
+/* Lifecycle                                                           */
+/* ------------------------------------------------------------------ */
+
+// One instance only: double clicking the launcher again just raises the window.
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.moveTop();
+  });
+
+  app.whenReady().then(() => {
+    if (process.platform === 'win32') app.setAppUserModelId('com.luma.study');
+    Menu.setApplicationMenu(null);
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
+
+app.on('window-all-closed', () => {
+  focus.cleanup();
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('will-quit', () => focus.cleanup());
+
+/**
+ * The file layer, exported so test/e2e-storage.js can drive it directly
+ * (the IPC handlers above call exactly these functions).
+ */
+module.exports = {
+  storage: {
+    readStore,
+    writeStore,
+    listRecoverable,
+    restoreFrom,
+    isRestorablePath,
+    dataFile,
+    backupFile,
+    corruptFile,
+    snapFile,
+    MAX_STORE_BYTES,
+    BACKUP_COUNT,
+  },
+};

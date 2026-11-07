@@ -1,0 +1,385 @@
+contract: luma-study-ipc
+version: 1.0.0
+updated: 2026-11-07
+transport: electron-ipc
+preload: preload.js
+contextIsolation: true
+nodeIntegration: false
+
+# 相关文档
+#   决策：docs/decisions/ADR-001-storage-versioned-migration.md（存储层版本化迁移与损坏可恢复）
+#   差异：docs/decisions/DEVIATIONS.md（ADR 决策与当前实现的逐条差异）
+#   总纲：docs/P0-HARDENING.md
+#
+# 磁盘布局（当前实现；与 ADR-001 D2.1 的命名差异见 DEVIATIONS.md 第 5 条）
+#   luma-data.json          主存档（原子写：tmp -> fsync -> rename）
+#   luma-data.1.json        最近一次成功写入的副本（当前状态的镜像）
+#   luma-data.2.json        上一次成功写入
+#   luma-data.3.json        再上一次成功写入
+#   luma-data.corrupt.json  主存档损坏时保留的原始字节（取证）
+#
+# 为什么不是 openapi.yaml
+# ---------------------------------------------------------------------------
+# Luma Study 是本地 Electron 桌面应用，没有任何 HTTP 面：没有 REST 路由、
+# 没有服务器、没有可供第三方调用的接口。为了满足"产出 openapi.yaml"的流程
+# 而虚构一批 /api/v1 端点，是把不存在的接口写进契约——比没有契约更糟。
+# 本文件是这个项目等价物：主进程 <-> 渲染进程的**全部** IPC 通道契约，
+# 机器可读，带类型与错误码，渲染层与主进程都以此为唯一依据。
+#
+# 通道命名规则：
+#   <域>:<动作>          单向请求-响应用 ipcRenderer.invoke
+#   <域>:<动作>          主进程主动推送用 ipcRenderer.on
+# 变更流程：先改本文件，再改实现，通过 Team Lead 同步两端。
+
+channels:
+
+  # ------------------------------- store -----------------------------------
+
+  store:load:
+    direction: renderer -> main
+    mode: invoke
+    request: null
+    response:
+      $ref: '#/components/schemas/StoreEnvelope'
+    notes: >
+      读存档。返回体在 1.0.0 变更为 envelope（此前直接返回数据对象或 null）。
+      向后兼容规则：若返回值不是一个带 status 字段的对象，渲染层按
+      status = 'missing' 处理。
+
+  store:save:
+    direction: renderer -> main
+    mode: invoke
+    request:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          description: 完整存档快照（渲染层 Store.data 的深拷贝）
+    response:
+      $ref: '#/components/schemas/SaveResult'
+    notes: >
+      原子写（tmp -> fsync -> rename）。写成功后轮转备份：
+      .1 = 当前状态的镜像，.2 / .3 = 更早的两代。
+
+  store:path:
+    direction: renderer -> main
+    mode: invoke
+    request: null
+    response:
+      type: string
+      description: 主存档的绝对路径
+
+  store:repair:
+    direction: renderer -> main
+    mode: invoke
+    request:
+      $ref: '#/components/schemas/RepairRequest'
+    response:
+      $ref: '#/components/schemas/RepairResult'
+    notes: >
+      从备份恢复。备份 .N 被**复制**成主文件，备份位保留，用户可反悔。
+
+  store:backups:
+    direction: renderer -> main
+    mode: invoke
+    status: planned
+    request: null
+    response:
+      type: array
+      items:
+        type: object
+        properties:
+          path: { type: string }
+          mtime: { type: integer }
+          bytes: { type: integer }
+          kind: { type: string, enum: [backup, corrupt] }
+    notes: >
+      列出可恢复的候选（备份环 + 损坏件归档），按时间倒序。
+      规格见 ADR-001 C1；P1 实现。
+
+  store:restore:
+    direction: renderer -> main
+    mode: invoke
+    status: planned
+    request:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          description: store:backups 返回的候选路径之一
+    response:
+      $ref: '#/components/schemas/RepairResult'
+    notes: 把指定候选恢复为主文件。规格见 ADR-001 C1；P1 实现。
+      恢复成功后渲染层需要重新 load 并重渲染。
+
+  # --------------------------------- app -----------------------------------
+
+  app:info:
+    direction: renderer -> main
+    mode: invoke
+    request: null
+    response:
+      type: object
+      properties:
+        version: { type: string }
+        platform: { type: string }
+
+  shell:open-external:
+    direction: renderer -> main
+    mode: invoke
+    request:
+      type: string
+      format: uri
+    response: null
+    notes: 仅放行 http/https，其它协议被主进程静默丢弃。
+
+  # --------------------------------- file ----------------------------------
+
+  file:save-png:
+    direction: renderer -> main
+    mode: invoke
+    request:
+      type: object
+      required: [dataUrl]
+      properties:
+        dataUrl:
+          type: string
+          pattern: '^data:image/png;base64,'
+        name: { type: string, maxLength: 80 }
+    response:
+      $ref: '#/components/schemas/FileSaveResult'
+    notes: 走系统另存为对话框。dataUrl 前缀强校验，防止写入任意字节。
+
+  file:save-text:
+    direction: renderer -> main
+    mode: invoke
+    request:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1 }
+        name: { type: string, maxLength: 80 }
+        mime: { type: string }
+    response:
+      $ref: '#/components/schemas/FileSaveResult'
+
+  # ---------------------------------- win ----------------------------------
+
+  win:minimize:
+    direction: renderer -> main
+    mode: send
+    request: null
+    response: null
+
+  win:maximize:
+    direction: renderer -> main
+    mode: send
+    request: null
+    response: null
+    notes: 已最大化则还原（toggle）。
+
+  win:close:
+    direction: renderer -> main
+    mode: send
+    request: null
+    response: null
+    notes: 专注锁机期间主进程会拦截关闭。
+
+  win:is-maximized:
+    direction: renderer -> main
+    mode: invoke
+    request: null
+    response: { type: boolean }
+
+  win:state:
+    direction: main -> renderer
+    mode: on
+    payload:
+      type: boolean
+      description: 是否已最大化
+
+  # -------------------------------- focus ----------------------------------
+
+  focus:start:
+    direction: renderer -> main
+    mode: invoke
+    request:
+      type: object
+      required: [minutes]
+      properties:
+        minutes: { type: integer, minimum: 1, maximum: 240 }
+        blockedApps:
+          type: array
+          items: { type: string }
+        options:
+          type: object
+          properties:
+            pauseMedia: { type: boolean, default: true }
+    response:
+      type: object
+      properties:
+        ok: { type: boolean }
+        endsAt: { type: integer }
+        totalMs: { type: integer }
+        error: { type: string, enum: [ALREADY_ACTIVE] }
+
+  focus:give-up:
+    direction: renderer -> main
+    mode: invoke
+    request: null
+    response:
+      type: object
+      properties:
+        ok: { type: boolean }
+
+  focus:state:
+    direction: renderer -> main
+    mode: invoke
+    request: null
+    response:
+      type: object
+      properties:
+        active: { type: boolean }
+        endsAt: { type: integer }
+        total: { type: integer }
+
+  media:probe:
+    direction: renderer -> main
+    mode: invoke
+    request: null
+    response:
+      type: string
+      enum: [PAUSED, IDLE, NOSESSION, UNAVAILABLE]
+
+  focus:tick:
+    direction: main -> renderer
+    mode: on
+    payload:
+      type: object
+      properties:
+        remaining: { type: integer }
+        total: { type: integer }
+
+  focus:complete:
+    direction: main -> renderer
+    mode: on
+    payload:
+      type: object
+      properties:
+        total: { type: integer }
+
+  focus:aborted:
+    direction: main -> renderer
+    mode: on
+    payload: null
+
+  focus:blocked-close:
+    direction: main -> renderer
+    mode: on
+    payload: null
+
+  focus:media:
+    direction: main -> renderer
+    mode: on
+    payload:
+      type: string
+      enum: [PAUSED, IDLE, NOSESSION, UNAVAILABLE]
+
+components:
+
+  schemas:
+
+    StoreStatus:
+      type: string
+      enum: [missing, ok, recovered, corrupt, future]
+      description: >
+        missing   —— 主存档不存在（全新安装）
+        ok        —— 主存档可解析
+        recovered —— 主存档损坏，已从某个备份恢复（recoveredFrom 指出是哪个）
+        corrupt   —— 主存档损坏且无可用备份（损坏字节已另存为证据）
+        future    —— 存档由更新版本创建，拒绝加载与写入
+
+    StoreEnvelope:
+      type: object
+      required: [status, data, path]
+      properties:
+        status:
+          $ref: '#/components/schemas/StoreStatus'
+        data:
+          type: object
+          nullable: true
+          description: >
+            解析出的存档内容。status = corrupt / future 时必须为 null，
+            不得用出厂种子填充——"没有数据"与"数据没了"必须可区分。
+        path:
+          type: string
+          description: 主存档绝对路径
+        corruptPath:
+          type: string
+          nullable: true
+          description: status = corrupt 时，损坏字节被保留到的路径
+        recoveredFrom:
+          type: string
+          nullable: true
+          description: status = recovered 时，数据实际来自哪个备份
+        error:
+          type: string
+          nullable: true
+          description: 人类可读的失败原因，仅在 status != ok 时有值
+
+    SaveResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        path: { type: string }
+        bytes:
+          type: integer
+          description: 写入的字节数
+        error:
+          type: string
+          nullable: true
+          enum: [FUTURE_SCHEMA, WRITE_FAILED, INVALID_PAYLOAD, PAYLOAD_TOO_LARGE]
+
+    RepairRequest:
+      type: object
+      required: [action, index]
+      properties:
+        action:
+          type: string
+          enum: [restore]
+        index:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: 第几份备份（1 = 最近）
+
+    RepairResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        path: { type: string }
+        error:
+          type: string
+          nullable: true
+          enum: [NO_SUCH_BACKUP, BACKUP_UNREADABLE, WRITE_FAILED]
+
+    FileSaveResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        canceled: { type: boolean }
+        path: { type: string }
+        error: { type: string }
+
+  errorCodes:
+    FUTURE_SCHEMA: 存档来自更新版本，本程序拒绝写入
+    WRITE_FAILED: 原子写失败（磁盘满 / 权限），主文件保持原样
+    INVALID_PAYLOAD: 请求体不满足 schema
+    NO_SUCH_BACKUP: 请求的备份位不存在
+    BACKUP_UNREADABLE: 备份存在但无法解析
+    ALREADY_ACTIVE: 专注锁机已在运行

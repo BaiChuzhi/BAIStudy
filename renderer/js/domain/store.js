@@ -1,0 +1,816 @@
+'use strict';
+
+/**
+ * Store — single source of truth for persisted app data.
+ * Persists through Electron IPC (userData/luma-data.json) and falls back
+ * to localStorage when the app is opened in a plain browser.
+ */
+(function () {
+  const KEY = 'luma.study.v1';
+  const DAY = 86400000;
+
+  /**
+   * The version of the save format this build writes.
+   *
+   * The top level `version` field in the save file is the single source of
+   * truth: the program and curriculum slices mirror it (see their
+   * `migrate()` helpers) instead of keeping a version of their own, so the
+   * save can never disagree with itself.
+   */
+  const SCHEMA_VERSION = 2;
+
+  const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+  const now = () => Date.now();
+  const dayKey = (ts) => {
+    const d = new Date(ts || Date.now());
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${d.getFullYear()}-${m}-${day}`;
+  };
+
+  /* ------------------------------ seed ------------------------------ */
+
+  const seedCards = (pairs) =>
+    pairs.map(([front, back]) => ({
+      id: uid(), front, back,
+      ease: 2.5, interval: 0, dueAt: now() - 1000,
+      reps: 0, lapses: 0, lastReview: null,
+    }));
+
+  /** The Word Garden state on its own — the game migration needs it too. */
+  function seedGame() {
+    return {
+      version: 2,
+      best: 0, rounds: 0, lastScore: 0, correct: 0, wrong: 0,
+      progress: {},
+      endless: { best: 0, bestCombo: 0, runs: 0 },
+      daily: { day: '', score: 0, stars: 0 },
+      unlock: { level: 'w1-1', failStreak: 0 },
+      stats: { fever: 0, gold: 0, boss: 0, blooms: 0 },
+    };
+  }
+
+  function seedData() {
+    return {
+      version: SCHEMA_VERSION,
+      profile: { name: '', joinedAt: now(), onboarded: false },
+      settings: {
+        lang: 'en',
+        theme: 'light',
+        focusMinutes: 30,
+        blockApps: [],
+        sound: true,
+        weeklyGoalMin: 150,
+        pauseMedia: true,
+        background: { custom: '', name: '', dim: 0.58 },
+      },
+      decks: [
+        {
+          id: 'deck-en',
+          builtinKey: 'deck.en',
+          color: 'sage',
+          createdAt: now(),
+          cards: seedCards([
+            ['serendipity', '偶然的美好发现'],
+            ['resilient', '有韧性的，能恢复的'],
+            ['ambiguous', '模棱两可的'],
+            ['meticulous', '一丝不苟的'],
+            ['ephemeral', '短暂的'],
+            ['candid', '坦率的'],
+            ['nuance', '细微差别'],
+            ['ponder', '沉思，仔细考虑'],
+            ['threshold', '门槛；临界点'],
+            ['coherent', '连贯的'],
+            ['diligent', '勤奋的'],
+            ['spontaneous', '自发的，即兴的'],
+          ]),
+        },
+        {
+          id: 'deck-design',
+          builtinKey: 'deck.design',
+          color: 'sand',
+          createdAt: now(),
+          cards: seedCards([
+            ['contrast', '对比'],
+            ['hierarchy', '层级'],
+            ['negative space', '留白'],
+            ['saturation', '饱和度'],
+            ['kerning', '字距调整'],
+            ['palette', '配色方案'],
+            ['rhythm', '节奏（重复与间距）'],
+            ['balance', '平衡'],
+          ]),
+        },
+        {
+          id: 'deck-bio',
+          builtinKey: 'deck.bio',
+          color: 'sky',
+          createdAt: now(),
+          cards: seedCards([
+            ['mitochondria', '线粒体（细胞的能量工厂）'],
+            ['photosynthesis', '光合作用'],
+            ['enzyme', '酶'],
+            ['osmosis', '渗透作用'],
+            ['nucleus', '细胞核'],
+            ['respiration', '呼吸作用'],
+            ['homeostasis', '稳态'],
+            ['protein', '蛋白质'],
+          ]),
+        },
+      ],
+      sessions: [],
+      daily: {},
+      goals: [
+        { id: uid(), builtinKey: 'goal.sample1', text: '', done: false },
+        { id: uid(), builtinKey: 'goal.sample2', text: '', done: false },
+      ],
+      notes: {},
+      moods: {},
+      game: seedGame(),
+      streak: { count: 0, lastDay: null },
+    };
+  }
+
+  /* ---------------------------- game (v2) --------------------------- */
+
+  /**
+   * Word Garden v2 migration (GDD §6).
+   * `mergeDefaults` can only merge the top level — `progress / endless /
+   * daily / unlock / stats` are nested, so an old save would otherwise
+   * overwrite them wholesale and drop every new field. Merge layer by layer.
+   * `best / rounds / lastScore / correct / wrong` keep their names: home.js
+   * and stats.js still read them directly.
+   */
+  function migrateGame(base, loaded) {
+    const g = Object.assign({}, base, loaded || {});
+    g.progress = Object.assign({}, loaded && loaded.progress);
+    g.endless = Object.assign({}, base.endless, (loaded && loaded.endless) || {});
+    g.daily = Object.assign({}, base.daily, (loaded && loaded.daily) || {});
+    g.unlock = Object.assign({}, base.unlock, (loaded && loaded.unlock) || {});
+    g.stats = Object.assign({}, base.stats, (loaded && loaded.stats) || {});
+    if (!loaded || loaded.version !== 2) {
+      // Old save = the endless prototype: inherit its best score, keep the
+      // five legacy counters untouched, start with a clean map.
+      g.endless.best = Math.max(g.endless.best || 0, (loaded && loaded.best) || 0);
+      g.version = 2;
+    }
+    return g;
+  }
+
+  /* ---------------------------- schema ---------------------------- */
+
+  /**
+   * The migration chain, keyed by the version the data comes FROM:
+   * MIGRATIONS[1] upgrades a v1 save to v2, MIGRATIONS[2] would upgrade a
+   * v2 save to v3, and so on. A step must be idempotent: running it on a
+   * save that is already migrated changes nothing.
+   */
+  const MIGRATIONS = {
+    1: (data) => migrateV1toV2(data),
+  };
+
+  /**
+   * v1 -> v2.
+   *  - the Word Garden counters move into their nested v2 shape (this is
+   *    the migration that used to be an orphan case in `mergeDefaults`);
+   *  - the phase-2 / phase-3 slices get their version stamped and their
+   *    items repaired one by one (a flipped pack or a lesson note written
+   *    before a field existed);
+   *  - the top level version becomes 2.
+   */
+  function migrateV1toV2(raw) {
+    const data = Object.assign({}, raw);
+    data.game = migrateGame(seedGame(), data.game);
+    if (window.Programs && typeof window.Programs.migrate === 'function') {
+      data.programs = window.Programs.migrate(data.programs, 2);
+    }
+    if (window.Curriculum && typeof window.Curriculum.migrate === 'function') {
+      data.curriculum = window.Curriculum.migrate(data.curriculum, 2);
+    }
+    data.version = 2;
+    return data;
+  }
+
+  /**
+   * Run the migration chain over a loaded save.
+   * A save without a usable version is a v1 save — that is the format this
+   * app wrote first, and the one where the missing fields live.
+   */
+  function migrateSchema(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const parsed = Number(raw.version);
+    let version = Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1;
+    let data = raw;
+    if (version > SCHEMA_VERSION) {
+      // A save from a newer build: leave its shape alone and never claim
+      // it is older than it is.
+      return Object.assign({}, raw);
+    }
+    while (version < SCHEMA_VERSION) {
+      const step = MIGRATIONS[version];
+      // A gap in the chain is a bug, not a reason to skip: the data would
+      // be half migrated and written back as if it were fine.
+      if (!step) throw new Error('missing migration for version ' + version);
+      const next = step(data);
+      if (!next || typeof next !== 'object') throw new Error('migration for version ' + version + ' returned nothing');
+      data = next;
+      version += 1;
+    }
+    if (version >= SCHEMA_VERSION) data.version = SCHEMA_VERSION;
+    return data;
+  }
+
+  /** Migrate a save object without touching the caller's copy. */
+  function migrateCopy(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    let copy = null;
+    try { copy = JSON.parse(JSON.stringify(raw)); } catch (_) { return null; }
+    return migrateSchema(copy);
+  }
+
+  /* ----------------------------- storage ---------------------------- */
+
+  let data = seedData();
+  let saveTimer = null;
+  let dataPath = '';
+  let storeVersion = SCHEMA_VERSION;
+
+  /**
+   * The six states of a load:
+   *   ok        the file is there and fits the schema
+   *   missing   first run — the factory seed is the right answer
+   *   recovered the file was damaged and a backup was put back
+   *   corrupt   the file is damaged (or has the wrong shape) and no backup
+   *             could be used: the file on disk stays untouched and writing
+   *             is blocked until the user restores or resets
+   *   future    the file was written by a newer build: nothing is merged,
+   *             nothing is migrated, nothing is written
+   *   error     the read or the migration chain broke unexpectedly
+   */
+  let loadState = 'missing';
+  let loadError = '';
+  let recoveredFrom = '';
+  let corruptPath = '';
+  let writeBlocked = false;
+
+  let lastSaveError = '';
+  let saveState = 'idle';
+  let lastNotice = '';
+  let lastNoticeAt = 0;
+  const saveListeners = new Set();
+
+  const fileName = (p) => String(p || '').split(/[\\/]/).pop();
+
+  /* ------------------------------ messages ---------------------------- */
+
+  /**
+   * The strings of the storage layer. The shared dictionary wins as soon as
+   * it carries the key; until it does, both languages live here so the user
+   * is never left with an English only message.
+   */
+  const MESSAGES = {
+    en: {
+      corrupt: 'Your save file was damaged. A copy of it was kept as {file} and nothing was overwritten.',
+      recovered: 'Your save was restored from the backup {file}.',
+      saveFailed: 'Save failed: {error}',
+      writeBlocked: 'Your save is protected: nothing is written until you restore a backup or reset the app.',
+      future: 'This save was written by a newer version of Luma Study. It was left untouched — please update the app.',
+      shapeInvalid: 'Your save file has an unexpected shape ({error}). It was left untouched.',
+      readFailed: 'Your save file could not be read ({error}). Nothing was changed.',
+    },
+    zh: {
+      corrupt: '存档文件已损坏。原始内容已另存为 {file}，原文件没有被覆盖。',
+      recovered: '存档已从备份 {file} 恢复。',
+      saveFailed: '保存失败：{error}',
+      writeBlocked: '存档处于保护状态：在恢复备份或重置应用之前，不会写入任何内容。',
+      future: '这份存档由更新版本的 Luma Study 写入，已原样保留，请升级应用后再打开。',
+      shapeInvalid: '存档文件的结构异常（{error}），已原样保留，未做任何改动。',
+      readFailed: '存档文件无法读取（{error}），未做任何改动。',
+    },
+  };
+
+  function text(key, vars) {
+    const dictKey = 'store.' + key;
+    if (typeof window.t === 'function') {
+      const viaDict = window.t(dictKey, vars);
+      if (viaDict && viaDict !== dictKey) return viaDict;
+    }
+    const lang = (window.I18N && window.I18N.lang) || 'en';
+    const table = MESSAGES[lang] || MESSAGES.en;
+    let out = table[key] || MESSAGES.en[key] || key;
+    if (vars) {
+      out = out.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
+    }
+    return out;
+  }
+
+  function emit(evt, payload) {
+    try {
+      if (window.Luma && window.Luma.bus && typeof window.Luma.bus.emit === 'function') {
+        window.Luma.bus.emit(evt, payload);
+      }
+    } catch (_) { /* the bus may not be up yet */ }
+  }
+
+  function notify(message, kind) {
+    try {
+      if (window.UI && typeof window.UI.toast === 'function') window.UI.toast(message, kind || 'warn');
+    } catch (_) { /* the UI may not be up yet */ }
+    emit('store:notice', { message, kind: kind || 'warn' });
+  }
+
+  /** One notice per failure — a failing disk must not spam the user. */
+  function notifyOnce(message) {
+    const at = now();
+    if (message === lastNotice && at - lastNoticeAt < 5000) return;
+    lastNotice = message;
+    lastNoticeAt = at;
+    notify(message, 'warn');
+  }
+
+  function setSaveState(state, error) {
+    saveState = state;
+    if (state === 'error') lastSaveError = String(error || 'unknown error');
+    if (state === 'ok') lastSaveError = '';
+    saveListeners.forEach((fn) => {
+      try { fn(saveState, lastSaveError); } catch (_) { /* a listener must not break the save */ }
+    });
+    emit(state === 'error' ? 'store:save-error' : 'store:saved', { error: lastSaveError });
+  }
+
+  /** The paths the app cannot work without. */
+  const CRITICAL_SHAPE = {
+    decks: 'array',
+    sessions: 'array',
+    daily: 'object',
+    notes: 'object',
+    moods: 'object',
+  };
+
+  /**
+   * A save with the wrong shape is damage too: valid JSON with
+   * `decks: "oops"` used to be silently replaced by the three factory
+   * decks, and the user never learned about it.
+   */
+  function validateDocument(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, error: 'the save is not an object' };
+    }
+    for (const key of Object.keys(CRITICAL_SHAPE)) {
+      const want = CRITICAL_SHAPE[key];
+      const value = raw[key];
+      if (value === undefined || value === null) continue;   // absent: the defaults fill it
+      const actual = Array.isArray(value) ? 'array' : typeof value;
+      if (actual !== want) {
+        return { ok: false, error: `"${key}" should be ${want}, found ${actual}` };
+      }
+    }
+    return { ok: true, error: '' };
+  }
+
+  function mergeDefaults(loaded) {
+    const base = seedData();
+    if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) return base;
+    // The version comes from the save itself, not from the merged result:
+    // a save without a version field is a v1 save.
+    const migrated = migrateSchema(loaded) || loaded;
+    const out = Object.assign({}, base, migrated);
+    out.profile = Object.assign({}, base.profile, migrated.profile || {});
+    out.settings = Object.assign({}, base.settings, migrated.settings || {});
+    out.settings.background = Object.assign(
+      { custom: '', name: '', dim: 0.58 },
+      (migrated.settings && migrated.settings.background) || {}
+    );
+    out.game = migrateGame(base.game, migrated.game);
+    out.streak = Object.assign({}, base.streak, migrated.streak || {});
+    out.decks = Array.isArray(migrated.decks) ? migrated.decks : base.decks;
+    out.sessions = Array.isArray(migrated.sessions) ? migrated.sessions : [];
+    out.goals = Array.isArray(migrated.goals) ? migrated.goals : [];
+    out.daily = migrated.daily && typeof migrated.daily === 'object' ? migrated.daily : {};
+    out.notes = migrated.notes && typeof migrated.notes === 'object' ? migrated.notes : {};
+    out.moods = migrated.moods && typeof migrated.moods === 'object' ? migrated.moods : {};
+    return out;
+  }
+
+  /**
+   * Load the save.
+   *
+   * The main process reports what it found; this layer adds the two states
+   * only it can judge: a save with the wrong shape, and a save from a
+   * newer build. In every protected state the file on disk is left exactly
+   * as it is and writing is blocked — "damaged" must never turn into
+   * "overwritten with the factory seed".
+   */
+  async function load() {
+    let status = 'missing';
+    let payload = null;
+    let meta = {};
+    try {
+      if (window.luma && window.luma.store) {
+        const res = await window.luma.store.load();
+        if (res && typeof res === 'object' && typeof res.status === 'string') {
+          status = res.status;
+          payload = res.data || null;
+          meta = res;
+        } else if (res && typeof res === 'object') {
+          status = 'ok';              // an older main process without the envelope
+          payload = res;
+        }
+        dataPath = await window.luma.store.path();
+      } else {
+        const raw = localStorage.getItem(KEY);
+        payload = raw ? JSON.parse(raw) : null;
+        status = payload ? 'ok' : 'missing';
+      }
+    } catch (err) {
+      status = 'error';
+      payload = null;
+      meta = { error: String(err && err.message) };
+    }
+
+    recoveredFrom = String((meta && meta.recoveredFrom) || '');
+    corruptPath = String((meta && meta.corruptPath) || '');
+    loadError = String((meta && meta.error) || '');
+    writeBlocked = false;
+
+    if (status === 'corrupt') return enterProtectedState('corrupt', loadError);
+    if (status === 'error') return enterProtectedState('error', loadError);
+
+    if (status !== 'missing' && payload) {
+      const shape = validateDocument(payload);
+      if (!shape.ok) return enterProtectedState('corrupt', shape.error);
+      const version = Number(payload.version);
+      if (Number.isFinite(version) && version > SCHEMA_VERSION) {
+        // Written by a newer build: we do not know what it looks like, so
+        // nothing is merged, nothing is migrated and nothing is written.
+        enterProtectedState('future', '');
+        data = payload;
+        return data;
+      }
+    }
+
+    try {
+      data = mergeDefaults(payload);
+    } catch (err) {
+      return enterProtectedState('error', String(err && err.message));
+    }
+
+    loadState = status === 'missing' ? 'missing' : (recoveredFrom ? 'recovered' : 'ok');
+    storeVersion = Number(data.version) || SCHEMA_VERSION;
+    if (recoveredFrom) notify(text('recovered', { file: fileName(recoveredFrom) }), 'warn');
+    if (data.settings.lang !== 'zh') data.settings.lang = 'en';
+    return data;
+  }
+
+  /**
+   * A state in which nothing may be written: the file on disk is damaged,
+   * has the wrong shape, comes from a newer build, or could not be read.
+   * The UI gets a shape to draw; the file stays exactly as it is.
+   */
+  function enterProtectedState(state, error) {
+    loadState = state;
+    loadError = String(error || '');
+    writeBlocked = true;
+    data = mergeDefaults(null);
+    storeVersion = SCHEMA_VERSION;
+    // The onboarding asks the user to "start", which is a write — and a
+    // write is refused in this state. Settings -> Reset is the explicit
+    // way to start over, so the onboarding is not shown here.
+    data.profile.onboarded = true;
+    if (state === 'corrupt') {
+      notify(text('corrupt', { file: fileName(corruptPath || 'the damage archive') }), 'warn');
+    } else if (state === 'future') {
+      notify(text('future'), 'warn');
+    } else if (state === 'error') {
+      notify(text('readFailed', { error: loadError }), 'warn');
+    } else {
+      notify(text('shapeInvalid', { error: loadError }), 'warn');
+    }
+    return data;
+  }
+
+  /**
+   * Write the save and check the answer.
+   *
+   * The store object goes to the main process as it is: the IPC layer
+   * clones it when the message is sent, so a later mutation cannot change
+   * what is written. The old `JSON.parse(JSON.stringify(data))` copy only
+   * added a full serialise + parse of the whole save to every write.
+   */
+  async function persist() {
+    if (writeBlocked) {
+      // Not one byte is written while the save is protected.
+      setSaveState('error', text('writeBlocked'));
+      notifyOnce(text('writeBlocked'));
+      return false;
+    }
+    if (window.luma && window.luma.store) {
+      let res = null;
+      try {
+        res = await window.luma.store.save(data);
+      } catch (err) {
+        res = { ok: false, error: String(err && err.message), code: 'IPC_FAILED' };
+      }
+      if (!res || res.ok !== true) {
+        const detail = (res && res.error) || 'unknown error';
+        setSaveState('error', detail);
+        notifyOnce(text('saveFailed', { error: detail }));
+        return false;
+      }
+      setSaveState('ok', '');
+      return true;
+    }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(data));
+      setSaveState('ok', '');
+      return true;
+    } catch (err) {
+      const detail = String(err && err.message);
+      setSaveState('error', detail);
+      notifyOnce(text('saveFailed', { error: detail }));
+      return false;
+    }
+  }
+
+  /**
+   * Save, debounced. The returned promise settles when the write is done,
+   * so a caller can wait for the result instead of guessing.
+   */
+  let pendingPromise = null;
+  let pendingResolve = null;
+
+  function save(immediate) {
+    if (immediate) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      const result = persist();
+      if (pendingResolve) {
+        const resolve = pendingResolve;
+        pendingResolve = null;
+        pendingPromise = null;
+        Promise.resolve(result).then(resolve);
+      }
+      return result;
+    }
+    if (!pendingPromise) {
+      pendingPromise = new Promise((resolve) => { pendingResolve = resolve; });
+    }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      const resolve = pendingResolve;
+      pendingResolve = null;
+      pendingPromise = null;
+      Promise.resolve(persist()).then(resolve);
+    }, 240);
+    return pendingPromise;
+  }
+
+  /* ------------------------------ helpers --------------------------- */
+
+  const api = {
+    get data() { return data; },
+    get path() { return dataPath; },
+    /** The schema version this build writes. */
+    SCHEMA_VERSION,
+    /** The version of the save that is loaded (the top level `version`). */
+    get version() { return storeVersion; },
+
+    /* ---- load state: ok | missing | recovered | corrupt | future | error ---- */
+    get loadState() { return loadState; },
+    /** Alias of loadState — the shell reads this one. */
+    get status() { return loadState; },
+    /** Everything the shell needs to explain a damaged save. */
+    get recovery() {
+      return {
+        status: loadState,
+        error: loadError,
+        recoveredFrom,
+        corruptPath,
+        writeBlocked,
+      };
+    },
+    get loadError() { return loadError; },
+    get recoveredFrom() { return recoveredFrom; },
+    get corruptPath() { return corruptPath; },
+    /** True while nothing may be written (damaged / newer build / error). */
+    get writeBlocked() { return writeBlocked; },
+    /** 'idle' | 'saving' | 'ok' | 'error' */
+    get saveState() { return saveState; },
+    get lastSaveError() { return lastSaveError; },
+    /** Subscribe to save results: (state, error) => void. */
+    onSaveState(cb) {
+      if (typeof cb !== 'function') return () => {};
+      saveListeners.add(cb);
+      return () => saveListeners.delete(cb);
+    },
+
+    /** The files a user could restore from (needs the preload bridge). */
+    backups() {
+      const bridge = window.luma && window.luma.store;
+      if (bridge && typeof bridge.backups === 'function') return bridge.backups();
+      return Promise.resolve([]);
+    },
+    /** Put one of those candidates back. */
+    restoreBackup(p) {
+      const bridge = window.luma && window.luma.store;
+      if (bridge && typeof bridge.restore === 'function') return bridge.restore(p);
+      return Promise.resolve({ ok: false, error: 'restore is not available' });
+    },
+
+    /** Migrate a save object (a copy — the input is left alone). */
+    migrate: migrateCopy,
+    /** The migration chain, exposed so it can be checked on its own. */
+    migrations: {
+      CURRENT_VERSION: SCHEMA_VERSION,
+      MIGRATIONS,
+      runMigrations: migrateSchema,
+      validateDocument,
+    },
+    load,
+    save,
+    dayKey,
+    uid,
+
+    today() { return data.daily[dayKey()] || { focusMin: 0, reviewed: 0, sessions: 0, correct: 0, wrong: 0 }; },
+
+    touch() {
+      // streak bookkeeping — one active day extends the streak
+      const today = dayKey();
+      if (data.streak.lastDay === today) return;
+      const yesterday = dayKey(now() - DAY);
+      data.streak.count = data.streak.lastDay === yesterday ? (data.streak.count || 0) + 1 : 1;
+      data.streak.lastDay = today;
+    },
+
+    bucket(dateKey) {
+      const k = dateKey || dayKey();
+      if (!data.daily[k]) data.daily[k] = { focusMin: 0, reviewed: 0, sessions: 0, correct: 0, wrong: 0 };
+      return data.daily[k];
+    },
+
+    deck(id) { return data.decks.find((d) => d.id === id) || null; },
+
+    deckTitle(deck) {
+      if (!deck) return '';
+      return deck.builtinKey ? window.t(deck.builtinKey) : deck.title || 'Untitled';
+    },
+
+    dueCards(deck, at) {
+      return window.SRS.due(deck.cards, at);
+    },
+
+    dueTotal() {
+      return data.decks.reduce((sum, d) => sum + api.dueCards(d).length, 0);
+    },
+
+    schedule(card, grade) {
+      // scheduling math lives in domain/srs.js so every surface shares it
+      return window.SRS.grade(card, grade);
+    },
+
+    recordReview(count) {
+      const b = api.bucket();
+      b.reviewed += count;
+      api.touch();
+      save();
+    },
+
+    logFocus(minutes, note, completed) {
+      const session = {
+        id: uid(), minutes, note: note || '',
+        completed: Boolean(completed),
+        startedAt: now() - minutes * 60000,
+        endedAt: now(),
+      };
+      data.sessions.unshift(session);
+      if (data.sessions.length > 300) data.sessions.length = 300;
+      const b = api.bucket();
+      b.focusMin += minutes;
+      b.sessions += 1;
+      api.touch();
+      save(true);
+      return session;
+    },
+
+    recordGame(correct, wrong, score) {
+      const g = data.game;
+      g.rounds += 1;
+      g.lastScore = score;
+      g.correct += correct;
+      g.wrong += wrong;
+      if (score > g.best) g.best = score;
+      const b = api.bucket();
+      b.correct += correct;
+      b.wrong += wrong;
+      api.touch();
+      save();
+    },
+
+    /* ---- Word Garden v2 writes (levels / endless / daily / counters) ---- */
+
+    /** Store one campaign attempt. `stars`/`score` only ever move upwards. */
+    saveLevelResult(levelId, result) {
+      const g = data.game;
+      const prev = g.progress[levelId] || { stars: 0, best: 0, clearedAt: 0 };
+      const next = {
+        stars: Math.max(prev.stars || 0, result.stars || 0),
+        best: Math.max(prev.best || 0, result.score || 0),
+        clearedAt: result.cleared ? now() : prev.clearedAt || 0,
+      };
+      g.progress[levelId] = next;
+      g.unlock.failStreak = result.cleared ? 0 : (g.unlock.failStreak || 0) + 1;
+      save();
+      return next;
+    },
+
+    /** Move the "furthest unlocked stage" pointer (also used by rescue unlock). */
+    unlockLevel(levelId) {
+      if (!levelId) return;
+      data.game.unlock.level = levelId;
+      data.game.unlock.failStreak = 0;
+      save();
+    },
+
+    saveEndlessRun(score, bestCombo) {
+      const e = data.game.endless;
+      e.runs = (e.runs || 0) + 1;
+      e.best = Math.max(e.best || 0, score || 0);
+      e.bestCombo = Math.max(e.bestCombo || 0, bestCombo || 0);
+      save();
+    },
+
+    /** Daily keeps only today's best; a new day clears yesterday's number. */
+    saveDailyResult(day, score, stars) {
+      const d = data.game.daily;
+      const fresh = d.day !== day;
+      d.day = day;
+      d.score = fresh ? score || 0 : Math.max(d.score || 0, score || 0);
+      d.stars = fresh ? stars || 0 : Math.max(d.stars || 0, stars || 0);
+      save();
+    },
+
+    /** Today's daily row, without mutating the save. */
+    gameDaily() {
+      const d = data.game.daily;
+      const key = dayKey();
+      if (d.day !== key) return { day: key, score: 0, stars: 0, played: false };
+      return { day: key, score: d.score || 0, stars: d.stars || 0, played: (d.score || 0) > 0 };
+    },
+
+    /** Lifetime gameplay counters (fever entries / gold bubbles / bosses / blooms). */
+    addGameStats(delta) {
+      const s = data.game.stats;
+      Object.keys(delta || {}).forEach((k) => {
+        if (typeof delta[k] === 'number') s[k] = (s[k] || 0) + delta[k];
+      });
+      save();
+    },
+
+    weekStats() {
+      const out = [];
+      for (let i = 6; i >= 0; i--) {
+        const ts = now() - i * DAY;
+        const k = dayKey(ts);
+        const b = data.daily[k] || { focusMin: 0, reviewed: 0, sessions: 0 };
+        out.push({ key: k, date: new Date(ts), focusMin: b.focusMin || 0, reviewed: b.reviewed || 0, sessions: b.sessions || 0 });
+      }
+      return out;
+    },
+
+    focusMinutesTotal() {
+      return data.sessions.reduce((s, x) => s + (x.minutes || 0), 0);
+    },
+
+    mastery(deck) {
+      return window.SRS.mastery(deck.cards);
+    },
+
+    reset() {
+      const lang = data.settings.lang;
+      data = seedData();
+      data.settings.lang = lang;
+      data.profile.onboarded = true;
+      // An explicit reset is the "start over" choice in a protected state:
+      // the block is lifted, the seed is written, and only a successful
+      // write moves the state back to 'ok'.
+      writeBlocked = false;
+      return save(true).then((ok) => {
+        loadState = ok ? 'ok' : 'error';
+        if (ok) {
+          loadError = '';
+          recoveredFrom = '';
+          corruptPath = '';
+          storeVersion = SCHEMA_VERSION;
+        }
+        return ok;
+      });
+    },
+
+    exportJSON() {
+      return JSON.stringify(data, null, 2);
+    },
+  };
+
+  window.Store = api;
+})();
