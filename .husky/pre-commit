@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+# Pre-commit gate.
+#
+# lint-staged runs, per staged file:
+#   - eslint --max-warnings=0   (strict: a warning in code you just wrote
+#                                blocks the commit; legacy code is unaffected)
+#   - prettier --write          (only on files that were newly ADDED, so
+#                                touching a legacy file never reformats it)
+#
+# See .lintstagedrc.mjs for the exact rules and eslint.config.js for the
+# baseline strategy.
+npx --no-install lint-staged

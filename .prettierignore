@@ -1,0 +1,27 @@
+# --- generated output -----------------------------------------------------
+dist/
+release/
+out/
+build/
+node_modules/
+
+# --- binary / media assets (prettier cannot parse these) -----------------
+assets/
+design/art/
+production/
+
+# --- test artifacts -------------------------------------------------------
+test/shots/
+
+# --- vendored / external --------------------------------------------------
+package-lock.json
+
+# --- docs are prose, formatted by prettier only on explicit request ------
+docs/
+design/
+production/
+*.md
+
+# --- the launcher batch files (CRLF is mandatory, see .gitattributes) -----
+*.bat
+*.cmd

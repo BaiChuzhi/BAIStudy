@@ -1,0 +1,31 @@
+# EditorConfig — https://editorconfig.org
+# Matches the house style already used across the codebase:
+#   2-space indent, LF endings, UTF-8, trailing whitespace trimmed.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+max_line_length = 100
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{json,yml,yaml}]
+indent_size = 2
+
+[*.bat]
+# cmd.exe requires CRLF for label parsing (see .gitattributes).
+end_of_line = crlf
+
+[*.cmd]
+end_of_line = crlf
+
+[*.{png,jpg,jpeg,gif,webp,ico,bmp,mp3,wav,mp4,webm,pdf,zip,7z,exe,dll,asar}]
+insert_final_newline = false
+trim_trailing_whitespace = false
