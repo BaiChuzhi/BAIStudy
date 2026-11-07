@@ -108,36 +108,57 @@ gh release create v2.0.0 release/luma-study-2.0.0-Setup.exe \
 私有仓库的 release 只能分享给有仓库权限的人。
 公开分发需要先改仓库可见性——**这一步尚未决策**。
 
-### 4.3 推送到 GitHub（注意本机代理限制）
+### 4.3 推送到 GitHub（注意本机的 HTTPS 拦截）
 
-**本机的 HTTP 代理拦截了 git 的 smart-HTTP 传输**：
+**本机的 HTTPS 被 Steam++（Watt Toolkit）中间人劫持，导致 git 推送失败。**
 
 ```
 $ git push origin main
 fatal: unable to access 'https://github.com/BaiChuzhi/luma-study.git/':
-  CONNECT tunnel failed, response 502
+  schannel: next InitializeSecurityContext failed: CRYPT_E_NO_REVOCATION_CHECK (0x80092012)
 ```
 
-实测各端点（经 `http://127.0.0.1:49948` 代理）：
+这不是 GitHub 的问题，也不是证书过期。实测链路：
 
-| 端点 | 结果 |
+| 环节 | 实测结果 |
 | --- | --- |
-| `github.com`（git 协议 / 网页） | **CONNECT 502 —— 被代理拦截** |
-| `api.github.com`（REST API） | HTTP 200 —— 可用 |
+| 代理呈现的证书 | `CN=SteamTools Certificate`（自签，签发者=本身）——**不是** GitHub 的真证书 |
+| Windows 信任库 | 认得这个 CA（所以 curl 配 `--ssl-no-revoke` 能通） |
+| 吊销检查 | **CRL 端点不可达** → schannel 报 `CRYPT_E_NO_REVOCATION_CHECK` |
+| Node https | 不认这个 CA → `unable to verify the first certificate` |
+| git（openssl 后端） | 同上：`unable to get local issuer certificate` |
 
-因此**在这台机器上 `git push` 会失败**，但走 REST API 可以。
+`http.schannelCheckRevoke=false` **无效**——这个 git 构建的
+`git-remote-http` 不带 schannel 后端，该选项被忽略。
 
-绕过方式（按推荐顺序）：
+**推荐修法（治本）**：在 Steam++ 的设置里把 `github.com` 与 `api.github.com`
+加入 **HTTPS 解密/hosts 代理的排除名单**（或做 git 操作时先退出 Steam++）。
+之后 git 的证书链与吊销检查都恢复正常，`git push` 直接可用。
 
-1. **给代理加 `github.com` 的 bypass 规则**，之后 `git push` 正常工作 —— 最干净；
-2. **用 REST 的 Git Data API 推送**（本次采用的方式）：
-   `POST /git/blobs` → `POST /git/trees` → `POST /git/commits` → `PATCH /git/refs`。
-   注意 GitHub 会把 commit 的时区归一化到 `+0000`，
-   所以**本地提交也应当用 UTC 时区创建**（`TZ=UTC`），否则两端 SHA 不一致，
-   以后再 push 会被判为 non-fast-forward。
+**绕过方案（本次采用）**：改走 GitHub REST 的 Git Data API 推送。
+`api.github.com` 经代理可达：
 
-> 本次首次推送已经用 UTC 时区重建了全部 7 个提交，
-> **远端与本地的 commit SHA 完全一致**，两边没有分叉。
+```text
+POST /repos/{owner}/{repo}/git/blobs     # 上传 blob，返回的 sha 与本地逐一相同
+POST /repos/{owner}/{repo}/git/trees     # 建 tree，返回的 sha 与本地逐一相同
+POST /repos/{owner}/{repo}/git/commits   # 建 commit，返回的 sha 与本地逐一相同
+PATCH /repos/{owner}/{repo}/git/refs/heads/{branch}
+```
+
+**两个必须知道的坑**：
+
+1. GitHub 会把 commit 的时区**归一化到 `+0000`**，而本地提交默认是 `+0800`。
+   内容完全相同也会算出不同的 SHA。因此**提交时必须用 UTC**：
+
+   ```bash
+   # 提交前设置，或用 git commit-tree 重建
+   export TZ=UTC
+   ```
+
+   否则两端 SHA 不一致，之后再 push 会被判为 non-fast-forward。
+
+2. **完全空的仓库不能直接建 blob**（返回 `409 Git Repository is empty`）。
+   先用 Contents API 建一个占位文件初始化分支，再走上面的流程。
 
 **GitHub MCP 连接器看不到这个私有仓库**：连接器用的是 GitHub App 的
 installation token，它只对 App 已安装的仓库有效。新建的私有仓库
