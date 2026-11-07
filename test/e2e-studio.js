@@ -19,6 +19,11 @@ const { app, BrowserWindow } = require('electron');
 // contending for the shared %APPDATA% profile. See e2e-focus.js.
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'luma-e2e-studio-')));
 
+// Chromium flags first: the suites wait on timers, and an unfocused
+// window throttles them. See helpers/e2e-env.js.
+require('./helpers/e2e-env.js');
+const { makeWaitFor } = require('./helpers/wait.js');
+
 require('../main.js');
 
 
@@ -51,14 +56,8 @@ app.whenReady().then(async () => {
     `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`
   );
   const click = (sel) => act(`var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`);
-  const waitFor = async (expr, ms = 3000) => {
-    const started = Date.now();
-    while (Date.now() - started < ms) {
-      if (await read(expr)) return true;
-      await wait(120);
-    }
-    return false;
-  };
+  // one shared, diagnostic wait — see helpers/wait.js
+  const waitFor = makeWaitFor(read, wait, { defaultMs: 3000 });
   const shot = async (name) => {
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +

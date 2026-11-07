@@ -20,6 +20,11 @@ const { app, BrowserWindow } = require('electron');
 // contending for the shared %APPDATA% profile. See e2e-focus.js.
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'luma-e2e-prog-')));
 
+// Chromium flags first: the suites wait on timers, and an unfocused
+// window throttles them. See helpers/e2e-env.js.
+require('./helpers/e2e-env.js');
+const { makeWaitFor } = require('./helpers/wait.js');
+
 require('../main.js');
 
 
@@ -54,14 +59,8 @@ app.whenReady().then(async () => {
   );
   const click = (sel) => act(`var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`);
 
-  const waitFor = async (expr, ms = 4000) => {
-    const started = Date.now();
-    while (Date.now() - started < ms) {
-      if (await read(expr)) return true;
-      await wait(120);
-    }
-    return false;
-  };
+  // one shared, diagnostic wait — see helpers/wait.js
+  const waitFor = makeWaitFor(read, wait, { defaultMs: 4000 });
 
   const shot = async (name) => {
     // the compositor keeps a stale layer for overlays we just hid; force a repaint

@@ -20,6 +20,11 @@ const { app, BrowserWindow } = require('electron');
 // contending for the shared %APPDATA% profile. See e2e-focus.js.
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'luma-e2e-modes-')));
 
+// Chromium flags first: the suites wait on timers, and an unfocused
+// window throttles them. See helpers/e2e-env.js.
+require('./helpers/e2e-env.js');
+const { makeWaitFor } = require('./helpers/wait.js');
+
 require('../main.js');
 
 
@@ -52,14 +57,8 @@ app.whenReady().then(async () => {
     `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`
   );
   const click = (sel) => act(`var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`);
-  const waitFor = async (expr, ms = 4000) => {
-    const started = Date.now();
-    while (Date.now() - started < ms) {
-      if (await read(expr)) return true;
-      await wait(120);
-    }
-    return false;
-  };
+  // one shared, diagnostic wait — see helpers/wait.js
+  const waitFor = makeWaitFor(read, wait, { defaultMs: 4000 });
   const shot = async (name) => {
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +
@@ -209,8 +208,18 @@ app.whenReady().then(async () => {
       await read(`!!document.getElementById('live-board') && document.querySelectorAll('.live-line').length >= 2`));
     await shot('md-06-live');
 
-    // wait for the teaching segments to finish (10 words × 1s) and the poll to open
-    const pollReady = await waitFor(`!!document.querySelector('.live-poll')`, 20000);
+    // Wait for the teaching segments to finish (10 words × 1s) and the poll to
+    // open. The wait polls, so it waits for the STATE and not for a guess
+    // about the delay — and when it gives up it prints what it was waiting
+    // for, how long it waited and what the board looked like.
+    const pollReady = await waitFor(
+      `!!document.querySelector('.live-poll')`,
+      30000,
+      'the live poll opens after the teaching segments',
+      `({ lines: document.querySelectorAll('.live-line').length,
+         board: !!document.getElementById('live-board'),
+         agenda: document.querySelectorAll('.live-agenda__item').length })`,
+    );
     check('the class reaches the poll', pollReady);
     if (pollReady) {
       await click('.live-poll__choice');

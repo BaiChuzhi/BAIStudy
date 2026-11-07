@@ -21,6 +21,10 @@ const { app } = require('electron');
 const USER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'luma-e2e-features-'));
 app.setPath('userData', USER_DATA);
 
+// Chromium flags first: the suites wait on timers, and an unfocused
+// window throttles them. See helpers/e2e-env.js.
+require('./helpers/e2e-env.js');
+
 require('../main.js');
 
 const { BrowserWindow } = require('electron');

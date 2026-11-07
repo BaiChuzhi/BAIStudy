@@ -20,6 +20,10 @@ const { app, BrowserWindow } = require('electron');
 // contending for the shared %APPDATA% profile. See e2e-focus.js.
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'luma-e2e-game-')));
 
+// Chromium flags first: the suites wait on timers, and an unfocused
+// window throttles them. See helpers/e2e-env.js.
+require('./helpers/e2e-env.js');
+
 require('../main.js');
 
 /**
