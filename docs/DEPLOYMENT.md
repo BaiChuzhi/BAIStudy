@@ -108,7 +108,43 @@ gh release create v2.0.0 release/luma-study-2.0.0-Setup.exe \
 私有仓库的 release 只能分享给有仓库权限的人。
 公开分发需要先改仓库可见性——**这一步尚未决策**。
 
-### 4.3 回滚
+### 4.3 推送到 GitHub（注意本机代理限制）
+
+**本机的 HTTP 代理拦截了 git 的 smart-HTTP 传输**：
+
+```
+$ git push origin main
+fatal: unable to access 'https://github.com/BaiChuzhi/luma-study.git/':
+  CONNECT tunnel failed, response 502
+```
+
+实测各端点（经 `http://127.0.0.1:49948` 代理）：
+
+| 端点 | 结果 |
+| --- | --- |
+| `github.com`（git 协议 / 网页） | **CONNECT 502 —— 被代理拦截** |
+| `api.github.com`（REST API） | HTTP 200 —— 可用 |
+
+因此**在这台机器上 `git push` 会失败**，但走 REST API 可以。
+
+绕过方式（按推荐顺序）：
+
+1. **给代理加 `github.com` 的 bypass 规则**，之后 `git push` 正常工作 —— 最干净；
+2. **用 REST 的 Git Data API 推送**（本次采用的方式）：
+   `POST /git/blobs` → `POST /git/trees` → `POST /git/commits` → `PATCH /git/refs`。
+   注意 GitHub 会把 commit 的时区归一化到 `+0000`，
+   所以**本地提交也应当用 UTC 时区创建**（`TZ=UTC`），否则两端 SHA 不一致，
+   以后再 push 会被判为 non-fast-forward。
+
+> 本次首次推送已经用 UTC 时区重建了全部 7 个提交，
+> **远端与本地的 commit SHA 完全一致**，两边没有分叉。
+
+**GitHub MCP 连接器看不到这个私有仓库**：连接器用的是 GitHub App 的
+installation token，它只对 App 已安装的仓库有效。新建的私有仓库
+`BaiChuzhi/luma-study` 需要在 GitHub 上把该 App 授权到这个仓库，
+否则 MCP 工具会返回 404。
+
+### 4.4 回滚
 
 | 层次 | 怎么做 | 影响 |
 | --- | --- | --- |
