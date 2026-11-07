@@ -11,12 +11,19 @@ nodeIntegration: false
 #   差异：docs/decisions/DEVIATIONS.md（ADR 决策与当前实现的逐条差异）
 #   总纲：docs/P0-HARDENING.md
 #
-# 磁盘布局（当前实现；与 ADR-001 D2.1 的命名差异见 DEVIATIONS.md 第 5 条）
-#   luma-data.json          主存档（原子写：tmp -> fsync -> rename）
-#   luma-data.1.json        最近一次成功写入的副本（当前状态的镜像）
-#   luma-data.2.json        上一次成功写入
-#   luma-data.3.json        再上一次成功写入
-#   luma-data.corrupt.json  主存档损坏时保留的原始字节（取证）
+# 磁盘布局（当前实现）
+#   luma-data.json                主存档（原子写：tmp -> fsync -> rename）
+#   luma-data.1.json              刚提交的那份状态的镜像 —— 主存档坏了首选它
+#   luma-data.2.json              本次提交之前的状态
+#   luma-data.3.json              再往前一代
+#   luma-data.4.json              再往前一代（备份环共 4 份）
+#   luma-data.corrupt-<sha8>.json 损坏件的原始字节（内容寻址，同名跳过，永不覆盖）
+#   luma-data.pre-restore-<sha8>.json  "从备份恢复"之前，当前状态的归档
+#                                   （恢复旧版本是一次破坏性动作，必须留一条回来的路）
+#
+# 槽位语义为什么是"镜像在前、历史在后"：主存档损坏时我们需要的是**最近一次成功提交**
+# 的内容，那是 .1；写前快照拿到的是即将被替换的旧内容，恢复时会丢掉用户最后一次改动。
+# 代价是 .1 与主存档同内容、有效历史少一代 —— 要更深就把 BACKUP_COUNT 提到更大。
 #
 # 为什么不是 openapi.yaml
 # ---------------------------------------------------------------------------
@@ -59,8 +66,38 @@ channels:
     response:
       $ref: '#/components/schemas/SaveResult'
     notes: >
-      原子写（tmp -> fsync -> rename）。写成功后轮转备份：
-      .1 = 当前状态的镜像，.2 / .3 = 更早的两代。
+      原子写（tmp -> fsync -> rename），写成功后轮转备份环。
+      契约要求 fsync：tmp -> rename 只保证"读者不会看到半截文件"，不保证"掉电后内容还在"；
+      没有 fsync 时 rename 已成功（用户看到"保存成功"）而页缓存尚未落盘，断电后文件可能
+      是空的——不报错、不崩溃、界面照常，只是数据没了。
+      **当前实现的 writeAtomic() 尚未落 fsync，见 DEVIATIONS.md §13（待 backend 补齐）。**
+      **不变式**：主进程一旦判定主存档已损坏，**例行保存会被拒绝**（code = WRITE_BLOCKED），
+      主存档与损坏证据原地保留。例行保存没有"绕过"开关——想覆盖一个已知损坏的主存档，
+      只能走 store:reset（那是用户的显式选择，在调用点上一眼可辨）。
+
+  store:reset:
+    direction: renderer -> main
+    mode: invoke
+    request:
+      type: object
+      description: >
+        **覆盖写入（绕过已知损坏主存档的保护）。** 快照内容由调用方决定 —— 当前唯一用途是
+        "重新开始"（出厂种子快照）。将来若要"只重置偏好、保留卡片"，由渲染层组装快照后
+        调用同一通道即可，主进程无需改动。
+        请求是**裸的完整存档快照**（与 store:save 的 data 同形），不是 { data } 信封。
+    response:
+      $ref: '#/components/schemas/SaveResult'
+    notes: >
+      唯一可以覆盖损坏主存档的通道。渲染层只在 `Store.reset()`（用户显式点击"重置"）时走它。
+      损坏字节在覆盖前已由主进程归档（内容寻址），因此这一步不丢数据。
+      **闸门必须有出路**：主进程拒绝例行写入的同时，必须存在这条真实可达的出路，
+      否则用户会被困在保护态里——既存不了，也重置不了。
+      **顺序不变式**：渲染层必须**先写盘、成功后再切换内存状态**。内存里声称的状态，
+      磁盘必须真的持有——否则用户会看到"应用把我的数据清了"而磁盘上其实还在，
+      于是放弃恢复（比数据真丢了更糟，它让用户以为该救的东西已经没了）。
+      **不要复用这条通道做分片更新**：它是整份存档的快照，每次只改一个设置也会把整份重写。
+      将来若要"只更新某个切片"，需要一条独立的分片通道（ADR-001）。
+      本通道必须同时出现在 preload 桥里（见文件末尾的「桥接清单」不变式）。
 
   store:path:
     direction: renderer -> main
@@ -70,48 +107,38 @@ channels:
       type: string
       description: 主存档的绝对路径
 
-  store:repair:
-    direction: renderer -> main
-    mode: invoke
-    request:
-      $ref: '#/components/schemas/RepairRequest'
-    response:
-      $ref: '#/components/schemas/RepairResult'
-    notes: >
-      从备份恢复。备份 .N 被**复制**成主文件，备份位保留，用户可反悔。
-
   store:backups:
     direction: renderer -> main
     mode: invoke
-    status: planned
     request: null
     response:
       type: array
       items:
-        type: object
-        properties:
-          path: { type: string }
-          mtime: { type: integer }
-          bytes: { type: integer }
-          kind: { type: string, enum: [backup, corrupt] }
+        $ref: '#/components/schemas/Recoverable'
     notes: >
-      列出可恢复的候选（备份环 + 损坏件归档），按时间倒序。
-      规格见 ADR-001 C1；P1 实现。
+      列出可恢复的候选：主存档本身、备份环 4 份、损坏件归档，按 mtime 倒序。
+      只读，不碰任何文件。
 
   store:restore:
     direction: renderer -> main
     mode: invoke
-    status: planned
     request:
-      type: object
-      required: [path]
-      properties:
-        path:
-          type: string
-          description: store:backups 返回的候选路径之一
+      oneOf:
+        - type: string
+          description: 候选的绝对路径（主进程直接收这个形态）
+        - type: object
+          required: [path]
+          properties:
+            path:
+              type: string
+              description: 候选的绝对路径
+          description: >
+            契约形态。preload 桥接层（唯一同时知道两种形态的地方）会把它拆成裸路径再 invoke。
     response:
-      $ref: '#/components/schemas/RepairResult'
-    notes: 把指定候选恢复为主文件。规格见 ADR-001 C1；P1 实现。
+      $ref: '#/components/schemas/RestoreResult'
+    notes: >
+      把指定候选恢复为主存档。候选内容被**复制**过去，备份位本身保留，用户可以反悔；
+      替换前主存档若已损坏会先归档成损坏件。
       恢复成功后渲染层需要重新 load 并重渲染。
 
   # --------------------------------- app -----------------------------------
@@ -134,6 +161,31 @@ channels:
       format: uri
     response: null
     notes: 仅放行 http/https，其它协议被主进程静默丢弃。
+
+  shell:show-item:
+    direction: renderer -> main
+    mode: invoke
+    status: implemented
+    request:
+      type: string
+      description: 要在文件管理器中定位的文件的绝对路径
+    response:
+      type: object
+      properties:
+        ok: { type: boolean }
+        error:
+          type: string
+          nullable: true
+          enum: [NOT_ALLOWED_PATH, SHOW_FAILED]
+    notes: >
+      在**文件管理器里定位**一个文件（不打开、不执行）。用于让用户找到损坏件归档。
+      刻意**不用** shell.openPath —— 那会按系统关联程序**执行**该文件；损坏件是用户
+      原始数据，让系统去"打开"一个损坏的 JSON 本身有风险。定位只读目录，不碰内容。
+      路径白名单与 store:restore 同规格：先 path.resolve，再比较 dirname
+      （**不能用 startsWith 前缀比较**——`C:\x\evil` 会通过 `C:\x` 的前缀检查），
+      且只接受 app.getPath('userData') 下的
+      luma-data.corrupt-[0-9a-f]{8}.json / luma-data.pre-restore-[0-9a-f]{8}.json /
+      luma-data.[1-9].json。
 
   # --------------------------------- file ----------------------------------
 
@@ -293,17 +345,29 @@ components:
 
     StoreStatus:
       type: string
-      enum: [missing, ok, recovered, corrupt, future]
+      enum: [missing, ok, corrupt]
       description: >
-        missing   —— 主存档不存在（全新安装）
-        ok        —— 主存档可解析
+        主进程读档的三种判定结果。注意"从备份恢复"**不是**一种 status——
+        主进程把恢复后的数据按 ok 返回，用 recoveredFrom 字段指明数据来自哪一份备份。
+        渲染层据此推出自己的六态（见 LoadState）。
+
+    LoadState:
+      type: string
+      enum: [missing, ok, recovered, corrupt, future, error]
+      description: >
+        渲染层对外暴露的加载状态（window.Store.loadState）。
+        missing  —— 主存档不存在（全新安装）
+        ok       —— 主存档可解析
         recovered —— 主存档损坏，已从某个备份恢复（recoveredFrom 指出是哪个）
-        corrupt   —— 主存档损坏且无可用备份（损坏字节已另存为证据）
-        future    —— 存档由更新版本创建，拒绝加载与写入
+        corrupt  —— 主存档损坏且无可用备份（损坏字节已归档为证据）
+        future   —— 存档由更新版本创建：不合并、不迁移、不写入
+        error    —— 迁移链断裂或读取异常：文件是好的，是我们的迁移有问题
+        除 missing / ok / recovered 外，其余三种都是**写入被阻断**的受保护状态
+        （window.Store.writeBlocked === true）。
 
     StoreEnvelope:
       type: object
-      required: [status, data, path]
+      required: [status, data, error, path, recoveredFrom, corruptPath]
       properties:
         status:
           $ref: '#/components/schemas/StoreStatus'
@@ -311,61 +375,86 @@ components:
           type: object
           nullable: true
           description: >
-            解析出的存档内容。status = corrupt / future 时必须为 null，
+            解析出的存档内容。status = corrupt 时必须为 null，
             不得用出厂种子填充——"没有数据"与"数据没了"必须可区分。
         path:
           type: string
           description: 主存档绝对路径
-        corruptPath:
-          type: string
-          nullable: true
-          description: status = corrupt 时，损坏字节被保留到的路径
         recoveredFrom:
           type: string
-          nullable: true
-          description: status = recovered 时，数据实际来自哪个备份
+          description: >
+            数据实际来自哪个备份；没有则为空字符串。
+            非空即表示"主存档曾经损坏过"，渲染层据此推出 loadState = 'recovered'。
+        corruptPath:
+          type: string
+          description: 损坏字节被归档到的路径；没有则为空字符串
         error:
           type: string
-          nullable: true
-          description: 人类可读的失败原因，仅在 status != ok 时有值
+          description: 人类可读的失败原因；没有则为空字符串
 
     SaveResult:
       type: object
-      required: [ok]
+      required: [ok, path, bytes, error, code]
       properties:
         ok: { type: boolean }
         path: { type: string }
         bytes:
           type: integer
           description: 写入的字节数
+        backup:
+          type: string
+          description: 本次写入后备份环第一槽（.1）的路径；没有则为空字符串
         error:
           type: string
-          nullable: true
-          enum: [FUTURE_SCHEMA, WRITE_FAILED, INVALID_PAYLOAD, PAYLOAD_TOO_LARGE]
-
-    RepairRequest:
-      type: object
-      required: [action, index]
-      properties:
-        action:
+          description: 失败原因；成功则为空字符串
+        code:
           type: string
-          enum: [restore]
+          description: 机器可读的失败码；成功则为空字符串
+
+    Recoverable:
+      type: object
+      required: [path, kind, index, size, mtime, valid]
+      properties:
+        path:
+          type: string
+          description: 候选文件的绝对路径
+        kind:
+          type: string
+          enum: [primary, backup, corrupt]
+          description: >
+            primary —— 主存档本身
+            backup  —— 备份环的一槽
+            corrupt —— 损坏件归档
         index:
           type: integer
-          minimum: 1
-          maximum: 3
-          description: 第几份备份（1 = 最近）
+          description: 备份环的槽位号（1 = 镜像，2 = 本次提交前，3/4 = 更早）；其余为 0
+        size:
+          type: integer
+          description: 文件字节数
+        mtime:
+          type: integer
+          description: 修改时间（毫秒时间戳）
+        valid:
+          type: boolean
+          description: 该候选能否解析成普通对象。false 的备份不能作为恢复来源
 
-    RepairResult:
+    RestoreResult:
       type: object
       required: [ok]
       properties:
         ok: { type: boolean }
-        path: { type: string }
+        path:
+          type: string
+          description: 恢复后的主存档路径
+        restoredFrom:
+          type: string
+          description: 数据来自哪个候选
         error:
           type: string
-          nullable: true
-          enum: [NO_SUCH_BACKUP, BACKUP_UNREADABLE, WRITE_FAILED]
+          description: 失败原因；成功则为空字符串
+        code:
+          type: string
+          description: 机器可读的失败码；成功则为空字符串
 
     FileSaveResult:
       type: object
@@ -377,9 +466,29 @@ components:
         error: { type: string }
 
   errorCodes:
-    FUTURE_SCHEMA: 存档来自更新版本，本程序拒绝写入
-    WRITE_FAILED: 原子写失败（磁盘满 / 权限），主文件保持原样
-    INVALID_PAYLOAD: 请求体不满足 schema
-    NO_SUCH_BACKUP: 请求的备份位不存在
-    BACKUP_UNREADABLE: 备份存在但无法解析
+    EPARSE: JSON 解析失败（文件被截断或手工改坏）
+    ESHAPE: JSON 合法但根不是普通对象（数组 / null / 数字 / 字符串）
+    TOO_LARGE: 超过 64 MiB 上限
+    INVALID_VERSION: 载荷的 version 不是 >= 1 的整数
+    INVALID_PAYLOAD: 载荷不是普通对象，或含危险键（__proto__ / constructor / prototype）
+    INVALID_PATH: 恢复候选不在允许的路径集合内（不是主存档 / 备份槽 / 损坏件）
+    WRITE_FAILED: 原子写失败（磁盘满 / 权限），主存档保持原样
+    ARCHIVE_FAILED: 损坏件 / 当前状态取证失败（磁盘满 / 目录只读）—— 写入被中止，主存档与原始字节原地保留
+    WRITE_BLOCKED: 主存档已损坏 —— 例行保存被拒绝，主存档与损坏证据原地保留（出路是 store:reset）
+    NOT_ALLOWED_PATH: 路径不在允许的集合内（不是 userData 下的存档文件）
+    SHOW_FAILED: 在文件管理器中定位失败
     ALREADY_ACTIVE: 专注锁机已在运行
+
+# 桥接清单不变式
+# ---------------------------------------------------------------------------
+# 主进程里每一个 ipcMain.handle('store:…') 都必须在 preload.js 里有一条
+# 对应的 invoke —— 否则它是渲染层永远够不着的死代码，而这类缺口在用户看来
+# 表现为"按钮点了没反应"，极难定位。
+#
+# 这条不变式已经真实发生过两次：
+#   A9  —— store:backups / store:restore 主进程实现了，preload 没暴露；
+#   A16 —— store:reset 主进程实现了，preload 没暴露 →
+#           用户在损坏态里既不能保存也不能"重新开始"，被闸门关在里面。
+#
+# 回归断言见 test/storage-contract.js（遍历 main.js 的 store 通道逐个核对 preload）。
+# 新增 store 通道时，preload 桥与本文件必须同时更新。

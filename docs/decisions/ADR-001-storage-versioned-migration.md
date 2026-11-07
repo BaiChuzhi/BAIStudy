@@ -26,8 +26,8 @@
 > | B1 损坏态阻断写入 | **已闭合** —— `store.js` 实现了 `writeBlocked` + `enterProtectedState()`；且在保护态下把 `data.profile.onboarded` 置 `true`，**引导页不再出现**（引导页的"开始"就是一次写入），从根上消除了"用户被引导着去覆盖"的路径 |
 > | B2 损坏件归档幂等 | **已闭合** —— `main.js` 改为 `luma-data.corrupt-<sha>.json` 内容寻址 |
 > | B3 关键路径类型错判损坏 | **已闭合** —— `store.js` 实现了 `validateDocument()`，类型不符 → `enterProtectedState('corrupt')` |
-> | B4 外壳持久横幅 + i18n | **未闭合** —— `store.js` 的提示已改为双语的本地 `MESSAGES` 表（`window.t` 优先，回退本地表），但**外壳没有任何持久指示器**，`index.html` / `app.js` 未接入 `Store.loadState` |
-> | A1 备份环语义 | **需按 D2.2 修订版再调一次** —— 实现已改为"写前快照"（`.1` = 上一次提交**之前**），但 D2.2 已修订为"提交后镜像 + 4 份环"（理由见 D2.2「修订理由」）。改动量：轮转顺序 + `BACKUP_COUNT` 3→4 |
+> | B4 外壳持久横幅 + i18n | **已闭合** —— `store.js` 的双语 `MESSAGES` 表（`window.t` 优先）+ `index.html` / `app.js` 的外壳横幅均已就位 |
+> | A1 备份环语义 | **已闭合，且优于本文 D2.2 的修订版** —— `BACKUP_COUNT = 4`；轮转同时做了两件事：把"本次提交前"的内容放进 `.bak2`（`renameSync(snapFile(), backupFile(2))`），把"刚提交的内容"镜像进 `.bak1`（`copyFileSync` 到临时名 + `renameSync` 原子换入）。于是 `.bak1` = 最新好状态、`.bak2` = 本次提交前、`.bak3/.bak4` = 更早三代 —— **既满足"恢复路径能拿到最新状态"，又保住了"本次提交之前"的快照**，比 D2.2 只镜像的方案多留了一层信息 |
 > | A2 备份轮转原子性 | **已闭合** |
 > | A3 `future` 态 | **已闭合** —— `version > SCHEMA_VERSION` → `enterProtectedState('future')`，不合并、不迁移、不写入 |
 > | A4 迁移链缺口抛错 | **已闭合** |
@@ -35,12 +35,34 @@
 > | A6 危险键拒绝 | **已闭合** |
 > | A7 读取大小上限 | **已闭合** |
 > | A8 `lastSaveError` 暴露 | **已闭合** —— 并新增 `saveState` / `onSaveState(cb)` |
-> | A9 备份可见 / 用户可选 | **部分闭合** —— `main.js` 已有 `store:backups` / `store:restore`，`store.js` 已有 `backups()` / `restoreBackup()`；**但 `preload.js` 没暴露这两个桥**，渲染层仍然够不着 |
+> | A9 备份可见 / 用户可选 | **已闭合** —— `main.js` 的 `store:backups` / `store:restore`、`store.js` 的 `backups()` / `restoreBackup()`、`preload.js` 的两个桥均已就位 |
 > | A10 错误码 | **已闭合** |
+> | T25 迁移守卫 | **已闭合** —— 受保护路径清单全局固定，单条迁移只能通过 `allowShrink` 显式申请豁免 |
+> | T28 切片版本号 | **已闭合** —— `programs.version` / `curriculum.version` 已删除，`ensure()` 不再复活 |
+> | A14 归档失败仍覆盖损坏主文件 | **未闭合** —— `writeStore()` 丢弃了 `snapshotPrimary()` 的返回值；归档失败时损坏字节被静默销毁。详见 D1.3.1 闸二 |
+> | A15 主进程不知道"主存档已损坏" | **已闭合** —— `main.js` 记录 `damagedPrimary`，例行写入返回 `WRITE_BLOCKED`；唯一的例外是**独立的 `store:reset` 通道**（`writeStore(data, {force:true})`）。详见 D1.3.1 闸一 |
+> | A16 `store:reset` 未被 preload 暴露 | **已闭合** —— `preload.js` 补上了 `reset: (data) => ipcRenderer.invoke('store:reset', data)`。损坏态下"重新开始"这条出路**通了**；并且 `test/storage-contract.js` 现在会遍历 `main.js` 全部 `store:*` 通道逐个核对 preload 桥，**这类"实现了但够不着"的缺口以后自动变红**。详见 D1.3.3 |
 >
-> **剩余待办三件**：A1（备份环按 D2.2 修订版再调一次）+ A9（`preload.js` 补两个桥）+ B4（外壳持久横幅 + i18n）。
+> **剩余待办四件**：**A14**（归档失败必须拒绝写入，见 D1.3.1 闸二 —— 损坏字节唯一的去处是归档，归档失败还照样写 = 取证材料被静默销毁）+ **A12**（原子写缺 `fsync`，契约 YAML 已承诺而实现未兑现 —— tmp→rename 保证"读者不会看到半截文件"，不保证"掉电后内容还在"）+ **A11**（`restoreFrom()` 覆盖当前主文件前未归档它——当前主文件**完好**时直接被吃掉，既没归档、备份环里也没有对应一份，用户想反悔时无路可退）+ **A17**（已闭合）+ **A18**（`Store.reset()` 丢弃主进程返回的 `res.error`，失败时前端拿不到原因）+ **A19**（`reset()` 是"先换内存、后写盘"：写盘被拒时内存已是种子、磁盘仍是损坏文件，用户会误以为数据被清了）+ **A20**（损坏件路径无法点开查看：preload 只有 `shell:open-external`，需要一条受限的本地定位通道）。
 >
-> **契约测试实测：`node test/storage-contract.js` → 64 通过 / 7 失败**（7 条失败即上述三件）。
+> **A15 / A16 已闭合**：A15（主进程不记得"主存档已损坏"，例行保存会覆盖它）已落地为**独立的 `store:reset` 通道** + `WRITE_BLOCKED` 错误码；A16（闸门关上了但出路没装上——`preload.js` 未暴露 `store:reset`，用户被困在保护态）已修，并补了"主进程实现了但 preload 没暴露 = 死代码"的遍历式回归断言。契约 YAML 已按最终形态更新：`store:save` **不带任何绕过开关**（例行写入没有 force）、`store:reset` 为独立通道（请求 = 完整存档快照）、错误码用实现实际返回的 `WRITE_BLOCKED`、文件末尾新增「桥接清单不变式」。见 `DEVIATIONS.md` §16 / §17。
+>
+> **A13 已闭合**：契约 YAML 里的 `store:repair` 未实现且与 `store:restore` 语义重复 —— 契约已删除 `store:repair`，只保留已实现的 `store:restore`（请求接受裸路径或 `{ path }` 信封，由 preload 桥接层拆包）；契约的磁盘布局注释、`store:backups` 响应 schema、错误码表也已按实现同步（详见 `DEVIATIONS.md` §12）。
+>
+> **契约测试实测：`node test/storage-contract.js` → 95 通过 / 0 失败**。`npm run test:unit` → 110/110；`test/e2e-storage.js` → 65 PASS / 0 FAIL。
+>
+> **关于 QA-006**：它曾断言"损坏态下保存后主文件逐字节未变"+"损坏字节仍在主文件里"。**合法的实现是"先归档再写"** —— 损坏字节进了 `luma-data.corrupt-<sha8>.json`，主文件此时换成新状态（这正是"用户明确选择重新开始"要的效果）。**真正该保的不变式是"损坏字节没有从磁盘上消失"，而不是"损坏的主文件永远不被替换"**（后者会让"重新开始"那条出路消失）。该组在 A15 落地后已转绿。
+>
+> **本文的 T1–T44 已三层落地**（决策 → 可执行断言的完整可追溯链）：
+> | 层 | 文件 | 覆盖 |
+> |---|---|---|
+> | 主进程 + 契约不变量 | `test/storage-contract.js` | 75 条断言；stub electron 驱动真实 `main.js`，复用 QA 的 VM realm 驱动真实 `store.js` |
+> | 渲染层 ADR 场景 | `test/unit/store-adr.test.js` | 15 条，覆盖 T20/T21/T22/T29/T30/T34/T35/T36/T37/T38 |
+> | 真 Electron 端到端 | `test/e2e-storage.js` | 损坏/恢复/迁移/写失败的全链路 |
+>
+> **T25 与 T28 是 QA 从本文的 T 清单补进来的断言**（原测试未覆盖），它们暴露了两处**实现与 ADR 不一致**：
+> - **T25 · 迁移守卫缺失**：本文 D3.5 要求"迁移若让 `decks` 等受保护集合变小就抛错"，实现目前**没有这道闸**。一次写错的迁移可以静默吃掉用户卡组，而程序不会报错、不会崩溃、界面照常渲染——**这是防"沉默逻辑错误"最关键的一道闸**。D3.5 已据此修订为**全局固定的受保护路径清单 + 显式申请豁免**（失效方向朝"拦"的一边）。
+> - **T28 · 切片版本号未删**：`programs.version` / `curriculum.version` 仍是顶层版本的镜像（DEVIATIONS §2 的裁决是"按 ADR 删除"，尚未落地）。它们是有读者的**第二个真相源**——将来有人拿它做分支判断，就会读到"和顶层一样"这个废话。
 >
 > **本轮最重要的一条实测结论**（断言 `the restored save holds the LAST committed state, not an older one` 实测为 `tag=gen4`）：
 > 当前实现的"写前快照"语义下，用户手改坏数据文件后从备份恢复，**会丢掉最后一次改动**（恢复出来的是 gen4，最新的是 gen5）。
@@ -54,14 +76,14 @@
 | 切片自持迁移 + per-item 归一 | `programs.js:81` `migrateFlipPack` / `:102` `migrate`；`curriculum.js:50-99` `migrateNote/migrateLesson/migrateCourse/migrate` | **一致且优于本文 D3.2 的设想**：切片自己拥有形状知识，`store.js` 只管版本链。**采纳实现方案，本文 D3.2 相应修订** |
 | 迁移链按版本驱动 | `store.js:197` `migrateSchema` + `MIGRATIONS` 表 | **一致** |
 | `migrateGame` 保持分层合并 | `store.js:44` `seedGame()` 抽出，`migrateGame` 复用 | **一致**（正面资产未被破坏） |
-| 损坏 ≠ 不存在的四态判定 | `main.js:257` `readStore()` → `{status, data, error, path, recoveredFrom, corruptPath}` | **一致**（多两个字段，见 0.2） |
-| 损坏件另存 | `main.js:186` `preserveCorrupt()` | **方向一致，实现有缺口（见 B2）** |
-| 备份环 = 3 份 | `main.js:133` `BACKUP_COUNT = 3` | **一致**（语义有差异，见 A1） |
-| 轮转在原子写之后 | `main.js:316` `rotateBackups()` 在 `writeAtomic` 成功之后调用 | **一致**（本文 D2.2 的核心不变式已守住） |
-| 写入大小上限 64 MiB | `main.js:134` `MAX_STORE_BYTES = 64 * 1024 * 1024` | **与本文 D5.2 完全一致** |
-| 写入形状校验 | `main.js:281-298` `writeStore()` | **部分一致**（见 A5/A6） |
-| 原子写 tmp + rename | `main.js:169` `writeAtomic()`，失败时清理 tmp | **一致且优于原实现** |
-| 写入失败被渲染层感知 | `store.js:339` `persist()` 改为 `await` + 检查 `res.ok`；`save()` 返回 Promise\<boolean\> | **一致**（呈现层仍有缺口，见 B4/A8） |
+| 损坏 ≠ 不存在的判定 | `main.js` `readStore()` → `{status, data, error, path, recoveredFrom, corruptPath}` | **一致**。主进程是**三态**（`missing` / `ok` / `corrupt`），恢复态以 `recoveredFrom` 非空表达（见 0.2）；渲染层再收敛为六态 `loadState` |
+| 损坏件另存 | `main.js` `archiveCorrupt()` → `luma-data.corrupt-<sha8>.json` | **一致**。内容寻址、同名跳过、永不覆盖（B2 已闭合） |
+| 备份环 = 4 份 | `main.js` `BACKUP_COUNT = 4`；`rotateBackups()` 把"本次提交前"放进 `.2`、"刚提交的内容"镜像进 `.1` | **一致且优于本文 D2.2**（A1 已闭合，详见 D2.2「修订理由」） |
+| 轮转在原子写之后 | `main.js` `rotateBackups()` 在 `writeAtomic` 成功之后调用 | **一致**（本文 D2.2 的核心不变式已守住） |
+| 写入大小上限 64 MiB | `main.js` `MAX_STORE_BYTES = 64 * 1024 * 1024` | **与本文 D5.2 完全一致** |
+| 写入形状校验 | `main.js` `writeStore()`：`version` 必须是 >= 1 的整数、禁危险键、超限拒绝 | **一致**（A5 / A6 已闭合）。主进程只校验形状、不比较版本号，分界例外见 D5 |
+| 原子写 tmp + rename | `main.js` `writeAtomic()`，失败时清理 tmp | **一致且优于原实现**；**但缺 `fsync`**（A12，见 DEVIATIONS.md §13） |
+| 写入失败被渲染层感知 | `store.js` `persist()` 改为 `await` + 检查 `res.ok`；`save()` 返回 Promise\<boolean\>；`saveState` / `onSaveState(cb)` | **一致**（B4 / A8 已闭合，提示走 i18n） |
 | 去掉全量 JSON 深拷贝 | `store.js` 注释说明 IPC 层已做克隆 | **一致**（比 `structuredClone` 更省一次拷贝，且不改变语义） |
 | 旧主进程兼容 | `store.js:296` `else if (res && typeof res === 'object') { status = 'ok' }` | **一致**（`test/smoke.js` 的 `store:load → null` 桩仍可工作） |
 | 零新增依赖 | `package.json` `dependencies` 仍为 `{}` | **一致** |
@@ -70,9 +92,9 @@
 
 | 项 | 本文原设计 | 实际实现 | 处置 |
 |---|---|---|---|
-| 备份文件名 | `luma-data.json.bak1..3` | `luma-data.1.json` / `.2` / `.3` | **采纳实现**（更短、可读）。本文 D2.1 相应修订 |
-| 损坏件文件名 | `luma-data.json.corrupt-<sha1-8>` | `luma-data.corrupt.json` | **采纳实现命名，但内容寻址必须补**（见 B2） |
-| 恢复态的表达 | 独立的 `status: 'recovered'` | `status: 'ok'` + `recoveredFrom` 非空 | **采纳实现**（语义等价且少一个枚举值）。本文 D1.4 修订为：`ok + recoveredFrom` 即恢复态 |
+| 备份文件名 | `luma-data.json.bak1..3` | `luma-data.1.json` … `luma-data.4.json` | **采纳实现**（更短、可读）。本文 D2.1 相应修订 |
+| 损坏件文件名 | `luma-data.json.corrupt-<sha1-8>` | `luma-data.corrupt-<sha8>.json` | **一致**（B2 已闭合：内容寻址、同名跳过、永不覆盖） |
+| 恢复态的表达 | 独立的 `status: 'recovered'` | `status: 'ok'` + `recoveredFrom` 非空 | **采纳实现**（语义等价且少一个枚举值）。本文 D1.4 修订为：`ok + recoveredFrom` 即恢复态；渲染层的六态 `loadState` 是最终对外形态 |
 | 渲染层状态枚举 | 6 态（`ok/missing/corrupt/recovered/future/error`） | 4 态（`ok/missing/corrupt`）+ `Store.recovery` 字段 | **部分采纳**。`future` 与 `error` 两态缺失，必须补（见 A3/A4） |
 | 备份环语义 | `.1` = 上一次写入**之前**的状态 | `.1` = **刚写入**的状态（与主文件重复） | **需修正**，见 A1 |
 | IPC 通道 | 5 个（含 `store:backups` / `store:restore`） | 3 个 | **需补**，见 A9 |
@@ -174,7 +196,10 @@ const CRITICAL_SHAPE = { decks: 'array', sessions: 'array', daily: 'object', not
 **修法**（本文 D4.4）：
 
 1. `renderer/index.html` 加外壳横幅容器 `#shell-banner`；
-2. `renderer/css/app.css` 加 `.shell-banner`（扁平背景 `var(--surface-2)` + 3px `var(--clay)` 左边框；**禁止渐变、禁止 emoji**）；
+2. `renderer/css/app.css` 加 `.shell-banner`（扁平背景 `var(--surface-2)` + 3px 左边框；**禁止渐变、禁止 emoji**）。
+   > **2026-11-07 13:5x 修订（采纳实现的按状态取色）**：初稿写的是"一律 `var(--clay)` 左边框"。实现改为**按状态取色**，本 ADR 采纳 —— 因为 `clay` 在本项目里是"**需要你做决定**"的暖色警示（重置按钮就在用它），给一条纯告知性的横幅用 clay 属于**误报**。
+   > 约定：`danger`（损坏 / 读取失败）/ `info`（版本过新）用 `var(--clay)`；`warn`（已从备份恢复，纯告知）用 `var(--sand-deep)`。基础样式留 **3px `transparent`** 左边框，保证三种状态下图标都在同一列、不会因边框有无而左右跳。
+   > **这条修订不触碰 P0 规则** —— P0 禁的是"紫色→粉色类**渐变**方案"，不是多 token 的状态配色；实现已核验 `.shell-banner` 块内**零 gradient**，颜色 100% 走 token。
 3. `renderer/js/app.js` 订阅 `Luma.bus` 的 `store:save-error` / `store:saved`，并根据 `Store.status` / `Store.recovery` 渲染**不可自动关闭**的横幅（损坏态）/ 可关闭的信息横幅（恢复态）；
 4. `store.js` 用 `window.Luma.bus.emit('store:save-error', { error })` / `emit('store:saved', …)` 通知外壳——`domain → core` 是合法的向下依赖（`ARCHITECTURE.md` §2），且不碰 DOM；
 5. `i18n.js` 的 `en` 与 `zh` **同时**补齐键（可复用 `common.cancel` / `common.confirm` / `common.reset` / `common.close` / `common.save`）。
@@ -195,6 +220,16 @@ const CRITICAL_SHAPE = { decks: 'array', sessions: 'array', daily: 'object', not
 | A8 | `lastSaveError` 内部有值但**未暴露到 API** | `store.js:239/255/368` 有变量；`api` 里没有 getter | 加 `get lastSaveError()` |
 | A9 | **没有 `store:backups` / `store:restore`** → 用户看不到、也选不了备份；`main.js:226` `recoverStore()` 是**静默自动恢复** | CASE 6：只有 3 个 store 通道 | 补两个通道（`store:backups` 列候选、`store:restore` 按路径恢复，`restore` 必须做路径白名单校验，见 D5.4）。最低要求：在设置页显示备份清单与"从备份恢复"入口 |
 | A10 | 写入失败**没有错误码**，UI 无法区分"磁盘满"和"文件被占用" | `writeStore` 返回 `{ok, path, error}` | 返回值加 `code`（`TOO_LARGE` / `INVALID_PAYLOAD` / `INVALID_VERSION` / `WRITE_FAILED`），UI 据此给不同文案（"请关闭正在打开该文件的程序" vs "磁盘空间不足"） |
+| A11 | **恢复旧备份时，当前的主文件没有被归档** —— 用户从备份恢复一个更早的版本时，**当前那个完好的存档被直接覆盖，没有任何副本** | `main.js` `restoreFrom()`：`if (!current.ok && current.raw) archiveCorrupt(current.raw)` —— **只在主文件已损坏时才归档**；主文件完好时直接 `writeAtomic(file, candidate.raw)` 覆盖 | **无条件归档**：恢复前把当前主文件的内容存成一份归档（复用 `archiveCorrupt` 的内容寻址机制即可，只是语义不同）。否则"恢复更早版本"这个动作本身就是一次不可逆的数据丢弃 |
+| A12 | **原子写没有 fsync** —— "写 tmp → rename" 保证的是**不会读到半截文件**，但不保证**掉电后内容还在** | `main.js` `writeAtomic()` = `writeFileSync` + `renameSync`，全文件 grep **无 `fsync`/`fdatasync`**；而 `docs/contracts/ipc-contract.yaml` 的 `store:save` 说明里已经承诺了"tmp -> **fsync** -> rename" | 写 tmp 时用文件句柄 `fs.writeFileSync(fd, …)` + `fs.fsyncSync(fd)` + `close` + `rename`。SSD 上单次 fsync 约 1–5 ms，而保存是 240 ms 防抖且只在真实操作后触发，成本可接受。**这是契约已经承诺、实现没兑现的一项** |
+| A13 | `docs/contracts/ipc-contract.yaml` 定义了 `store:repair` 通道，但 **主进程没有实现它** | YAML 第 73 行有 `store:repair`（"从备份恢复。备份 .N 被**复制**成主文件，备份位保留，用户可反悔"）；`main.js` 只有 `store:load/save/path/backups/restore` | 二选一：**① 删掉 YAML 里的 `store:repair`**（它的语义与 `store:restore` 完全重复，且 `store:restore` 的实现已经是"复制、备份位保留"的语义，符合 YAML 对 repair 的描述）；**② 标 `status: planned`**。**建议 ①**——两个语义相同的通道是维护负担，且渲染层不知道该调哪个 |
+| A14 | **归档失败时仍然覆盖损坏的主文件 → 取证材料被静默销毁** | `main.js` `writeStore()`：`snapshotPrimary();` —— **返回值被丢弃**。主文件损坏时 `snapshotPrimary()` 会去归档它，但归档本身可能失败（磁盘满 / 目录只读 / 权限变更）；失败后代码继续往下写，**损坏字节当场被永久销毁，且不报任何错** | 按 D1.3.1 **闸二**：检查 `snapshotPrimary()` 的返回值，`reason==='corrupt' && !corruptPath` → **拒绝写入**，返回 `{ok:false, code:'DAMAGED_PRIMARY'}`。**这道闸对 `store:reset` 同样生效**——宁可让"重新开始"失败并报错，也不能静默销毁证据 |
+| A16 | **`store:reset` 实现了但 preload 没暴露 → 损坏态下用户被困住** | `main.js:703` 有 `ipcMain.handle('store:reset', (_e, data) => writeStore(data, { force: true }))`；`store.js` 的 `reset()` 也确实走 `bridge.reset(data)`；**但 `preload.js` 的 store 桥只有 load/save/path/backups/restore** → `typeof bridge.reset === 'function'` 为 false → 回落到 `save(true)` → 主进程按闸一拒绝（`WRITE_BLOCKED`）→ **设置页的"重置"按钮在损坏态下静默无效** | **`preload.js` 补一行桥**：`reset: (data) => ipcRenderer.invoke('store:reset', data)`。**这一行的优先级最高**——它是损坏态下用户**唯一的出路**；没有它，闸一把用户关在保护态里却不开门。见 D1.3.3 |
+| A17 | **损坏态下的重置确认文案是不准确的** | `renderer/js/modules/settings/index.js` 的重置按钮用**固定**文案 `settings.resetBody`（"All decks, cards, sessions, notes and goals will be deleted. This cannot be undone."）。**损坏态下这句话是错的**：用户的卡片组与学习记录**从未被载入**（渲染层手里是种子），不存在"被删除"；真正发生的是"损坏的主存档被出厂种子覆盖，损坏字节保留在归档里"。而损坏态下**这个按钮是用户唯一的出路**，对话框既没说清会覆盖那个损坏的文件，也没告诉他损坏件在哪 | 损坏态换一条专用文案，明确三件事：① 存档已损坏；② 重置会用出厂种子**覆盖**它；③ 损坏的原始内容保留在 `<corruptPath>`（可点开查看）。见 D1.3.4 与 D4.5「三条出路」——**每条出路都必须说清它对用户数据做什么** |
+| A18 | **`Store.reset()` 把主进程返回的错误丢了** | `store.js`：`bridge.reset(data).then((res) => Boolean(res && res.ok))` —— 只取 `ok`，`res.error` 直接丢弃。于是失败时渲染层**拿不到"为什么失败"**（磁盘满？权限？），只能弹一条不含原因的话 | 失败时把 `res.error` 存进 `lastSaveError`（或 emit 一个带 error 的事件），前端即可显示真实原因。**与 A17 同一个根**：失败反馈必须准确，编一个原因和说谎一样糟 |
+| A19 | **`reset()` 是"先换内存、后写盘"** | `store.js` `reset()`：`data = seedData()` 在写盘**之前**执行。写盘被闸门拒绝时，**内存已经是出厂种子、磁盘还是损坏文件** —— 渲染层显示一个全新的空状态，而磁盘上的东西没被动过。用户看到的是"应用把我的数据清了"，而磁盘上其实还在 | **改成"先写盘、成功后再换 `data`"**：写成功才提交内存状态的切换。**这比让前端补一次 `load()` 更干净** —— 前端的补偿性 reload 是为了掩盖这个顺序问题，顺序对了它就不需要了 |
+| A20 | **损坏件路径无法点开查看** | `preload.js` 只有 `shell:open-external`（只放行 `http`/`https`），没有打开本地文件的通道。损坏件路径只能做成等宽可选中的文本 | 加一条**受限**的本地定位通道：**优先 `shell.showItemInFolder(path)`**（在文件管理器里定位，**不执行**任何东西）而不是 `shell.openPath`（会按关联程序**执行**该文件 —— 损坏件是用户数据，让系统去"打开"它本身就有风险）。该通道必须与 `store:restore` 同样的**路径白名单**：只接受 `app.getPath('userData')` 目录下的 `luma-data.corrupt-*.json` / `luma-data.*.json`，`path.resolve` 后比 `dirname`，不能用 `startsWith` 前缀比较 |
+> **A11 与 A1 是同一条不变式的两个面**：`restoreFrom()` 覆盖当前主文件时，如果 `.bak1` 是"上一次提交之前"的旧内容，那么**当前这个完好的存档就此消失**（既没归档，备份环里也没有）。这给 D2.2 修订版的"镜像语义"提供了**第二条独立论据**：`.bak1` 必须是"最近一次成功提交"，恢复路径才能依赖它兜底。
 
 ### 0.5 与 team-lead 现状描述不符之处（以代码为准）
 
@@ -211,7 +246,7 @@ const CRITICAL_SHAPE = { decks: 'array', sessions: 'array', daily: 'object', not
 | "`store.js:129-143` migrateGame 是唯一真实迁移，是孤例" | 准确。**现已升级为完整的版本链 + 切片级 per-item 迁移** | **已闭合** |
 | "`main.js:350-368` file:save-png / `375-392` file:save-text 已做严格校验，风格可照抄" | 准确 | 准确 |
 | "`app.js:221-227` 模块级错误边界 / `kernel.js:55` bus 监听器隔离" | 准确 | 准确 |
-| — | **任务书与 `OPEN-DECISIONS.md` 第 3 行均未提及，但影响 P0 可回滚性**：13:03 前后，`D:\Astudy` 补齐了 `.git`、`package-lock.json`、`test/unit/`（含 `store.test.js`）、`test/e2e-storage.js`、`test/run-suite.js`、`test/guard-visual-rules.js`，并接入 eslint / prettier / husky / electron-builder | **与事实已不符，本行按最新状态更正。** 但 `git log` 仍报 `branch 'main' does not have any commits yet` —— **仓库已初始化、尚无第一个 commit**，因此本轮改造**仍然没有版本控制回滚点**，唯一的退路仍是备份环 | **建议本轮内提交基线**（`git add -A && git commit`）。这让 A1（备份环深度只有 2 代）从"建议项"升级为**必须修**：没有 git 兜底时，备份环就是唯一的退路，它不能只有 2 代深度 |
+| — | **任务书与 `OPEN-DECISIONS.md` 第 3 行均未提及，但影响 P0 可回滚性**：13:03 前后，`D:\Astudy` 补齐了 `.git`、`package-lock.json`、`test/unit/`（含 `store.test.js`）、`test/e2e-storage.js`、`test/run-suite.js`、`test/guard-visual-rules.js`，并接入 eslint / prettier / husky / electron-builder | **与事实已不符，本行按最新状态更正。** 12:5x 核对时 `git log` 仍报 `branch 'main' does not have any commits yet`（仓库已初始化但尚无 commit）；**13:2x 起已有 5 个 commit**（CI 门禁 / lockfile / electron-builder / lint 规范 / 治理文件与 ADR 记录），**版本控制回滚点已建立** | **已闭合。** A1（备份环深度）当初从"建议项"升为"必须修"的理由（"没有 git 兜底时备份环是唯一退路"）已不成立——**现在备份环与 git 双重兜底**，A1 的修复从"必须"回落到"应该" |
 
 ### 0.6 可执行验收：`test/storage-contract.js`
 
@@ -226,7 +261,7 @@ node test/storage-contract.js       # 纯 Node，不需要 Electron；退出码 
 
 它把本文的 T1–T44 收敛成 61 条可执行断言，覆盖：损坏判定、损坏件归档幂等、备份环代际、写入校验（形状/版本/危险键/大小）、写入失败不破坏磁盘与备份环、损坏态写阻断、新版存档不回写、关键路径类型错判损坏、保存失败可见性、i18n 完整性、外壳横幅存在性。
 
-**当前状态：64 条通过 / 7 条失败**（失败项即 A1 的三条、A9 的两条、B4 的两条）。后端与 UI 修完后重跑，应全绿。
+**当前状态：68 条通过 / 7 条失败**（失败项即 A1 的三条、T25 的两条、T28 的两条）。另 A11 / A12 / A13 三条暂无自动化断言，需人工核对。全部修完后重跑，应到 75/0。
 
 > 该文件与 QA 的 `test/e2e-storage.js`（真 Electron 内跑真 main.js）、`test/unit/store.test.js`（VM 单测）有交叠。**取舍由 QA 决定**：主进程那部分建议以 e2e 为准，渲染层那部分建议折进 `test/unit/store.test.js`。无论怎么取舍，**§0.3/§0.4 列出的不变量必须最终有地方断言**。
 
@@ -342,6 +377,151 @@ luma-data.json.corrupt-<sha1-8>
 - 归档时机：**加载时立刻归档**（而不是等到写入时），因为在恢复模式下写入被阻断，主文件会一直原地不动，用户需要能立刻找到它。
 
 归档的目的不是"备份"，而是"取证"：用户可以手工打开它、用文本编辑器抢救其中未被截断的片段、或者把它发给开发者。
+
+#### D1.3.1 主进程保护已知损坏的主存档（两道独立的闸）
+
+> **2026-11-07 13:4x 修订**：本节初稿只有一道闸（"归档失败时拒绝写入"）。复核时发现**另一条更靠前的闸**才是根本的那道 —— 由主进程记录"主存档已损坏"，让**例行写入**一律被拒，只有用户**显式选择重新开始**才能写入。本节改为两道闸，**第二道是第一道的前提**。
+
+**闸一 · 主存档已损坏 → 例行写入一律被拒**
+
+```
+主进程状态：damagedPrimary（已知损坏主存档的原始字节）
+
+writeStore(data, options):
+  if (damagedPrimary && 当前主存档字节 === damagedPrimary && !options.force) {
+    return { ok:false, code:'WRITE_BLOCKED',
+             error:'the save file is damaged and protected: restore a backup before writing again' };
+  }
+```
+
+**为什么这道闸必须由主进程自己守**：渲染层的 `writeBlocked` 保护的是**体验**（用户看到提示、界面不崩）；**文件层的不变式保护的是数据**。主存档是主进程的地盘 ——"一个已知损坏的主存档不被例行写入覆盖"这条性质，理应由它自己保证，**而不是指望每一个调用方都记得自己是第几个**。
+
+**没有这道闸会怎样**（这是它必须存在的理由）：渲染层已经在损坏态阻断发送，所以常规保存走不到主进程；**但只要有别的路径发来一次保存**（代码缺陷、将来新增的写入口、误操作），主文件就被换成新载荷。下一次启动看到的是一份**完全合法的**存档，`status = 'ok'`，**用户被静默重置** —— 损坏现场只剩一个用户不会再打开的归档文件。**这正是本轮 P0 要消灭的"损坏静默清零"，只是换了个更隐蔽的路径。**
+
+**唯一的例外是用户显式选择"重新开始"**，那是一次有意的、可辨识的覆盖，实现为**独立的 `store:reset` 通道**（而不是给 `store:save` 加一个布尔开关 —— 独立通道让"这次写入是例行的还是显式的"在**调用点**上一眼可辨，不依赖调用方记得传参）。`store:restore` 不受此闸约束：它写的是用户**指名要恢复的那一份**，是明确授权。
+
+**闸二 · 归档失败 → 写入必须被拒绝（损坏字节绝不从磁盘上消失）**
+
+```
+  const snap = snapshotPrimary();
+  if (snap.reason === 'corrupt' && !snap.corruptPath) {
+    // 归档失败 → 损坏字节即将被永久销毁 → 拒绝写入
+    return { ok:false, code:'DAMAGED_PRIMARY', error:'the damaged save could not be archived' };
+  }
+```
+
+**为什么第二道闸仍然必要**：闸一拦住的是"例行写入"，但**显式的 `store:reset` 仍然会覆盖损坏的主文件**。这时损坏字节唯一的去处就是归档 —— 如果归档本身失败（磁盘满、userData 目录只读、权限变更），而代码继续往下写，损坏字节**当场被永久销毁，而且不报任何错**。这是"取证材料被静默销毁"，与"静默清零"同类，只是方向相反。
+
+**闸二必须拦得住"归档失败"的三种形态**——只测其中一种是不够的：
+
+| 形态 | 表现 | 闸二怎么拦 |
+|---|---|---|
+| ① **写不出来** | 磁盘满 / 目录只读 / 权限变更 → `writeFileSync` 抛错 | 归档函数返回 `''` → 调用方拒绝写入 |
+| ② **路径被非文件占住** | 归档路径被一个**目录**占住 → **写都不会发生**（幂等快捷路径直接短路了） | 快捷路径必须**确认那是一个普通文件**才算"已归档"；否则返回 `''` → 调用方拒绝写入 |
+| ③ **磁盘上已有一份半截的归档** | 上一次归档写到一半崩了 → 路径上留着一个**不完整**的文件；它**是普通文件**，于是被形态②那条快捷路径当成合法归档接受 | 快捷路径必须**校验内容**（大小 + 内容哈希都对得上）才算"已归档"；否则**重写**它。并且归档写入本身必须是**原子的**（tmp + rename），让半截归档**根本不可能存在** |
+
+**形态 ② 与 ③ 是同一条捷径的两副面孔。** 那条幂等快捷路径的**职责**是"同一份字节不重复归档"，但它用 `fs.existsSync()` 来判断"在不在"，而：
+
+- `fs.existsSync()` **对目录也返回 true** → 把"归档失败"翻译成"已经归档过了"（形态②）；
+- 一个**半截文件**也满足 `isFile()` → 把"归档不完整"翻译成"已经归档过了"（形态③）。
+
+两者都是**同一个后果**：调用方拿到路径、以为取证成功、照常写入，**损坏的原始字节被销毁且不报任何错**。
+
+**修法（一次解决形态②与③）**：快捷路径只有在**确认目标确实是这份字节**时才成立，否则不短路、让写入自己去撞墙（目录占位 → `writeFileSync` 抛 EISDIR → 归档函数返回 `''` → 闸二中止写入）；**并且归档本身要原子写**，让半截归档不可能存在：
+
+```js
+if (fs.existsSync(target)) {
+  try {
+    const st = fs.statSync(target);
+    if (st.isFile() &&
+        st.size === Buffer.byteLength(raw, 'utf8') &&
+        contentHash(fs.readFileSync(target, 'utf8')) === hash) {
+      return target;               // 确实是这份字节，已经归档过了
+    }
+  } catch (_) { /* 落到下面重写 */ }
+}
+const tmp = target + '.tmp';
+fs.writeFileSync(tmp, raw, 'utf8');
+fs.renameSync(tmp, target);          // 原子：证据文件永远不会是半截的
+```
+
+**为什么"证据文件本身也必须原子"是一条独立要求**：闸二问的是"**损坏字节有没有被保住**"。一份半截的归档**不是**损坏字节的完整副本 —— 它只是"证据存在"的错觉。**证据必须是完整的，否则"取证"这件事本身从根上就不可靠。** 这条与主写入路径的原子性（A12 / D5.2）是同一条原则的两处应用。
+
+**形态 ④（归档成功但主进程随后崩了）不归闸二管** —— 证据已落盘，主进程死在 rename 之前，那由 fsync + 原子写兜底。
+
+#### D1.3.2 每道闸都必须枚举它要拦住的失败形态（写法要求）
+
+这一轮出了三次同源的漏网，**根因完全一样**：
+
+| 事件 | 闸 | 漏在哪 |
+|---|---|---|
+| **A16** | 闸一（保护损坏主存档） | 闸装上了，**门把手没装** —— 渲染层够不着强制写入的通道，用户被关在保护态里 |
+| **A14 形态②** | 闸二（归档失败即中止） | 只堵了"写不出来"一种入口，"路径被占住"从另一个门进来了 |
+| **F1** | e2e 的 userData 隔离 | 10 个套件里唯一没隔离的那个 —— 测试自己污染了用户存档 |
+
+**共同形状：闸看起来闭环，其实只堵了一种入口。** 所以本 ADR 立一条**写法要求**：
+
+> **每一道闸都必须枚举它必须拦住的失败形态，逐个配一条断言。只测一种形态的闸，等于没有闸 —— 因为它会让人误以为这一条已经安全。**
+
+配套的两条纪律：
+1. **"测试全绿"不等于"不变式成立"** —— 一条绿色的测试组只证明**它测的那条形态**没问题。A14 的闸二在形态①修好后测试是全绿的，形态②/③照样漏。
+2. **可达性也要测** —— 闸一的实现会把闸二的测试路径**遮住**（先 `store:load` 过，主进程就知道主文件损坏，闸一直接拒掉，根本走不到归档那一步）。所以"归档失败"的断言必须写成"**先健康 load → 再外部弄坏 → 再保存**"才测得到闸二。**写测试时要确认自己真的走过了那扇闸。**
+
+```js
+if (fs.existsSync(target)) {
+  try {
+    if (fs.statSync(target).isFile()) return target;   // 同一份字节，不重复归档
+  } catch (_) { /* stat 失败 → 落到下面的写入，让它报真实的失败 */ }
+}
+fs.writeFileSync(target, raw, 'utf8');   // 路径被目录占住时这里抛错 → catch → 返回 ''
+return target;
+```
+
+**同一条不变式在 `restoreFrom()` 上同样成立** —— 它走的是同一个归档函数，所以修复必须落在**归档函数本身**，而不是某个调用点。
+
+**两道闸的关系**：闸一保证"没有授权就不写"，闸二保证"授权了也要先把证据保住"。**闸二对 `store:reset` 同样生效**——宁可让"重新开始"失败并报错，也不能静默销毁证据。
+
+**这一条与 D3.5 是同一种设计取向**：失效方向要朝"拦"的一边。守卫要默认拦、豁免要显式申请；保护要默认开、豁免要显式申请。
+
+#### D1.3.3 闸一需要渲染层有一条真实的出路（否则用户会被困住）
+
+闸一 + 渲染层的 `writeBlocked` 一起，会产生一个必须被正视的后果：**在损坏态下，用户如果既不能恢复备份、也不能"重新开始"，就被困住了**——而"被困住"比"数据被覆盖"更让人绝望（后者至少还能用）。
+
+所以 ADR D4.3 要求的 "`reset()` 在损坏态下**就是**那个'显式选择重新开始'的动作"是**硬要求**，不是可选的优化。它要求：
+
+1. `preload.js` 必须暴露 `store:reset`；
+2. `store.js` 的 `reset()` 必须走**强制路径**（`bridge.reset(data)`），而不是回落到普通 `save()`；
+3. **必须有一条断言保证这条路径没断** —— "主进程实现了但 preload 没暴露的通道 = 死代码"，本轮已经真实发生过一次（`store:reset` 实现了、`store.js` 也调用了，但 `preload.js` 忘了暴露，导致设置页的"重置"按钮**静默无效**）。现在 `test/storage-contract.js` 有一条断言遍历 `main.js` 里全部 `store:*` 通道，逐个检查 `preload.js` 是否暴露，**这类缺口以后会自动变红，而不是等用户去发现**。
+
+#### D1.3.4 `store:reset` 的粒度：不为将来拆分通道
+
+> 裁决（2026-11-07 13:5x）：主进程**不需要知道"用户想干什么"** —— 渲染层组装快照，主进程只负责"覆盖写入"。
+
+**问题**：将来产品若要区分「恢复出厂（覆盖）」与「重置为默认偏好（保留卡片）」，`store:reset` 这条通道的粒度要不要重定？
+
+**裁决：不需要。通道不用改，契约的措辞改。**
+
+1. **force 与非 force 只在"主存档已知损坏"时才有区别。** 健康态下二者完全等价 —— 因为没有损坏的主存档需要保护，闸门根本不触发。而**唯一真正需要 force 的场景就是损坏态**，损坏态下又只有"重新开始"一个合理动作（渲染层手里是种子，没有用户数据可保留）。所以"粒度不够用"这个担心在实践中不会发生。
+
+2. **快照内容由渲染层决定。** 将来要"只重置偏好、保留卡片"，渲染层组装一份"偏好取种子默认值、卡片与历史保留"的快照，调用**同一个** `store:reset` 即可 —— **主进程一行都不用改**，因为它写的是"这份快照"，不是"恢复出厂"。
+
+3. **契约的措辞应表述为「覆盖写入（绕过已知损坏主存档的保护）」，而不是「恢复出厂」。** 前者是通道能力，后者是渲染层策略。主进程不区分、不应该区分。
+
+4. **不改名。** 把 `store:reset` 改成 `store:overwrite` 之类要动 `main.js` / `preload.js` / `store.js` / 契约 YAML 四处，换来的只是"名字中性"。**把语义边界写进契约 description 更便宜也更有用**——本节即为该 description 的内容。
+
+**但这条裁决带出一条必须补的边界：损坏态下的重置确认文案，现在是不准确的。**
+
+`renderer/js/modules/settings/index.js` 的重置按钮用的是**固定**文案 `settings.resetBody`：
+> "All decks, cards, sessions, notes and goals will be deleted. This cannot be undone."
+
+**在损坏态下这句话是错的**：用户的卡片组与学习记录**从来没有被载入过**（渲染层手里是种子），不存在"被删除"；真正发生的是"**损坏的主存档被出厂种子覆盖**，损坏的原始字节保留在归档文件里"。而且在损坏态下，**这个按钮是用户唯一的出路**（闸一把用户关在保护态里，只留这一扇门），对话框却既没说清"会覆盖那个损坏的文件"，也没告诉他损坏件在哪。
+
+**要求**：损坏态下的确认文案必须换一条，明确说清三件事：
+1. 存档已损坏；
+2. 重置会用出厂种子**覆盖**它；
+3. 损坏的原始内容保留在 `<corruptPath>`（可点开查看）。
+
+这属于 D4.5「三条出路」的直接要求 —— **每条出路都必须说清它对用户数据做什么**。缺了这一点，"知情权优先于便利性"就只做了一半。
 
 #### D1.4 渲染层六态
 
@@ -529,8 +709,8 @@ const MIGRATIONS = [
     from: 1,
     to: 2,
     name: 'programs-version-retired',
-    // 守卫：这些路径在迁移前后不得变小（数量），否则视为数据丢失 → 抛错
-    guard: ['decks', 'sessions', 'notes', 'daily', 'goals'],
+    // 可选：显式申请豁免某条受保护路径（默认一律受保护，见 D3.5）
+    allowShrink: [],
     apply: (data) => {
       const out = clone(data);
       // 1) 删除已作废的子版本标记（顶层 version 是唯一真相源）
@@ -548,7 +728,7 @@ const MIGRATIONS = [
       return out;
     },
   },
-  // 下一版追加：{ from: 2, to: 3, name: '…', guard: [...], apply: (d) => … }
+  // 下一版追加：{ from: 2, to: 3, name: '…', allowShrink: [], apply: (d) => … }
 ];
 ```
 
@@ -558,8 +738,10 @@ const MIGRATIONS = [
 |---|---|---|
 | `from` / `to` | 是 | 版本区间。`to` 必须等于 `from + 1`，否则 runner 抛错 |
 | `name` | 是 | 迁移的可读标识，进日志与 `store:state` 事件 |
-| `guard` | 是 | 迁移前后**不得变小**的集合路径清单（见 D3.5） |
+| `allowShrink` | 否 | 显式申请豁免的受保护路径。**默认空 = 一条都不豁免**（见 D3.5，守卫是全局的、失效方向必须朝"拦"的一边） |
 | `apply` | 是 | `(data) => data'`。**纯函数**：不改入参、不碰 `window`/`fs`/DOM |
+
+> **注意**：受保护路径清单 `PROTECTED_PATHS` 是**全局固定**的，不在每条迁移里重复声明。重复声明会让"漏写就失守"重新变成可能。
 
 #### D3.4 运行器（幂等性由构造保证）
 
@@ -595,18 +777,34 @@ function runMigrations(data, fromVersion) {
 
 #### D3.5 守卫（防止迁移静默吃掉用户数据）
 
+> **2026-11-07 13:2x 修订**：本节初稿把守卫清单放在**每条迁移自己身上**（`m.guard`）。QA 在把 ADR 的 T25 场景写成断言时暴露了这个设计的漏洞：**一条新写的迁移如果忘了声明 `guard`，它就可以自由地吃掉用户数据，而没有任何东西会拦它。** 守卫如果依赖"每条迁移自觉申报"，就等于没有守卫。
+> **修订为：守卫清单是全局的、固定的，由 runner 对每一步强制执行；单条迁移只能显式"申请豁免"，不能"默认豁免"。** 失效方向从"漏写就失守"翻转为"漏写就被拦"。
+
 ```js
+// 全局受保护路径清单：这些集合的规模在迁移中不得变小。
+// 选取标准 = 用户不可再生的数据。偏好类字段（settings/profile/goals/
+// game/streak）不在其中——它们本来就允许被默认值覆盖。
+const PROTECTED_PATHS = ['decks', 'sessions', 'notes', 'daily', 'goals'];
+
+function sizeOf(v) {
+  if (Array.isArray(v)) return v.length;
+  if (v && typeof v === 'object') return Object.keys(v).length;
+  return 0;
+}
+
+function getPath(obj, p) {
+  return p.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
 function assertGuards(m, before, after) {
-  for (const p of m.guard) {
-    const sizeOf = (v) => {
-      if (Array.isArray(v)) return v.length;
-      if (v && typeof v === 'object') return Object.keys(v).length;
-      return 0;
-    };
+  // 单条迁移可以申请豁免某条路径，但必须显式声明（默认不豁免）。
+  const exempt = (m && m.allowShrink) || [];
+  for (const p of PROTECTED_PATHS) {
+    if (exempt.indexOf(p) >= 0) continue;
     const b = sizeOf(getPath(before, p));
     const a = sizeOf(getPath(after, p));
     if (a < b) {
-      throw new Error('migration ' + m.name + ' shrank ' + p + ' (' + b + ' → ' + a + ')');
+      throw new Error('migration ' + (m && m.name) + ' shrank ' + p + ' (' + b + ' → ' + a + ')');
     }
   }
 }
@@ -614,7 +812,11 @@ function assertGuards(m, before, after) {
 
 **这是整份 ADR 里防"沉默逻辑错误"最关键的一条**。一次迁移如果不小心把 `decks` 从 12 张变成 3 张，程序不会报错、不会崩溃、界面照常渲染——用户只是发现自己的卡片少了很多。守卫把这类损失变成一次**响亮的失败**：抛错 → `loadState='error'` → 拒绝写入 → 磁盘上的原文件分毫未动 → 用户可以升级应用或联系开发者。
 
-`guard` 清单在每条迁移里显式声明，而不是全局统一一份——因为不同迁移允许丢弃的东西不同（例如"合并重复卡组"的迁移理应允许 `decks` 变小，那就把它从那份迁移的 `guard` 里去掉，并在迁移名里写明）。
+**为什么豁免必须显式申请**：确实存在"应当允许变小"的迁移（例如"合并用户重复创建的同名卡组"）。那种迁移在 `allowShrink: ['decks']` 里显式列出，并在迁移名与提交信息里写明。**默认不豁免**意味着：新写的迁移、忘记写 `allowShrink` 的迁移、评审时漏看的迁移——**全部会被守卫拦住**，而不是全部放行。
+
+**验收**（ADR 的 T25，QA 已写成断言）：把 `MIGRATIONS[1]` 临时换成一个会把 `decks` 从 3 个砍到 1 个的函数，调用 `runMigrations()` 必须**抛错**，且错误信息里要出现 `deck` 字样（让人一眼看出是哪个集合被砍了）。
+
+**`MIGRATIONS` 必须以引用形式可替换**（不能 `Object.freeze`），否则上面的注入式验收无法执行。
 
 #### D3.6 版本号的三种异常输入
 
@@ -999,12 +1201,23 @@ contextBridge.exposeInMainWorld('luma', {
     path:    () => ipcRenderer.invoke('store:path'),
     backups: () => ipcRenderer.invoke('store:backups'),
     restore: (p)   => ipcRenderer.invoke('store:restore', p),
+    reset:   (data) => ipcRenderer.invoke('store:reset', data),   // 覆盖写入，绕过损坏保护
+  },
+  shell: {
+    // ... 现有字段不变 ...
+    showItem: (p) => ipcRenderer.invoke('shell:show-item', p),    // 在文件管理器里定位，不执行
   },
   // ...
 });
 ```
 
 全部返回 Promise。`store:load` → `Promise<{status, data, error, recoveredFrom}>`；`store:save` → `Promise<{ok, path?, error?, code?, backup?}>`。
+
+> **桥接清单不变式（2026-11-07 补入，因 A9 / A16 两次真实事故）**：
+> **主进程里每一个 `ipcMain.handle('…')` 都必须在 `preload.js` 里有对应的 invoke** —— 否则它是渲染层永远够不着的死代码，而这类缺口在用户看来表现为"按钮点了没反应"，极难定位。
+> 回归断言见 `test/storage-contract.js`（遍历 `main.js` 的通道逐个核对 `preload.js`）。**新增通道时，preload 桥与 `docs/contracts/ipc-contract.yaml` 必须同时更新。**
+>
+> 因此：`store:reset` 与 `shell:show-item` **都在本契约范围内**，不是可选的增量。`store:reset` 是损坏态下用户**唯一的出路**（D1.3.3），`shell:show-item` 是 D4.5「三条出路」之一的实现手段。
 
 ### C3. `renderer/js/domain/store.js`
 
@@ -1220,7 +1433,7 @@ ipcMain.handle('shell:open-user-data', () => { shell.openPath(app.getPath('userD
 | T9 | 主文件损坏 + 全部备份损坏 | `status:'corrupt'`；`data:null`；主文件已归档 |
 | T10 | 归档幂等 | 连续两次加载同一个损坏文件 → **只有一个** `.corrupt-<hash>` 文件 |
 | T11 | 写入成功 | 返回 `{ok:true, path}`；文件内容 === 载荷；`.bak1` 存在且内容 === 写前的主文件 |
-| T12 | 连续写入 4 次 | `.bak1/.bak2/.bak3` 内容依次为第 3、2、1 次写入前的主文件；不存在 `.bak4` |
+| T12 | 连续写入 4 次 | 备份环共 **4 个编号槽**（`BACKUP_COUNT = 4`），互不相同：`.bak1` = **最近一次成功提交的内容**（镜像）、`.bak2` = **本次提交之前**的内容、`.bak3`/`.bak4` = 更早两代。**不存在 `.bak5`**。（原文写的是"3 个槽、装提交前的状态"，已按 D2.2 修订版与最终实现更新） |
 | T13 | 写入失败（模拟 rename 失败） | 返回 `{ok:false, error}`；**主文件内容不变**；`.bak2/.bak3` **未被销毁**（验证 D2.2 的"轮转在写之后"不变式） |
 | T14 | 写入 payload 不是对象 / 是数组 / 是 null | `{ok:false, code:'INVALID_PAYLOAD'}`；磁盘未变 |
 | T15 | 写入 payload 无整数 `version` | `{ok:false, code:'INVALID_VERSION'}`；磁盘未变 |
@@ -1343,6 +1556,51 @@ npm run test:ui && npm run test:focus && npm run test:features && npm run test:m
 13. **当** `store:restore` 收到 userData 目录之外或不符合命名规则的路径时，**系统应当** 拒绝操作且不写任何文件。
 14. **当** 新增用户可见文案时，**系统应当** 在 `en` 与 `zh` 两张 i18n 表中同时提供非空翻译。
 15. **当** 本轮改造完成时，**代码库应当** 仍然没有 `dependencies`（零第三方运行时依赖），且既有的 8 个 e2e 脚本无需修改即可通过。
+
+---
+
+## Consequences
+
+> 这一节回答一个问题：**接受了上面的决策，接下来要付什么代价、得到什么保证。**
+> 分两部分：正面（买到的不变式）、负面（新增的成本与新的失败模式）。负面部分不是免责声明，是**要交给测试与运维盯着的东西**。
+
+### 正面后果（买到的不变式）
+
+1. **不可逆数据损失的唯一路径被封堵。** 损坏不再等于不存在，损坏也不等于"下一次 save 就覆盖"。主文件在用户做出明确选择之前**一个字节都不会被改写**（`writeBlocked`）。这直接消灭了 Background 里点名的缺陷 1——那条路径一旦存在，用户全部卡片组与学习历史就没了。
+
+2. **"合法 JSON"与"有效文档"被分开判定。** 这是本次改造里最容易被低估、却最值钱的一条：`decks` 不是数组时，改造前会静默换出 3 个出厂卡组（用户无感），现在会被判为损坏并进入保护模式。**JSON 能 parse ，从来就不代表数据是好的。**
+
+3. **每一次写入都有可回退的落点。** 备份环提供 4 个时间上分离的快照（`.bak1` = 最近一次成功提交，`.bak2/.bak3/.bak4` = 更早三代），且**轮转只在提交成功后前进**——写失败不会白白销毁深层历史。
+
+4. **schema 演进从"到处补默认值"变成"一条显式阶梯"。** 顶层 `version` 是唯一真相源；切片自持 per-item 归一（幂等）；每一代迁移都可被单独测试、单独评审、单独回滚。
+
+5. **最贵的那类错误（沉默逻辑错误）被变成了响亮的失败。** 迁移守卫保证"用户不可再生的集合不得在迁移中变小"；写失败必须可见；损坏必须可见。**这三道闸的共同点是：出错时宁可停下，也不悄悄继续。**
+
+6. **分层没有被破坏。** 主进程仍然完全不理解 `decks`/`settings`/`programs` 长什么样（唯一的例外已在 D5 写明：它可以校验版本字段的形状，但不持有 `CURRENT_VERSION`）。`ARCHITECTURE.md` §2 的依赖方向一条都没动。
+
+7. **零第三方依赖这条架构资产保住了。** 全部能力由 Node 内置的 `fs`/`path`/`crypto` 支撑；契约测试只用 Node 内置的 `module`/`vm`。
+
+8. **决策本身可审计。** 本文 + `DEVIATIONS.md` 台账 + `test/storage-contract.js` 三者构成一条链：决策有记录、差异有台账、不变式有可执行断言。**下一次改 schema 的人不需要重新推演本轮的全部论证。**
+
+### 负面后果（新增的成本与新的失败模式）
+
+1. **损坏态下用户不能直接保存。** 保护模式拒绝一切写入，用户必须先在设置页明确选择"从备份恢复"或"重新开始"。这是**有意付出的 UX 代价**：用一次明确的点击，换取"绝不会静默覆盖"这个保证。代价是——损坏的用户会发现应用"记不住东西"，必须读懂提示才能继续。
+
+2. **旧版本应用打不开新版本写的存档。** `future` 态拒绝写入。**这是有意的**：降级运行的用户若继续用旧 schema 保存，会把新 schema 的数据改坏。代价是——降级用户看到的是"请升级应用"，而不是自己的数据。（对同一台机器上的正常升级流程无影响。）
+
+3. **每次成功写入多一次文件复制。** 备份环的成本是 4 份文件体积 + 每次写入一次 `copyFileSync`。1 MB 量级是亚毫秒级；接近 64 MiB 上限时是几十毫秒——**与写盘本身同量级**，可接受，但如果未来数据量再涨一个数量级，这一项需要重新评估。
+
+4. **迁移守卫会挡住某些合法的迁移。** "合并用户重复创建的同名卡组"这类迁移**理应**允许 `decks` 变小，但守卫默认会拦下它，必须显式写 `allowShrink: ['decks']`。代价是——**每一条迁移都要多一次"我是否需要豁免"的判断**。这是有意的摩擦：漏写豁免的代价（用户数据被吃）远大于多写一行豁免声明。
+
+5. **64 MiB 上限是一个硬边界。** 超限的载荷会被拒绝（`TOO_LARGE`），不会被截断也不会被静默丢弃。代价是——**理论上存在一个"数据多到存不下"的场景**。这个场景在当前数据模型下不可能出现（集合本身都有上限裁剪），但如果将来加入"无限增长的日志类数据"，必须重新设计而不是调大这个数字。
+
+6. **i18n 字典被拆成了两处。** `store.js` 有一张本地 `MESSAGES` 表（`window.t` 优先、本地表回退），`renderer/js/core/i18n.js` 是另一处。功能正确，但**两处都有同名的存储类文案**，将来加键容易漏改一处。建议在下一轮把 7 个键搬进 `i18n.js` 后删掉本地表。
+
+7. **IPC 面变宽了。** 从 3 个 `store:*` 通道变成 5 个（多了 `store:backups` / `store:restore`）。每多一个通道就多一处需要做路径校验与输入校验的面——`store:restore` 尤其：**它必须做路径白名单校验，否则等于给了渲染层一个任意文件写原语。** 这条已写进 D5.4，是不可省略的。
+
+8. **本 ADR 自身在实现过程中被改写了两次**（D2.2 备份环语义、D3.5 守卫的失效方向）。这不是返工，是"规格即契约"的正常演化——但它意味着**本文的 §0 状态快照必须随实现继续更新**，否则它会变成第二个真相源。`DEVIATIONS.md` 台账的存在就是为了让这类改写留痕可查。
+
+9. **仍然没有版本控制回滚点。** 本 ADR 解决的是**用户数据**的回滚，不是**代码**的回滚。`git log` 至今是 "branch 'main' does not have any commits yet"——下一次改 schema 时，能救命的仍然只有备份环。**这一条不在本 ADR 的职责范围内，但它比本 ADR 的任何一条结论都更急。**
 
 ---
 

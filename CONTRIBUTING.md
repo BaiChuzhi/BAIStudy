@@ -142,16 +142,34 @@ npm run lint:fix      # 可自动修复的告警（当前约 2 处）
 **把某条规则升级为 error**（对所有人生效）前，请先确认存量代码在该规则下是干净的，
 否则一次全量改动会淹没真正的 P0 变更。
 
-### 3.3 prettier：只格式化新文件
+### 3.3 prettier：格式规范当前是**建议**，不是门禁
+
+> **状态：格式规范（prettier）当前是非阻塞的建议项，尚未成为门禁。**
+> ESLint 是门禁，prettier 不是。这不是默认状态，是一次有记录的裁决。
 
 ```bash
 npm run format         # 格式化整个仓库（谨慎：会产生上万行 diff）
-npm run format:check   # 检查
+npm run format:check   # 检查（当前会报出未格式化文件，不阻塞 CI）
 ```
 
-**不要对整个仓库跑 `npm run format`。** 存量代码不是 prettier 格式化的，
-全量重排会产生一个无法 review 的巨大 diff。prettier 由 lint-staged **只对新增文件**
-自动执行（见 `.lintstagedrc.mjs`），存量文件保持原样。
+**现状数字（2026-11-07 复测）**：`npx prettier --list-different . | wc -l` → **57 个文件**
+未格式化（55 个 `.js` + `renderer/css/app.css` + `renderer/index.html`）。
+这个数字会随文件增删自行变化（lint-staged 只对新增文件自动格式化，所以它只会缓慢下降），
+随时可用上面的命令复测——它让"未格式化"成为**可见、可查、有据**的债，而不是隐形债务。
+
+**为什么不直接跑一次 `--write`**：这些文件一次性重排会产生一个上万行的
+无语义 diff，把 P0 的实质变更淹没在噪音里——对 code review 是灾难而不是改善。
+prettier 因此由 lint-staged **只对新增文件**自动执行（见 `.lintstagedrc.mjs`），
+存量文件保持原样。
+
+**什么时候转为门禁**（按顺序，缺一不可）：
+
+1. P0 收官；
+2. 单独落一个**纯格式化**的提交（只改格式、不改任何行为），供 reviewer 单独看；
+3. 从那个提交起，所有**新增或修改**的文件必须通过 `format:check`；
+4. `format:check` 进入 CI 成为**硬门禁**。
+
+在第 2 步落地之前，格式规范只是建议。
 
 ### 3.4 .editorconfig
 

@@ -8,7 +8,7 @@
 - 界面全量中英双语，**默认英文**，设置页切换并长期保留
 - 数据只存在本地，无账号、无联网依赖
 - **16 项可用 · 3 项内测 · 8 项规划**；24 个功能模块
-- `e2e-modules` 32 + `e2e-programs` 42 + `e2e-studio` 27 + `e2e-modes` 49 条断言全绿，`smoke` 0 console error
+- `e2e-modules` 32 + `e2e-programs` 44 + `e2e-studio` 27 + `e2e-modes` 49 + `e2e-game` 36 + `e2e-storage` 65 条断言全绿，存储层契约 95/95、领域层单测 110/110，`smoke` 0 console error
 
 安装位置：`D:\Astudy`
 
@@ -283,17 +283,34 @@ test/                       smoke + 7 个 e2e
 
 ```bash
 unset ELECTRON_RUN_AS_NODE
-npx electron test/e2e-modules.js    # 内核/导航/Hub/微学习/学伴/双语 — 32 断言
-npx electron test/e2e-programs.js   # 第二阶段九项全流程 — 42 断言
-npx electron test/e2e-studio.js     # 个性化：外观/预设/模式默认值 — 27 断言
-npx electron test/e2e-modes.js      # 五种新学习方式全流程 — 49 断言
-npx electron test/e2e-game.js       # 词语花园全流程 — 36 断言
-npx electron test/smoke.js          # 逐页截图 + console 错误汇总
-npx electron test/e2e-focus.js      # 真实锁机流程
-npx electron test/e2e-features.js   # 自定义背景 / 媒体暂停 / 自由时长
+
+# 门禁（不启动 Electron，秒级）
+npm run test:guard      # 视觉/图标等硬规则
+npm run test:unit       # 领域层单测（node:test）— 110 条
+npm run test:contract   # 存储层契约：主进程 + 渲染层 — 95 条
+
+# 端到端（真 Electron）
+npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
+npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 65 条
+npm run test:banner     # 存档告警横幅 — 15 条
+npm run test:modules    # 内核/导航/Hub/微学习/学伴/双语 — 32 条
+npm run test:programs   # 第二阶段九项全流程 — 44 条
+npm run test:studio     # 个性化：外观/预设/模式默认值 — 27 条
+npm run test:modes      # 五种新学习方式全流程 — 49 条
+npm run test:game       # 词语花园全流程 — 36 条
+npm run test:focus      # 真实锁机流程 — 14 条
+npm run test:features   # 自定义背景 / 媒体暂停 / 自由时长 — 14 条
+npm run test:ui         # 逐页截图 + console 错误汇总
 ```
 
-当前状态：`e2e-modules` 32/32、`e2e-programs` 42/42、`e2e-studio` 27/27、`e2e-modes` 49/49、`e2e-game` 36/36、`smoke`（逐页截图）0 console error。
+`npm run test:e2e` 会给每个套件套一层**共享 profile 指纹守护**：跑之前先给
+`%APPDATA%` 下的共享目录拍指纹，跑完再比一次。某个套件写进了不属于它的目录，
+会**大声失败**，而不是悄悄毁掉别人的存档。
+
+当前状态：contract 95/95、unit 110/110、storage 65/65、banner 15/15、
+modules 32/32、programs 44/44、studio 27/27、modes 49/49、game 36/36、focus 14/14、
+features 14/14，`e2e` 全套 10/10 通过（每个套件的共享 profile 守护均为 `isolated=true`），
+`smoke`（逐页截图）0 console error。
 
 ---
 
