@@ -260,16 +260,12 @@ test('quiz.buildRound: excluded cards stay out of the round', () => {
   );
 });
 
-test('quiz.buildRound: KNOWN DEFECT QA-002 — the padding path ignores the exclude list', () => {
+test('quiz.buildRound: the padding path honours the exclude list too (QA-002, fixed)', () => {
   const api = quiz();
-  // QA-002: when the pool is too small to supply enough *distinct* texts,
-  // the padding loop re-adds cards from the whole pool without checking
-  // `excludeIds`, so a card the caller explicitly excluded can reappear in
-  // the round. The module docstring promises the opposite.
-  //
-  // This assertion pins the CURRENT behaviour on purpose. When QA-002 is
-  // fixed in renderer/js/domain/quiz.js, this test must be inverted to
-  // assert that the excluded card stays out.
+  // QA-002: the padding loop used to re-add cards from the whole pool
+  // without checking `excludeIds`, so a card the caller explicitly
+  // excluded could reappear in the round. Fixed in quiz.js — the padding
+  // loop now skips the excluded cards as well.
   const round = toPlain(
     api.buildRound(POOL, {
       options: 3,
@@ -279,8 +275,41 @@ test('quiz.buildRound: KNOWN DEFECT QA-002 — the padding path ignores the excl
   );
 
   assert.ok(
-    round.choices.some((c) => c.id === 'a'),
-    'QA-002 still open: the padding path is expected to re-add the excluded card "a"',
+    !round.choices.some((c) => c.id === 'a' || c.id === 'b'),
+    'quiz.buildRound should honour the exclude list in the padding path too',
+  );
+  assert.ok(
+    round.choices.some((c) => c.id === round.answer.id),
+    'quiz.buildRound should still include the answer',
+  );
+});
+
+test('quiz.buildRound: one excluded card stays out even when the pool is too small', () => {
+  // The exact regression shape: a single card is excluded and the pool is
+  // too small to fill the options without padding. The padding loop must
+  // not reach back for the excluded card.
+  const api = quiz();
+  const smallPool = [
+    { id: 'keep-1', front: 'k1', back: 'K1' },
+    { id: 'keep-2', front: 'k2', back: 'K2' },
+    { id: 'drop-me', front: 'd', back: 'D' },
+  ];
+  const round = toPlain(
+    api.buildRound(smallPool, {
+      options: 3,
+      excludeIds: ['drop-me'],
+      rand: () => 0.1,
+    }),
+  );
+
+  assert.ok(
+    !round.choices.some((c) => c.id === 'drop-me'),
+    'the excluded card must not come back as a distractor, however small the pool is',
+  );
+  assert.notStrictEqual(round.answer.id, 'drop-me', 'the excluded card must never be the answer');
+  assert.ok(
+    round.choices.length >= 2,
+    'the round should still be playable with the cards that are left',
   );
 });
 

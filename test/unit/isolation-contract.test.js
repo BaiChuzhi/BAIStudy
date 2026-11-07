@@ -66,7 +66,37 @@ function resolveExpression(src, expression) {
   return assignment ? assignment[1] : null;
 }
 
-test('isolation contract: every e2e script that boots main.js redirects userData first', () => {
+/**
+ * The two ways a script may give the run its own profile.
+ *
+ * The RULE is "this run must not write into a profile it does not own".
+ * The mechanism is not the rule: `app.setPath('userData', tmp)` and
+ * `app.commandLine.appendSwitch('user-data-dir', tmp)` both satisfy it.
+ * The gate therefore accepts either, so a refactor that changes the
+ * spelling does not turn into noise — but a run that stops isolating
+ * itself is still caught.
+ */
+const ISOLATION_MECHANISMS = [
+  { needle: "app.setPath('userData'", what: "app.setPath('userData', ...)" },
+  {
+    needle: "appendSwitch('user-data-dir'",
+    what: "app.commandLine.appendSwitch('user-data-dir', ...)",
+  },
+  {
+    needle: 'appendSwitch("user-data-dir"',
+    what: 'app.commandLine.appendSwitch("user-data-dir", ...)',
+  },
+];
+
+function findIsolation(src) {
+  for (const mechanism of ISOLATION_MECHANISMS) {
+    const at = src.indexOf(mechanism.needle);
+    if (at !== -1) return { at, mechanism };
+  }
+  return null;
+}
+
+test('isolation contract: every e2e script that boots main.js gets its own profile first', () => {
   const scripts = e2eScripts();
   assert.ok(
     scripts.length >= 8,
@@ -79,26 +109,36 @@ test('isolation contract: every e2e script that boots main.js redirects userData
     const requiresMain = src.indexOf("require('../main.js')");
     if (requiresMain === -1) continue; // smoke.js builds its own window
 
-    const setPath = src.indexOf("app.setPath('userData'");
+    const isolation = findIsolation(src);
     assert.ok(
-      setPath !== -1,
-      `${name} boots main.js but never redirects userData — it would write into the shared profile`,
+      isolation,
+      `${name} boots main.js but never points the profile at a throw-away directory — ` +
+        'it would write into the shared profile. Use ' +
+        ISOLATION_MECHANISMS.map((m) => m.what).join(' or '),
     );
     assert.ok(
-      setPath < requiresMain,
-      `${name} redirects userData AFTER require('../main.js'); the single-instance lock is already taken on the shared profile, so the redirect has to come first`,
+      isolation.at < requiresMain,
+      `${name} redirects the profile AFTER require('../main.js'); the single-instance lock ` +
+        'is already taken on the shared profile, so the redirect has to come first',
     );
   }
 });
 
-test('isolation contract: every e2e redirect points at a throw-away directory', () => {
+test('isolation contract: every e2e profile is a throw-away directory', () => {
   for (const script of e2eScripts()) {
     const src = stripComments(fs.readFileSync(script, 'utf8'));
     const name = path.basename(script);
-    if (!src.includes("app.setPath('userData'")) continue;
+    const isolation = findIsolation(src);
+    if (!isolation) continue; // the previous test reports the missing redirect
 
-    const expression = redirectExpression(src);
-    assert.ok(expression, `${name} should assign userData with app.setPath('userData', <expr>)`);
+    const expression =
+      isolation.mechanism.needle.indexOf('setPath') !== -1
+        ? redirectExpression(src)
+        : (src.match(/appendSwitch\(\s*['"]user-data-dir['"]\s*,\s*([^)]+)\)/) || [])[1];
+    assert.ok(
+      expression,
+      `${name} should point the profile at an expression (${isolation.mechanism.what})`,
+    );
 
     const resolved = resolveExpression(src, expression) || '';
     assert.ok(

@@ -18,7 +18,8 @@
  */
 
 const path = require('path');
-const { spawn } = require('child_process');
+const fs = require('fs');
+const { spawn, spawnSync } = require('child_process');
 const { snapshot, diff, describe } = require('./lib/isolation.js');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -31,16 +32,31 @@ const SUITES = [
   { name: 'studio', file: 'test/e2e-studio.js', label: 'personalisation' },
   { name: 'modes', file: 'test/e2e-modes.js', label: 'the five new learning modes' },
   { name: 'game', file: 'test/e2e-game.js', label: 'the word garden' },
-  { name: 'storage', file: 'test/e2e-storage.js', label: 'save safety: restart, damage, backup, migration' },
-  { name: 'features', file: 'test/e2e-features.js', label: 'wallpaper / media probe / free duration' },
+  {
+    name: 'storage',
+    file: 'test/e2e-storage.js',
+    label: 'save safety: restart, damage, backup, migration',
+  },
+  {
+    name: 'features',
+    file: 'test/e2e-features.js',
+    label: 'wallpaper / media probe / free duration',
+  },
+  {
+    name: 'banner',
+    file: 'test/e2e-banner.js',
+    label: 'the storage warning banner (persistent, SVG, translated)',
+  },
   { name: 'focus', file: 'test/e2e-focus.js', label: 'the real focus lock' },
 ];
 
 function parseArgs(argv) {
   const out = { only: [], skip: [] };
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--only' && argv[i + 1]) out.only.push(...argv[i + 1].split(',').map((s) => s.trim()));
-    else if (argv[i] === '--skip' && argv[i + 1]) out.skip.push(...argv[i + 1].split(',').map((s) => s.trim()));
+    if (argv[i] === '--only' && argv[i + 1])
+      out.only.push(...argv[i + 1].split(',').map((s) => s.trim()));
+    else if (argv[i] === '--skip' && argv[i + 1])
+      out.skip.push(...argv[i + 1].split(',').map((s) => s.trim()));
   }
   return out;
 }
@@ -53,8 +69,72 @@ function selectSuites(args) {
 }
 
 function electronBin() {
-  const bin = path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
-  return bin;
+  // The real executable, not the .cmd wrapper: with a shell in between the
+  // 'exit' event belongs to the shell, not to Electron, so a suite that
+  // hangs takes the whole run down with it.
+  const exe = path.join(
+    ROOT,
+    'node_modules',
+    'electron',
+    'dist',
+    process.platform === 'win32' ? 'electron.exe' : 'electron',
+  );
+  if (fs.existsSync(exe)) return exe;
+  return path.join(
+    ROOT,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'electron.cmd' : 'electron',
+  );
+}
+
+/** How long a single suite may take before it is called hung. */
+const SUITE_TIMEOUT_MS = 6 * 60 * 1000;
+
+/**
+ * A short silence between two suites.
+ *
+ * Chromium keeps a GPU process, a network service and a renderer alive for
+ * a moment after the main process is gone, and the profile lock is only
+ * released when they are. Starting the next suite while those are still
+ * winding down is what makes an order-dependent suite flaky: the focus
+ * lock takes the screen, the previous window is still there, and the
+ * single-instance lock is still held.
+ */
+const SUITE_GAP_MS = 900;
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Kill the process tree of a PID we spawned ourselves.
+ *
+ * ONLY the PID is used — never a name, never an app id. The user may be
+ * running the app right now, and that instance has a different PID and a
+ * different profile; a name-based sweep would take it down with it.
+ */
+function killTree(pid) {
+  if (!pid) return;
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch (_) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (__) {
+        /* already gone */
+      }
+    }
+    return;
+  }
+  try {
+    // /T kills the children (the GPU / renderer / network processes) too.
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+  } catch (_) {
+    /* already gone */
+  }
 }
 
 function runSuite(suite) {
@@ -65,19 +145,72 @@ function runSuite(suite) {
     delete env.ELECTRON_RUN_AS_NODE;
 
     const before = snapshot();
-    const started = Date.now();
-    const child = spawn(electronBin(), [path.join(ROOT, suite.file)], {
+    const skips = [];
+    const bin = electronBin();
+    const useShell = bin.endsWith('.cmd');
+    const child = spawn(bin, useShell ? [bin, path.join(ROOT, suite.file)] : [path.join(ROOT, suite.file)], {
       cwd: ROOT,
       env,
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
+      stdio: ['inherit', 'pipe', 'pipe'],
+      shell: useShell,
     });
 
-    child.on('error', (err) => resolve({ suite, code: -1, error: err, changes: diff(before) }));
-    child.on('exit', (code) => {
-      resolve({ suite, code: code === null ? -1 : code, error: null, changes: diff(before) });
+    // The output is passed through untouched, but it is also scanned: a
+    // skipped case has to be visible in the summary, never silent. A suite
+    // that says "SKIP (needs-sandbox)" is telling the reader that something
+    // was NOT covered — that has to reach the person reading the log.
+    const scan = (chunk) => {
+      const text = String(chunk || '');
+      for (const line of text.split(/\r?\n/)) {
+        if (/\bSKIP\b/.test(line)) skips.push(line.trim());
+      }
+      process.stdout.write(text);
+    };
+    child.stdout.on('data', scan);
+    child.stderr.on('data', scan);
+
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(Object.assign({ suite, changes: diff(before), skips, pid: child.pid }, result));
+    };
+
+    // A suite that never exits must not wedge the whole run: kill it and
+    // report it as a failure, so the summary still lists every suite.
+    const timer = setTimeout(() => {
+      killTree(child.pid);
+      finish({
+        code: -1,
+        error: new Error(`timed out after ${SUITE_TIMEOUT_MS}ms`),
+        timedOut: true,
+      });
+    }, SUITE_TIMEOUT_MS);
+
+    child.on('error', (err) => {
+      // the process never started — that is different from a process that
+      // started and was killed
+      finish({ code: -1, error: err, spawnFailed: true });
     });
-    void started;
+
+    /**
+     * `close` rather than `exit`: `exit` fires when the process is gone,
+     * `close` fires when the process is gone AND its stdio streams are
+     * closed. Electron can outlive its exit in ways that matter here (the
+     * GPU and renderer children), and a suite that starts while the
+     * previous one is still winding down is exactly the flake we are
+     * chasing.
+     */
+    child.on('close', (code, signal) => {
+      if (signal) {
+        // killed by a signal: name the signal instead of a bare -1
+        killTree(child.pid);
+        finish({ code: -1, error: null, signal });
+        return;
+      }
+      finish({ code: code === null ? -1 : code, error: null, signal: null });
+    });
   });
 }
 
@@ -99,7 +232,7 @@ async function main() {
     console.log(`\n================ ${suite.name} — ${suite.label} ================`);
     const r = await runSuite(suite);
     const isolated = r.changes.length === 0;
-    results.push({ suite, code: r.code, isolated, changes: r.changes });
+    results.push({ suite, code: r.code, isolated, changes: r.changes, skips: r.skips || [] });
 
     if (!isolated) {
       console.error(`\n!! ${suite.name} TOUCHED A SHARED PROFILE !!`);
@@ -107,15 +240,42 @@ async function main() {
     } else {
       console.log(`[isolation] ${suite.name}: shared profiles untouched`);
     }
+
+    // Let the previous Electron wind down completely before the next suite
+    // starts: its GPU/renderer children and the profile lock outlive the
+    // main process for a moment, and starting the next suite in that
+    // window is what makes a suite order-dependent.
+    await wait(SUITE_GAP_MS);
   }
 
   console.log('\n================ summary ================');
   let failed = 0;
+  let skipped = 0;
   for (const r of results) {
     const ok = r.code === 0 && r.isolated;
     if (!ok) failed += 1;
-    console.log(`${ok ? 'OK  ' : 'FAIL'}  ${r.suite.name.padEnd(10)} exit=${r.code} isolated=${r.isolated}`);
+    skipped += r.skips.length;
+    console.log(
+      `${ok ? 'OK  ' : 'FAIL'}  ${r.suite.name.padEnd(10)} exit=${r.code} isolated=${r.isolated}` +
+        (r.skips.length ? ` skipped=${r.skips.length}` : '') +
+        (r.timedOut ? ' TIMED-OUT' : '') +
+        (r.signal ? ` signal=${r.signal}` : '') +
+        (r.spawnFailed ? ' SPAWN-FAILED' : ''),
+    );
+    if (r.timedOut) console.error(`  !! ${r.suite.name} timed out after ${SUITE_TIMEOUT_MS}ms and was killed`);
+    if (r.signal) console.error(`  !! ${r.suite.name} was killed by ${r.signal}`);
+    if (r.spawnFailed) console.error(`  !! ${r.suite.name} could not be started: ${r.error && r.error.message}`);
   }
+
+  // A skip is a hole in the coverage. It is never silent: the count is in
+  // the summary line and the reasons are printed underneath.
+  if (skipped) {
+    console.log('\n---- skipped cases (NOT covered by this run) ----');
+    for (const r of results) {
+      for (const line of r.skips) console.log(`  ${r.suite.name}: ${line}`);
+    }
+  }
+
   console.log(`\nrun-suite: ${results.length - failed}/${results.length} suite(s) passed`);
   process.exit(failed ? 1 : 0);
 }

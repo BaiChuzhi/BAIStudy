@@ -40,7 +40,9 @@ test('T20: the migration chain has no gap and ends at the current version', () =
 
   const expected = [];
   for (let v = 1; v < CURRENT_VERSION; v += 1) expected.push(v);
-  const actual = Object.keys(MIGRATIONS).map(Number).sort((a, b) => a - b);
+  const actual = Object.keys(MIGRATIONS)
+    .map(Number)
+    .sort((a, b) => a - b);
 
   assert.deepStrictEqual(
     actual,
@@ -240,7 +242,11 @@ test('T36: a recovered save can be written again', async () => {
 
   const result = await ctx.window.Store.save(true);
 
-  assert.strictEqual(ctx.window.Store.status, 'recovered', 'the save should report itself recovered');
+  assert.strictEqual(
+    ctx.window.Store.status,
+    'recovered',
+    'the save should report itself recovered',
+  );
   assert.strictEqual(result, true, 'a recovered save must be writable again');
   assert.strictEqual(ctx.window.Store.writeBlocked, false, 'the write block must be lifted');
 });
@@ -253,18 +259,34 @@ test('T37: reset() in the recovered state lifts the block and writes the seed', 
   });
   await ctx.window.Store.load();
 
-  ctx.window.Store.reset();
+  // ADR-001 A19: reset() writes FIRST and only swaps the in-memory state
+  // once the write is confirmed. So the state changes in a promise
+  // callback — it must be awaited before it can be observed. Asserting
+  // synchronously here would read the pre-reset state and pass/fail for
+  // the wrong reason.
+  const written = await ctx.window.Store.reset();
 
   assert.strictEqual(
     ctx.window.Store.writeBlocked,
     false,
     'reset() is the explicit way out of a protected state, so it must lift the block',
   );
-  assert.strictEqual(ctx.window.Store.saveState, 'ok', 'the reset write should succeed');
   assert.strictEqual(
     ctx.window.Store.data.decks.length,
     3,
     'reset() should leave the factory decks behind',
+  );
+  assert.strictEqual(written, true, 'the reset write should succeed');
+  assert.strictEqual(
+    ctx.window.Store.status,
+    'ok',
+    'a successful reset moves the load state back to ok',
+  );
+  assert.strictEqual(ctx.window.Store.saveState, 'ok', 'the save state should be ok');
+  assert.strictEqual(
+    ctx.window.Store.corruptPath,
+    '',
+    'the recovered-from reference should be cleared after a reset',
   );
 });
 

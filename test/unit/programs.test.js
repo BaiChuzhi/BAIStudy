@@ -252,20 +252,21 @@ test('programs.ensure: a fresh store gets the full default shape', async () => {
   );
 });
 
-test('programs.ensure: the slice version mirrors the store version', async () => {
+test('programs.ensure: the slice carries no version of its own', async () => {
+  // ADR-001 D3.1: the top level `data.version` is the single source of truth.
+  // A slice that mirrors it is a second truth source: it always says "the
+  // same as the root", and the day someone branches on it they read a
+  // tautology. The root is the document version; a nested `version` would
+  // be a sub-schema marker — and this slice is part of the document, not a
+  // sub-schema of it.
   const ctx = loadDomain(['srs.js', 'store.js', 'programs.js']);
   await ctx.window.Store.load();
   const p = toPlain(ctx.window.Programs.ensure());
 
   assert.strictEqual(
-    typeof p.version,
-    'number',
-    'programs.ensure should stamp the slice with a version number',
-  );
-  assert.strictEqual(
     p.version,
-    ctx.window.Store.version,
-    'the programs slice version should mirror the store version, not keep its own',
+    undefined,
+    'programs.ensure should not stamp the slice with a version number',
   );
 });
 

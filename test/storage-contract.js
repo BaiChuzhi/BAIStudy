@@ -3,6 +3,19 @@
 /**
  * storage-contract.js — executable proof of the P0 storage contract.
  *
+ * ============================================================================
+ * THIS FILE IS THE MECHANICAL EXECUTOR OF ADR-003 §6 (and ADR-001).
+ * Changing an assertion in here is changing the ACCEPTANCE CRITERIA, not
+ * changing a test. If a check in this file does not match the behaviour you
+ * want, the ADR has to change first — with its own review — and only then
+ * does this file follow.
+ *
+ * In particular: do NOT relax an assertion here to make the current
+ * implementation pass. A gate that is loosened to fit the code is no longer
+ * a gate. When an implementation and this file disagree, the file is right
+ * until the ADR says otherwise.
+ * ============================================================================
+ *
  * Implements the verification section of
  * docs/decisions/ADR-001-storage-versioned-migration.md
  *
@@ -20,6 +33,7 @@ const Module = require('module');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -29,15 +43,30 @@ const ROOT = path.join(__dirname, '..');
 
 let passed = 0;
 const failures = [];
+const pending = [];
 
-function check(name, condition, detail) {
+/**
+ * One assertion.
+ *
+ * `opts.pending` marks an ACCEPTANCE LINE for work that is not implemented
+ * yet. A pending line is reported loudly — never silently skipped — but it
+ * does not fail the build, because it describes the future, not a
+ * regression. Everything else is a hard failure.
+ */
+function check(name, condition, detail, opts) {
+  const isPending = Boolean(opts && opts.pending);
   if (condition) {
     passed += 1;
     console.log('  PASS  ' + name);
-  } else {
-    failures.push(name + (detail ? '  -> ' + detail : ''));
-    console.log('  FAIL  ' + name + (detail ? '  -> ' + detail : ''));
+    return;
   }
+  if (isPending) {
+    pending.push(name + (detail ? '  -> ' + detail : ''));
+    console.log('  PENDING  ' + name + (detail ? '  -> ' + detail : ''));
+    return;
+  }
+  failures.push(name + (detail ? '  -> ' + detail : ''));
+  console.log('  FAIL  ' + name + (detail ? '  -> ' + detail : ''));
 }
 
 function section(title) {
@@ -48,7 +77,16 @@ function section(title) {
 /* stub the electron module so main.js can be required outside Electron */
 /* ------------------------------------------------------------------ */
 
-const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'luma-contract-'));
+let userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'luma-contract-'));
+let dataFile = path.join(userDir, 'luma-data.json');
+// main.js resolves app.getPath('userData') lazily, so pointing the fake
+// electron module at a fresh directory gives a scenario a clean profile
+// (no leftover backups) without reloading main.js.
+const freshProfile = () => {
+  userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'luma-contract-'));
+  dataFile = path.join(userDir, 'luma-data.json');
+  return userDir;
+};
 const handlers = {};
 
 const fakeElectron = {
@@ -60,31 +98,82 @@ const fakeElectron = {
     requestSingleInstanceLock: () => true,
     setAppUserModelId: () => {},
   },
-  BrowserWindow: class { constructor() {} static getAllWindows() { return []; } },
+  BrowserWindow: class {
+    static getAllWindows() {
+      return [];
+    }
+  },
   Menu: { setApplicationMenu: () => {} },
-  ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on: () => {} },
+  ipcMain: {
+    handle: (ch, fn) => {
+      handlers[ch] = fn;
+    },
+    on: () => {},
+  },
   globalShortcut: { register: () => true, unregister: () => {} },
-  nativeImage: {}, shell: {}, dialog: {},
+  nativeImage: {},
+  shell: {},
+  dialog: {},
 };
 
 const origLoad = Module._load;
-Module._load = function (request) {
+
+/**
+ * A test double for `fs`, used ONLY by main.js.
+ *
+ * Some failures cannot be produced by poking at the filesystem: a full disk
+ * or a read-only directory is hard to stage, and on Windows a directory
+ * cannot be made read-only in a way that blocks writes. This double lets a
+ * scenario make ONE operation fail — "the archive cannot be written" — and
+ * nothing else, so the assertion is about the code's reaction and not about
+ * the host's permissions.
+ */
+let failArchiveWrites = false;
+const fsDouble = Object.create(fs);
+const archiveWriteFailure = (file) => {
+  if (failArchiveWrites && /luma-data\.corrupt-/.test(String(file))) {
+    const err = new Error('ENOSPC: no space left on device');
+    err.code = 'ENOSPC';
+    throw err;
+  }
+};
+fsDouble.writeFileSync = function (file, data, opts) {
+  archiveWriteFailure(file);
+  return fs.writeFileSync(file, data, opts);
+};
+// An atomic archive write opens the temp file first and writes through the
+// resulting descriptor, so patching writeFileSync alone no longer reaches it.
+// The open is intercepted too, keeping this scenario exactly one failing
+// operation (the archive write) and nothing else.
+fsDouble.openSync = function (file) {
+  archiveWriteFailure(file);
+  return fs.openSync.apply(fs, arguments);
+};
+
+Module._load = function (request, parent) {
   if (request === 'electron') return fakeElectron;
+  if (request === 'fs' && parent && /main\.js$/.test(parent.filename || '')) return fsDouble;
   return origLoad.apply(this, arguments);
 };
 
 require(path.join(ROOT, 'main.js'));
 
-const dataFile = path.join(userDir, 'luma-data.json');
 const mLoad = () => handlers['store:load']();
 const mSave = (payload) => handlers['store:save'](null, payload);
 
-const readIfExists = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch (_) { return null; } };
+const readIfExists = (p) => {
+  try {
+    return fs.readFileSync(p, 'utf8');
+  } catch (_) {
+    return null;
+  }
+};
 const listFiles = () => fs.readdirSync(userDir);
-const anyFileContains = (needle) => listFiles().some((f) => {
-  const c = readIfExists(path.join(userDir, f));
-  return c !== null && c.indexOf(needle) >= 0;
-});
+const anyFileContains = (needle) =>
+  listFiles().some((f) => {
+    const c = readIfExists(path.join(userDir, f));
+    return c !== null && c.indexOf(needle) >= 0;
+  });
 
 /* ------------------------------------------------------------------ */
 /* PART 1 — main process                                               */
@@ -97,8 +186,14 @@ let res = mLoad();
 check('truncated JSON -> status corrupt', res.status === 'corrupt', res.status);
 check('truncated JSON -> data is null', res.data === null);
 check('truncated JSON -> error is filled', !!res.error);
-check('truncated JSON -> the bytes are archived', !!res.corruptPath && fs.existsSync(res.corruptPath));
-check('truncated JSON -> the primary is untouched', readIfExists(dataFile).indexOf('TRUNCATED') >= 0);
+check(
+  'truncated JSON -> the bytes are archived',
+  !!res.corruptPath && fs.existsSync(res.corruptPath),
+);
+check(
+  'truncated JSON -> the primary is untouched',
+  readIfExists(dataFile).indexOf('TRUNCATED') >= 0,
+);
 
 fs.writeFileSync(dataFile, '[]', 'utf8');
 res = mLoad();
@@ -114,21 +209,58 @@ res = mLoad();
 check('empty file -> status corrupt', res.status === 'corrupt', res.status);
 
 section('T1 — a missing file is missing, not corrupt');
-try { fs.unlinkSync(dataFile); } catch (_) {}
+try {
+  fs.unlinkSync(dataFile);
+} catch (_) {}
 res = mLoad();
 check('no file -> status missing', res.status === 'missing', res.status);
 check('no file -> no error', !res.error);
 
 section('T7/T8 — a usable backup is restored and reported');
-fs.writeFileSync(dataFile, JSON.stringify({ version: 2, decks: [{ id: 'gen0' }], tag: 'gen0' }), 'utf8');
+fs.writeFileSync(
+  dataFile,
+  JSON.stringify({ version: 2, decks: [{ id: 'gen0' }], tag: 'gen0' }),
+  'utf8',
+);
 mSave({ version: 2, decks: [{ id: 'gen1' }], tag: 'gen1' });
 mSave({ version: 2, decks: [{ id: 'gen2' }], tag: 'gen2' });
 fs.writeFileSync(dataFile, '{"broken":', 'utf8');
 res = mLoad();
 check('damaged primary + good backup -> status ok', res.status === 'ok', res.status);
 check('damaged primary + good backup -> recoveredFrom is set', !!res.recoveredFrom);
-check('damaged primary + good backup -> the primary holds the backup again',
-  !!res.recoveredFrom && readIfExists(dataFile) === readIfExists(res.recoveredFrom));
+check(
+  'damaged primary + good backup -> the primary holds the backup again',
+  !!res.recoveredFrom && readIfExists(dataFile) === readIfExists(res.recoveredFrom),
+);
+
+section('T8 — a damaged backup is skipped and the next usable one is taken');
+{
+  // T7 covers "the first backup is good". T8 is the harder case: the newest
+  // backup is damaged too, and the recovery must walk past it instead of
+  // giving up on the first thing it finds.
+  freshProfile();
+  fs.writeFileSync(dataFile, JSON.stringify({ version: 2, decks: [], tag: 'gen0' }), 'utf8');
+  mSave({ version: 2, decks: [], tag: 'gen1' });
+  mSave({ version: 2, decks: [], tag: 'gen2' });
+  mSave({ version: 2, decks: [], tag: 'gen3' });
+  // the newest backup is damaged on purpose
+  fs.writeFileSync(path.join(userDir, 'luma-data.1.json'), '{"broken backup":', 'utf8');
+  fs.writeFileSync(dataFile, '{"broken primary":', 'utf8');
+
+  const r = mLoad();
+  check('a damaged backup is skipped, an older one is used', r.status === 'ok', r.status);
+  check(
+    'the restore did not come from the damaged backup',
+    !!r.recoveredFrom && !/luma-data\.1\.json$/.test(r.recoveredFrom),
+    r.recoveredFrom,
+  );
+  const restored = JSON.parse(readIfExists(dataFile));
+  check(
+    'the restored save is a usable generation',
+    restored && typeof restored.tag === 'string',
+    'tag=' + (restored && restored.tag),
+  );
+}
 
 section('T10 — a damaged file is archived once, never overwritten');
 const corruptArchives = () => listFiles().filter((f) => /^luma-data\.corrupt/.test(f));
@@ -138,20 +270,102 @@ const afterFirst = corruptArchives().length;
 fs.writeFileSync(dataFile, '{"broken-B":', 'utf8');
 mLoad();
 const afterSecond = corruptArchives().length;
-check('a second, different damage adds an archive instead of replacing the first',
+check(
+  'a second, different damage adds an archive instead of replacing the first',
   afterSecond > afterFirst || anyFileContains('broken-A'),
-  'archives before=' + afterFirst + ' after=' + afterSecond);
+  'archives before=' + afterFirst + ' after=' + afterSecond,
+);
 check('the first damaged payload is still on disk', anyFileContains('broken-A'));
+
+section('T10 — archiving the SAME damage twice is idempotent');
+{
+  freshProfile();
+  const same = '{"same damage every time":';
+  fs.writeFileSync(dataFile, same, 'utf8');
+  mLoad();
+  const once = corruptArchives().length;
+  fs.writeFileSync(dataFile, same, 'utf8');
+  mLoad();
+  const twice = corruptArchives().length;
+  check(
+    'the same damaged bytes are archived exactly once',
+    once === twice && once >= 1,
+    'archives after 1st=' + once + ' after 2nd=' + twice,
+  );
+}
+
+section('T18 — store:restore refuses a path outside the profile');
+{
+  freshProfile();
+  fs.writeFileSync(dataFile, JSON.stringify({ version: 2, decks: [], tag: 'good' }), 'utf8');
+  const outside = path.join(os.tmpdir(), 'luma-not-ours-' + Date.now() + '.json');
+  fs.writeFileSync(outside, JSON.stringify({ version: 2, decks: [], tag: 'hostile' }), 'utf8');
+  const before = readIfExists(dataFile);
+  const r = handlers['store:restore'](null, outside);
+  check('a path outside the profile is refused', r && r.ok === false, JSON.stringify(r));
+  check('the primary is untouched by the refused restore', readIfExists(dataFile) === before);
+  check(
+    'the file outside the profile is untouched',
+    readIfExists(outside) === JSON.stringify({ version: 2, decks: [], tag: 'hostile' }),
+  );
+  try {
+    fs.unlinkSync(outside);
+  } catch (_) {
+    /* nothing to clean up */
+  }
+}
+
+section('T26 — a migration is written back, and the pre-migration file survives');
+{
+  // The save that follows a migration must leave the ORIGINAL v1 file in the
+  // ring: that is the safety net if the migration itself is wrong.
+  freshProfile();
+  const v1 = JSON.stringify({ version: 1, decks: [{ id: 'legacy' }], profile: { name: 'Legacy' } });
+  fs.writeFileSync(dataFile, v1, 'utf8');
+  const r = mLoad();
+  check('a v1 file is read', r.status === 'ok', r.status);
+  // the renderer migrates and writes back; drive the same write here
+  mSave({ version: 2, decks: [{ id: 'legacy' }], profile: { name: 'Legacy' } });
+  const onDisk = JSON.parse(readIfExists(dataFile));
+  check(
+    'the disk now carries the new version',
+    onDisk && onDisk.version === 2,
+    'version=' + (onDisk && onDisk.version),
+  );
+  const ringHasV1 = listFiles()
+    .filter((f) => /^luma-data\.\d+\.json$/.test(f))
+    .some((f) => {
+      try {
+        return JSON.parse(readIfExists(path.join(userDir, f))).version === 1;
+      } catch (_) {
+        return false;
+      }
+    });
+  check(
+    'the pre-migration file survives in the ring',
+    ringHasV1,
+    'no v1 generation left in the ring',
+  );
+}
 
 section('T11/T12 — the backup ring keeps the newest state AND real history');
 fs.writeFileSync(dataFile, JSON.stringify({ version: 2, decks: [], tag: 'gen0' }), 'utf8');
 for (let i = 1; i <= 5; i += 1) mSave({ version: 2, decks: [], tag: 'gen' + i });
-const backups = listFiles().filter((f) => /^luma-data\.\d+\.json$/.test(f)).sort();
+const backups = listFiles()
+  .filter((f) => /^luma-data\.\d+\.json$/.test(f))
+  .sort();
 const ring = backups.map((f) => JSON.parse(readIfExists(path.join(userDir, f))).tag);
 check('the ring holds at least four generations', backups.length >= 4, backups.join(','));
-check('the ring holds the newest committed state (the mirror)', ring.indexOf('gen5') >= 0, ring.join(','));
-check('the ring holds three older generations',
-  ['gen4', 'gen3', 'gen2'].every((t) => ring.indexOf(t) >= 0), ring.join(','));
+check(
+  'the ring holds the newest committed state (the mirror)',
+  ring.indexOf('gen5') >= 0,
+  ring.join(','),
+);
+check(
+  'the ring holds three older generations',
+  ['gen4', 'gen3', 'gen2'].every((t) => ring.indexOf(t) >= 0),
+  ring.join(','),
+);
 check('the ring has no duplicate generation', new Set(ring).size === ring.length, ring.join(','));
 
 section('T11 — the newest state survives damage to the live file');
@@ -161,10 +375,17 @@ section('T11 — the newest state survives damage to the live file');
   fs.writeFileSync(dataFile, JSON.stringify({ version: 2, decks: [], tag: 'gen5' }), 'utf8');
   fs.writeFileSync(dataFile, '{"user edited this and broke it":', 'utf8');
   const r = mLoad();
-  check('the damaged file is restored from a backup', !!r.recoveredFrom, JSON.stringify(r.recoveredFrom));
+  check(
+    'the damaged file is restored from a backup',
+    !!r.recoveredFrom,
+    JSON.stringify(r.recoveredFrom),
+  );
   const restored = JSON.parse(readIfExists(dataFile));
-  check('the restored save holds the LAST committed state, not an older one',
-    restored && restored.tag === 'gen5', 'tag=' + (restored && restored.tag));
+  check(
+    'the restored save holds the LAST committed state, not an older one',
+    restored && restored.tag === 'gen5',
+    'tag=' + (restored && restored.tag),
+  );
   check('the damaged bytes are still kept', anyFileContains('broke it'));
 }
 
@@ -174,8 +395,11 @@ const probe = (label, payload, expectFail) => {
   const r = mSave(payload);
   const rejected = r.ok !== true;
   const diskUntouched = readIfExists(dataFile) === before;
-  check(label + (expectFail ? ' -> rejected' : ' -> accepted'),
-    rejected === expectFail, JSON.stringify({ ok: r.ok, error: r.error }));
+  check(
+    label + (expectFail ? ' -> rejected' : ' -> accepted'),
+    rejected === expectFail,
+    JSON.stringify({ ok: r.ok, error: r.error }),
+  );
   if (expectFail) check(label + ' -> the disk is untouched', diskUntouched);
 };
 probe('payload is an array', [1, 2, 3], true);
@@ -191,9 +415,15 @@ section('T18 — a write failure leaves the primary alone');
 {
   const before = readIfExists(dataFile);
   const realWrite = fs.writeFileSync;
-  fs.writeFileSync = function () { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); };
+  fs.writeFileSync = function () {
+    throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+  };
   let r = null;
-  try { r = mSave({ version: 2, decks: [], tag: 'should-not-land' }); } finally { fs.writeFileSync = realWrite; }
+  try {
+    r = mSave({ version: 2, decks: [], tag: 'should-not-land' });
+  } finally {
+    fs.writeFileSync = realWrite;
+  }
   check('a failing write reports ok=false', r && r.ok === false, JSON.stringify(r));
   check('a failing write leaves the primary byte-identical', readIfExists(dataFile) === before);
   const ringIntact = backups.every((f) => fs.existsSync(path.join(userDir, f)));
@@ -203,28 +433,55 @@ section('T18 — a write failure leaves the primary alone');
 section('T6 — an oversized file is refused without being parsed');
 {
   const src = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8');
-  const readFn = src.slice(src.indexOf('function readJsonFile'), src.indexOf('function readJsonFile') + 1200);
-  check('the read path checks the size before parsing', /statSync/.test(readFn) || /MAX_STORE_BYTES/.test(readFn),
-    'no size guard found in readJsonFile');
+  const readFn = src.slice(
+    src.indexOf('function readJsonFile'),
+    src.indexOf('function readJsonFile') + 1200,
+  );
+  check(
+    'the read path checks the size before parsing',
+    /statSync/.test(readFn) || /MAX_STORE_BYTES/.test(readFn),
+    'no size guard found in readJsonFile',
+  );
 }
 
 section('IPC surface');
 check('store:load exists', typeof handlers['store:load'] === 'function');
 check('store:save exists', typeof handlers['store:save'] === 'function');
 check('store:path exists', typeof handlers['store:path'] === 'function');
-check('store:backups exists (so the user can pick a backup)', typeof handlers['store:backups'] === 'function');
-check('store:restore exists (so the user can restore a backup)', typeof handlers['store:restore'] === 'function');
+check(
+  'store:backups exists (so the user can pick a backup)',
+  typeof handlers['store:backups'] === 'function',
+);
+check(
+  'store:restore exists (so the user can restore a backup)',
+  typeof handlers['store:restore'] === 'function',
+);
 
 {
-  // The preload bridge is what the renderer can actually reach: a handler in
-  // the main process that no bridge exposes is dead code.
-  const preload = fs.readFileSync(path.join(ROOT, 'preload.js'), 'utf8');
-  check('the preload bridge exposes store:backups', /store:backups/.test(preload),
-    'preload.js has no store:backups bridge');
-  check('the preload bridge exposes store:restore', /store:restore/.test(preload),
-    'preload.js has no store:restore bridge');
-  check('the preload bridge keeps store:load / store:save / store:path',
-    /store:load/.test(preload) && /store:save/.test(preload) && /store:path/.test(preload));
+  // A channel the main process implements but the preload bridge does not
+  // expose is DEAD CODE: the renderer cannot reach it. That has already
+  // happened once this round — store:reset, the only "start over" escape
+  // hatch out of a protected state — so the gap is now asserted rather than
+  // discovered by a user.
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8');
+  const preloadSrc = fs.readFileSync(path.join(ROOT, 'preload.js'), 'utf8');
+  const channels = [...mainSrc.matchAll(/ipcMain\.handle\('(store:[a-z-]+)'/g)].map((m) => m[1]);
+  for (const ch of channels) {
+    check(
+      'the preload bridge exposes ' + ch,
+      preloadSrc.indexOf("'" + ch + "'") >= 0,
+      'main.js implements ' +
+        ch +
+        ' but preload.js never invokes it — the renderer cannot reach it',
+    );
+  }
+  check(
+    'the main process declares at least the five documented store channels',
+    ['store:load', 'store:save', 'store:path', 'store:backups', 'store:restore'].every(
+      (c) => channels.indexOf(c) >= 0,
+    ),
+    channels.join(','),
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -241,14 +498,25 @@ const { loadDomain } = require('./unit/helpers/load-domain.js');
  * A store realm whose save bridge can be made to fail, and which records
  * every payload that actually reaches the disk.
  */
-function storeRealm(loaded) {
+function storeRealm(loaded, opts) {
+  const options = opts || {};
   const ctx = loadDomain(['srs.js', 'store.js'], { loaded, now: 1700000000000 });
   const sent = [];
   const toasts = [];
   ctx.window.UI = { toast: (m, k) => toasts.push(String(m).slice(0, 90) + ' [' + k + ']') };
   ctx.window.Luma = { bus: { emit: () => {}, on: () => {} } };
+  // the preload bridge now exposes reset(): it is the only path that may
+  // replace a damaged primary, so the realm has to mirror it.
+  ctx.window.luma.store.reset = async (d) => {
+    sent.push(d);
+    if (options.realMain) return handlers['store:reset'](null, d);
+    return { ok: true, path: 'x' };
+  };
   ctx.window.luma.store.save = async (d) => {
     sent.push(d);
+    // realMain: let the actual main-process handler decide, so a refusal
+    // (WRITE_BLOCKED over a damaged primary) is reproduced here too.
+    if (options.realMain) return handlers['store:save'](null, d);
     return ctx.__saveResult || { ok: true, path: 'x' };
   };
   return { ctx, sent, toasts };
@@ -258,94 +526,556 @@ function storeRealm(loaded) {
   // 7a — a damaged save must not be overwritten by the seed
   {
     const { ctx, sent, toasts } = storeRealm({
-      status: 'corrupt', data: null, error: 'invalid JSON',
-      recoveredFrom: '', corruptPath: path.join(userDir, 'luma-data.corrupt.json'),
+      status: 'corrupt',
+      data: null,
+      error: 'invalid JSON',
+      recoveredFrom: '',
+      corruptPath: path.join(userDir, 'luma-data.corrupt.json'),
     });
     const Store = ctx.window.Store;
     await Store.load();
-    check('a corrupt load is reported as corrupt', String(Store.loadState) === 'corrupt', String(Store.loadState));
+    check(
+      'a corrupt load is reported as corrupt',
+      String(Store.loadState) === 'corrupt',
+      String(Store.loadState),
+    );
     check('a corrupt load blocks writing', Store.writeBlocked === true, String(Store.writeBlocked));
-    check('a corrupt load still renders a usable shape', Array.isArray(Store.data.decks) && Store.data.decks.length > 0);
-    check('a corrupt load does not ask the user to onboard (onboarding writes)',
-      Store.data.profile.onboarded === true, 'onboarded=' + Store.data.profile.onboarded);
+    check(
+      'a corrupt load still renders a usable shape',
+      Array.isArray(Store.data.decks) && Store.data.decks.length > 0,
+    );
+    check(
+      'a corrupt load does not ask the user to onboard (onboarding writes)',
+      Store.data.profile.onboarded === true,
+      'onboarded=' + Store.data.profile.onboarded,
+    );
     const ok = await Store.save(true);
     check('a corrupt load refuses to write', ok === false, 'save() returned ' + ok);
-    check('a corrupt load sends nothing to the disk', sent.length === 0, sent.length + ' payloads sent');
+    check(
+      'a corrupt load sends nothing to the disk',
+      sent.length === 0,
+      sent.length + ' payloads sent',
+    );
     check('a corrupt load tells the user', toasts.length > 0);
   }
 
   // 7b — a save from a newer build must not be rewritten by this build
   {
     const { ctx, sent } = storeRealm({
-      status: 'ok', data: { version: 999, decks: [{ id: 'new' }], futureField: 'keep-me' },
-      error: '', recoveredFrom: '',
+      status: 'ok',
+      data: { version: 999, decks: [{ id: 'new' }], futureField: 'keep-me' },
+      error: '',
+      recoveredFrom: '',
     });
     const Store = ctx.window.Store;
     await Store.load();
     const future = String(Store.loadState) === 'future';
     check('a save from a newer build is detected', future, 'loadState=' + Store.loadState);
-    check('a save from a newer build blocks writing', future ? Store.writeBlocked === true : true,
-      'writeBlocked=' + Store.writeBlocked);
+    check(
+      'a save from a newer build blocks writing',
+      future ? Store.writeBlocked === true : true,
+      'writeBlocked=' + Store.writeBlocked,
+    );
     await Store.save(true);
-    check('a save from a newer build is not written back',
+    check(
+      'a save from a newer build is not written back',
       future ? sent.length === 0 : true,
-      sent.length + ' payloads sent');
+      sent.length + ' payloads sent',
+    );
   }
 
   // 7c — a structurally broken save must not fall back to the seed silently
   {
     const { ctx } = storeRealm({
-      status: 'ok', data: { version: 2, decks: 'oops', sessions: [], daily: {}, notes: {}, moods: {} },
-      error: '', recoveredFrom: '',
+      status: 'ok',
+      data: { version: 2, decks: 'oops', sessions: [], daily: {}, notes: {}, moods: {} },
+      error: '',
+      recoveredFrom: '',
     });
     const Store = ctx.window.Store;
     await Store.load();
-    check('decks of the wrong type is treated as damage', String(Store.loadState) === 'corrupt', String(Store.loadState));
-    check('decks of the wrong type blocks writing', Store.writeBlocked === true, String(Store.writeBlocked));
+    check(
+      'decks of the wrong type is treated as damage',
+      String(Store.loadState) === 'corrupt',
+      String(Store.loadState),
+    );
+    check(
+      'decks of the wrong type blocks writing',
+      Store.writeBlocked === true,
+      String(Store.writeBlocked),
+    );
   }
 
   // 7d — a failing save must be visible to the user
   {
-    const { ctx, toasts } = storeRealm({ status: 'ok', data: { version: 2, decks: [] }, error: '', recoveredFrom: '' });
+    const { ctx, toasts } = storeRealm({
+      status: 'ok',
+      data: { version: 2, decks: [] },
+      error: '',
+      recoveredFrom: '',
+    });
     ctx.__saveResult = { ok: false, error: 'ENOSPC: no space left on device' };
     const Store = ctx.window.Store;
     await Store.load();
     const ok = await Store.save(true);
     check('a failing save returns false', ok === false, String(ok));
     check('a failing save raises a toast', toasts.length > 0, toasts.join(' | '));
-    check('the last save error is readable from the API', !!Store.lastSaveError, String(Store.lastSaveError));
+    check(
+      'the last save error is readable from the API',
+      !!Store.lastSaveError,
+      String(Store.lastSaveError),
+    );
     check('the save state is observable', !!Store.saveState, String(Store.saveState));
+  }
+
+  // 7g — ADR-001 T25 / T28: the migration chain's own guards
+  // (added by QA; these two are the ADR scenarios that were not asserted
+  //  anywhere before. They belong here because they are acceptance lines
+  //  for work that is still in flight, not yet a green unit assertion.)
+  {
+    // T25 — a migration that would shrink the deck list must be refused.
+    // The chain is exported by reference, so a shrinking step can be
+    // injected and the guard can be observed directly.
+    const ctx = loadDomain(['srs.js', 'store.js'], { now: 1700000000000 });
+    const Store = ctx.window.Store;
+    const MIGRATIONS = Store.migrations.MIGRATIONS;
+    const original = MIGRATIONS[1];
+    let threw = null;
+    try {
+      MIGRATIONS[1] = (data) => Object.assign({}, data, { decks: (data.decks || []).slice(0, 1) });
+      Store.migrations.runMigrations({
+        version: 1,
+        decks: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+      });
+    } catch (err) {
+      threw = String((err && err.message) || err);
+    } finally {
+      MIGRATIONS[1] = original;
+    }
+    check(
+      'T25: a migration that would shrink the decks is refused',
+      threw !== null,
+      'runMigrations accepted a migration that drops decks',
+    );
+    check(
+      'T25: the refusal names the problem',
+      threw !== null && /deck/i.test(threw),
+      threw === null ? 'no error was raised' : threw,
+    );
+  }
+
+  {
+    // T28 — programs.version is a second source of truth and must go away:
+    // the v1->v2 migration deletes it and ensure() must not bring it back.
+    const ctx = loadDomain(['srs.js', 'store.js', 'programs.js'], {
+      now: 1700000000000,
+      loaded: { version: 1, programs: { version: 1, credentials: [] } },
+    });
+    const Store = ctx.window.Store;
+    await Store.load();
+    const afterMigration = ctx.window.Programs.ensure();
+    check(
+      'T28: the slice version is deleted by the migration',
+      afterMigration.version === undefined,
+      'programs.version=' + JSON.stringify(afterMigration.version),
+    );
+    check(
+      'T28: ensure() does not resurrect the slice version',
+      afterMigration.version === undefined,
+      'ensure() re-created programs.version=' + JSON.stringify(afterMigration.version),
+    );
+  }
+
+  // 7h — QA-006: the damaged scene must survive a save attempt
+  //
+  // THE INVARIANT, STATED PRECISELY
+  // The damaged bytes are the only evidence of what happened, so they must
+  // not disappear from the disk. Where they LIVE is the implementation's
+  // business: archiving the damage and then writing the new state over the
+  // primary is legitimate — the bytes are then in
+  // `luma-data.corrupt-<sha8>.json`, and the primary is free to hold the
+  // new state again.
+  //
+  // So the invariant is "the damaged bytes are still on disk somewhere",
+  // not "the damaged primary is never replaced". An earlier version of
+  // this check asserted the latter and was wrong: it made "start over"
+  // impossible, which is the opposite of what the user needs.
+  //
+  // The hard part of the invariant — "and if the archive cannot be written,
+  // the save must be refused rather than eating the only copy" — is A14
+  // below.
+  {
+    freshProfile();
+    const damaged = '{"decks":[{"id":"x"}], TRUNCATED-BY-HAND';
+    fs.writeFileSync(dataFile, damaged, 'utf8');
+    const loaded = mLoad();
+
+    // the implicit boot save, straight at the real main-process handler
+    mSave({ version: 2, decks: [], profile: { onboarded: true } });
+
+    const onDisk = listFiles().filter((f) => (readIfExists(path.join(userDir, f)) || '').indexOf('TRUNCATED-BY-HAND') >= 0);
+
+    check(
+      'QA-006: a damaged primary is reported as corrupt',
+      loaded.status === 'corrupt',
+      loaded.status,
+    );
+    check(
+      'QA-006: the damaged bytes are still on disk',
+      onDisk.length > 0,
+      'the damage is not on disk anywhere',
+    );
+
+    // and the renderer must not even send the payload
+    const { ctx, sent } = storeRealm({ status: 'corrupt', data: null, error: 'invalid JSON' });
+    await ctx.window.Store.load();
+    await ctx.window.Store.save(true);
+    check(
+      'QA-006: the renderer does not send a payload in the corrupt state',
+      sent.length === 0,
+      sent.length + ' payloads sent',
+    );
+  }
+
+  // 7j — A14: when the archive cannot be written, the save must be refused
+  //
+  // If the damaged bytes cannot be archived, writing the new state over
+  // the primary would destroy the only copy of the damage — silently. The
+  // refusal is the whole point: a save that cannot be stored is better
+  // than a save that eats the evidence.
+  {
+    freshProfile();
+    const damaged = '{"decks":[{"id":"x"}], ARCHIVE-MUST-FAIL';
+    fs.writeFileSync(dataFile, damaged, 'utf8');
+    // make the archive write fail (a full disk, a read-only directory)
+    failArchiveWrites = true;
+    const before = readIfExists(dataFile);
+
+    const res = mSave({ version: 2, decks: [], profile: { onboarded: true } });
+    failArchiveWrites = false;
+    const after = readIfExists(dataFile);
+
+    check(
+      'A14: a save is refused when the damaged file cannot be archived',
+      res && res.ok === false,
+      'the save was accepted although the archive failed',
+    );
+    check(
+      'A14: the refusal says why',
+      res && res.code === 'ARCHIVE_FAILED',
+      'code=' + (res && res.code),
+    );
+    check(
+      'A14: the damaged primary is untouched when the archive fails',
+      before !== null && before === after,
+      'the damaged primary was rewritten although the archive failed',
+    );
+  }
+
+  // 7j2 — A14, second failure mode: the archive PATH is occupied by a
+  // directory.
+  //
+  // The test above makes the archive WRITE throw (a full disk, a read-only
+  // directory). There is a second way the archive can fail that does not
+  // involve a write at all: the path is already taken by something that is
+  // not a file.
+  //
+  // fs.existsSync() returns true for a DIRECTORY. So the idempotency
+  // shortcut "if (existsSync(target)) return target" — whose job is "the
+  // same bytes are never archived twice" — reports "already archived"
+  // when NOTHING was archived. The caller then believes the evidence is
+  // safe, writes over the damaged primary, and the only copy of the damage
+  // is destroyed without a word.
+  //
+  // The scenario is real: the primary can be corrupted by something else
+  // WHILE the app is running (an editor, a sync client, a backup tool).
+  {
+    freshProfile();
+    // 1. the app starts on a healthy save
+    fs.writeFileSync(
+      dataFile,
+      JSON.stringify({ version: 2, decks: [{ id: 'live' }], tag: 'live' }),
+      'utf8',
+    );
+    mLoad();
+    // 2. something outside the app corrupts the file
+    const damaged = '{"decks":[{"id":"x"}], CORRUPTED-WHILE-RUNNING';
+    fs.writeFileSync(dataFile, damaged, 'utf8');
+    // 3. and the archive path is taken by a directory
+    const sha8 = crypto.createHash('sha1').update(damaged).digest('hex').slice(0, 8);
+    const occupied = path.join(userDir, 'luma-data.corrupt-' + sha8 + '.json');
+    fs.mkdirSync(occupied, { recursive: true });
+    const before = readIfExists(dataFile);
+
+    const res = mSave({ version: 2, decks: [], profile: { onboarded: true } });
+    const after = readIfExists(dataFile);
+
+    check(
+      'A14: a save is refused when the archive path is taken by a directory',
+      res && res.ok === false,
+      'the save was accepted although the archive never happened',
+    );
+    check(
+      'A14: the damaged primary is untouched when the archive path is a directory',
+      before !== null && before === after,
+      'the damaged primary was rewritten although the archive never happened',
+    );
+    check(
+      'A14: the damaged bytes survive when the archive path is a directory',
+      fs
+        .readdirSync(userDir)
+        .some((f) => {
+          const p = path.join(userDir, f);
+          try {
+            return fs.statSync(p).isFile() && fs.readFileSync(p, 'utf8').includes('CORRUPTED-WHILE-RUNNING');
+          } catch (_) {
+            return false;
+          }
+        }),
+      'the only copy of the damage is gone',
+    );
+  }
+
+  // 7j3 — A14, third failure mode: the archive on disk is a TRUNCATED file.
+  //
+  // The archive write is a direct writeFileSync to the target path. A crash
+  // or a full disk mid-write leaves a partial file there. A partial file IS
+  // a regular file, so the "is it already archived?" shortcut accepts it —
+  // and the caller believes the evidence is safe while the archive on disk
+  // holds only part of the damage.
+  //
+  // The archive name carries the content hash, so the intended bytes are
+  // known: the shortcut has to verify the file actually holds them, and the
+  // archive write itself has to be atomic (tmp + rename) so that a partial
+  // archive can never exist in the first place.
+  {
+    freshProfile();
+    // the app starts on a healthy save
+    fs.writeFileSync(
+      dataFile,
+      JSON.stringify({ version: 2, decks: [{ id: 'live' }], tag: 'live' }),
+      'utf8',
+    );
+    mLoad();
+    // something outside the app corrupts the file
+    const damaged = '{"decks":[{"id":"x","cards":[{"front":"the evidence the user needs"}]}], TRUNCATED-ARCHIVE';
+    fs.writeFileSync(dataFile, damaged, 'utf8');
+    // a previous archive write died half way, leaving a partial file
+    const sha8 = crypto.createHash('sha1').update(damaged).digest('hex').slice(0, 8);
+    const partial = path.join(userDir, 'luma-data.corrupt-' + sha8 + '.json');
+    fs.writeFileSync(partial, damaged.slice(0, 30), 'utf8');
+    const before = readIfExists(dataFile);
+
+    const res = mSave({ version: 2, decks: [], profile: { onboarded: true } });
+    const after = readIfExists(dataFile);
+
+    const archiveBytes = fs.existsSync(partial) ? fs.readFileSync(partial, 'utf8') : null;
+    const archiveIsComplete = archiveBytes !== null && archiveBytes.length === damaged.length;
+
+    check(
+      'A14: a partial archive is not accepted as valid evidence',
+      res && res.ok === false,
+      'the save was accepted although the archive on disk was only part of the damage',
+    );
+    check(
+      'A14: the damaged primary is untouched when the archive is partial',
+      before !== null && before === after,
+      'the damaged primary was rewritten although the archive was only part of the damage',
+    );
+    check(
+      'A14: the archive holds the whole damage after the refusal',
+      archiveIsComplete,
+      'the archive holds ' + (archiveBytes ? archiveBytes.length : 0) + ' of ' + damaged.length + ' bytes',
+    );
+  }
+
+  // 7j4 — A14, mode 3b: the archive path holds a file with DIFFERENT bytes.
+  //
+  // 7j3 covers a half written archive (a previous archive write died mid
+  // way). 7j4 covers a file that is complete but holds something else —
+  // a leftover, a stale archive from an older naming scheme, anything.
+  //
+  // The archive file name ENCODES the content hash. That is the strongest
+  // check available, and the shortcut was not using it: `isFile()` only
+  // says "there is a file here", not "it holds these bytes". So a file
+  // full of unrelated content was accepted as the evidence, the damaged
+  // primary was overwritten, and the real bytes were gone.
+  {
+    freshProfile();
+    fs.writeFileSync(
+      dataFile,
+      JSON.stringify({ version: 2, decks: [{ id: 'live' }], tag: 'live' }),
+      'utf8',
+    );
+    mLoad();
+    const damaged = '{"decks":[{"id":"x"}], STALE-CONTENT-TEST';
+    fs.writeFileSync(dataFile, damaged, 'utf8');
+    const sha8 = crypto.createHash('sha1').update(damaged).digest('hex').slice(0, 8);
+    const stale = path.join(userDir, 'luma-data.corrupt-' + sha8 + '.json');
+    fs.writeFileSync(stale, 'OLD-CONTENT-NOT-THE-SAME-BYTES-AT-ALL', 'utf8');
+    const before = readIfExists(dataFile);
+
+    const res = mSave({ version: 2, decks: [], profile: { onboarded: true } });
+    const after = readIfExists(dataFile);
+
+    const archived = fs.existsSync(stale) ? fs.readFileSync(stale, 'utf8') : null;
+
+    check(
+      'A14: an archive holding other bytes is not accepted as the evidence',
+      res && res.ok === false,
+      'the save was accepted although the archive held unrelated content',
+    );
+    check(
+      'A14: the damaged primary is untouched when the archive holds other bytes',
+      before !== null && before === after,
+      'the damaged primary was rewritten although the archive held unrelated content',
+    );
+    check(
+      'A14: the archive holds the whole damage after the refusal',
+      archived !== null && archived.length === damaged.length,
+      'the archive holds ' + (archived ? archived.length : 0) + ' of ' + damaged.length + ' bytes',
+    );
+  }
+
+  // 7k — A11: restoring an older backup must not silently destroy the
+  // current primary.
+  //
+  // "Restore" is a destructive action the user takes deliberately, but it
+  // still has to leave a way back: the state that was there before the
+  // restore must exist somewhere afterwards.
+  {
+    freshProfile();
+    const marker = 'PRE-RESTORE-MARKER';
+    fs.writeFileSync(
+      dataFile,
+      JSON.stringify({ version: 2, decks: [{ id: 'current' }], profile: { name: marker } }),
+      'utf8',
+    );
+    const current = mLoad();
+    check('A11: the current save is readable before the restore', current.status === 'ok', current.status);
+
+    // build a backup generation, then damage the primary so it is restorable
+    mSave({ version: 2, decks: [{ id: 'older' }], profile: { name: 'older' } });
+    const backups = handlers['store:backups']();
+    const candidate = (backups || []).find((b) => b && b.path && /luma-data\.\d+\.json$/.test(b.path));
+    check('A11: there is a backup to restore from', !!candidate, JSON.stringify(backups));
+
+    const restored = handlers['store:restore'](null, candidate.path);
+    check('A11: the restore succeeds', restored && restored.ok === true, JSON.stringify(restored));
+
+    const stillThere = listFiles().filter((f) =>
+      (readIfExists(path.join(userDir, f)) || '').indexOf(marker) >= 0,
+    );
+    check(
+      'A11: the pre-restore primary is still on disk after the restore',
+      stillThere.length > 0,
+      'the state that was there before the restore is gone',
+    );
+  }
+
+  // 7l — A12: the write path has to fsync before it renames.
+  //
+  // The rename is atomic for the DIRECTORY ENTRY, not for the content: the
+  // page cache can still hold the bytes when the rename lands, so a power
+  // cut can leave an empty or half-written primary. fsync is what makes
+  // the content durable first.
+  //
+  // LIMITATION, stated plainly: fsync cannot be observed from JavaScript,
+  // so this is a STATIC check on the write path — it proves the call is
+  // there, not that the disk honoured it. The behavioural half (the bytes
+  // that come back are complete) is covered by the write checks above.
+  // This limitation is registered in docs/TESTING.md as a known boundary.
+  {
+    const mainSrc = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8');
+    const writeFn = (mainSrc.match(/function writeAtomic\([\s\S]*?\n\}/) || [''])[0];
+    check(
+      'A12: the atomic write fsyncs the content before it renames',
+      /fs\.fsyncSync|fsyncSync/.test(writeFn),
+      'main.js writeAtomic() does not fsync — a power cut can leave a half-written primary',
+    );
+    check(
+      'A12: the fsync happens before the rename, not after',
+      writeFn.indexOf('fsync') !== -1 &&
+        writeFn.indexOf('renameSync') !== -1 &&
+        writeFn.indexOf('fsync') < writeFn.indexOf('renameSync'),
+      'the fsync must come before the rename',
+    );
+  }
+
+  // 7i — the "start over" escape hatch has to be reachable
+  //
+  // A16 is closed: preload.js exposes reset(), Store.reset() calls it, and
+  // the main process handles `store:reset` as the one channel that may
+  // replace a damaged primary. Before the bridge was wired, these two lines
+  // were PENDING acceptance lines so a known gap would not fail the build.
+  // The bridge exists now, so a regression here is a hard failure.
+  {
+    const { ctx, sent } = storeRealm(
+      { status: 'corrupt', data: null, error: 'invalid JSON' },
+      { realMain: true },
+    );
+    await ctx.window.Store.load();
+    const resetResult = await ctx.window.Store.reset();
+    check(
+      'a reset in the corrupt state returns the store to a healthy state',
+      resetResult === true && ctx.window.Store.status === 'ok',
+      'reset() returned ' + resetResult + ', status=' + ctx.window.Store.status,
+    );
+    check(
+      'a reset in the corrupt state writes the seed over the damaged primary',
+      sent.length > 0 && sent[0] && sent[0].version,
+      'the reset produced no payload — the bridge fell back to an ordinary save',
+    );
   }
 
   // 7e — the user-facing messages must go through i18n
   {
     const i18n = fs.readFileSync(path.join(ROOT, 'renderer/js/core/i18n.js'), 'utf8');
     const hasKeys = /store\.|saveFailed|corrupt|damaged|recovered/i.test(i18n);
-    check('the storage messages have i18n keys in en and zh', hasKeys,
-      'no storage-related key found in renderer/js/core/i18n.js');
+    check(
+      'the storage messages have i18n keys in en and zh',
+      hasKeys,
+      'no storage-related key found in renderer/js/core/i18n.js',
+    );
     const storeSrc = fs.readFileSync(path.join(ROOT, 'renderer/js/domain/store.js'), 'utf8');
     const hardCoded = /notify\(\s*['"][A-Z]/.test(storeSrc);
-    check('store.js does not hard-code user-facing English', !hardCoded,
-      'store.js calls notify() with a literal English string');
+    check(
+      'store.js does not hard-code user-facing English',
+      !hardCoded,
+      'store.js calls notify() with a literal English string',
+    );
   }
 
   // 7f — the recovery state must reach the shell
   {
     const appSrc = fs.readFileSync(path.join(ROOT, 'renderer/js/app.js'), 'utf8');
     const html = fs.readFileSync(path.join(ROOT, 'renderer/index.html'), 'utf8');
-    check('the shell renders a persistent banner for storage problems',
+    check(
+      'the shell renders a persistent banner for storage problems',
       /shell-banner|save-banner|store-banner/.test(appSrc + html),
-      'no banner element or handler found');
-    check('the shell reacts to the store status', /Store\.(status|recovery)/.test(appSrc),
-      'app.js never reads Store.status / Store.recovery');
+      'no banner element or handler found',
+    );
+    check(
+      'the shell reacts to the store status',
+      /Store\.(status|recovery)/.test(appSrc),
+      'app.js never reads Store.status / Store.recovery',
+    );
   }
 
   /* ---------------------------------------------------------------- */
   console.log('\n---------------------------------------------');
-  console.log('passed: ' + passed + '   failed: ' + failures.length);
+  console.log(
+    'passed: ' + passed + '   failed: ' + failures.length + '   pending: ' + pending.length,
+  );
   if (failures.length) {
     console.log('\nfailures:');
     failures.forEach((f) => console.log('  - ' + f));
+  }
+  if (pending.length) {
+    console.log(
+      '\npending acceptance lines (not implemented yet — reported, not silently skipped):',
+    );
+    pending.forEach((f) => console.log('  - ' + f));
   }
   console.log('---------------------------------------------');
   process.exit(failures.length ? 1 : 0);

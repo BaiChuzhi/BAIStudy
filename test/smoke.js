@@ -9,6 +9,13 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+
+// Even though this suite uses its own IPC stubs and never touches a real
+// save, Chromium still builds a profile under the shared APPDATA path.
+// Redirect it before any window exists: two Electron instances contending
+// for the same profile is what made whole suites die mid-run.
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'luma-smoke-')));
 
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
@@ -20,11 +27,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 ipcMain.handle('store:load', () => null);
 ipcMain.handle('store:save', () => ({ ok: true }));
 ipcMain.handle('store:path', () => 'memory://luma-data.json');
+// The storage panel asks the main process what it could restore from, and
+// the settings page can restore or reset. Without these stubs the renderer
+// logs "No handler registered" on every visit to the settings view.
+ipcMain.handle('store:backups', () => []);
+ipcMain.handle('store:restore', () => ({ ok: true }));
+ipcMain.handle('store:reset', () => ({ ok: true }));
 ipcMain.handle('app:info', () => ({ version: '1.0.0', platform: process.platform }));
 ipcMain.handle('win:is-maximized', () => false);
 ipcMain.handle('focus:start', (_e, p) => ({ ok: true, totalMs: (p.minutes || 30) * 60000, endsAt: Date.now() + 1800000 }));
 ipcMain.handle('focus:give-up', () => ({ ok: true }));
 ipcMain.handle('focus:state', () => ({ active: false, endsAt: 0, total: 0 }));
+ipcMain.handle('media:probe', () => 'UNAVAILABLE');
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({

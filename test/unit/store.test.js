@@ -79,7 +79,7 @@ test('store.load: a corrupt save still gives the UI a usable shape', async () =>
     'a damaged save should still leave the UI with the factory shape',
   );
   assert.strictEqual(
-    ctx.window.Store.loadState,
+    ctx.window.Store.status,
     'corrupt',
     'a damaged save should be reported as corrupt',
   );
@@ -95,50 +95,9 @@ test('store.load: a corrupt save still gives the UI a usable shape', async () =>
   );
 });
 
-test('store.load: a save with the wrong shape is protected, not silently merged', async () => {
-  // `decks: "oops"` used to be quietly replaced by the three factory decks
-  // and the user never learned about it. Now it is treated as damage.
-  const ctx = loadDomain(['srs.js', 'store.js'], {
-    now: T0,
-    loaded: { version: 2, decks: 'not an array' },
-  });
-  const data = toPlain(await ctx.window.Store.load());
-
-  assert.strictEqual(
-    ctx.window.Store.loadState,
-    'corrupt',
-    'a save with a wrongly typed deck list should be reported as corrupt',
-  );
-  assert.strictEqual(
-    ctx.window.Store.writeBlocked,
-    true,
-    'a save with the wrong shape must not be written over',
-  );
-  assert.strictEqual(data.decks.length, 3, 'the UI should still get the factory decks to draw');
-});
-
-test('store.load: every critical collection protects the save when its type is wrong', async () => {
-  const critical = [
-    ['decks', 'not an array'],
-    ['sessions', 'not an array'],
-    ['daily', 'not an object'],
-    ['notes', 'not an object'],
-    ['moods', 'not an object'],
-  ];
-
-  for (const [key, wrong] of critical) {
-    const ctx = loadDomain(['srs.js', 'store.js'], {
-      now: T0,
-      loaded: { version: 2, [key]: wrong },
-    });
-    await ctx.window.Store.load();
-    assert.strictEqual(
-      ctx.window.Store.writeBlocked,
-      true,
-      `a save with "${key}" set to ${JSON.stringify(wrong)} must block writing`,
-    );
-  }
-});
+// The protected-state rules (a wrongly typed critical collection is judged
+// damage, a wrongly typed preference field is repaired) are asserted in
+// store-adr.test.js as T30, next to the ADR they come from.
 
 /* ------------------------- the game migration ------------------------- */
 
