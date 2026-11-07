@@ -37,12 +37,10 @@
   const save = () => window.Store.save();
 
   /**
-   * The slice version mirrors the top level store version — the store is
-   * the single source of truth, this slice never keeps a version of its own.
+   * The slice carries no version of its own: the top level `version` in
+   * the save file is the single source of truth. A second version would be
+   * a second truth that can disagree with the first.
    */
-  function storeVersion() {
-    return (window.Store && (window.Store.version || window.Store.SCHEMA_VERSION)) || 1;
-  }
 
   /* ------------------------------ migration ---------------------------- */
 
@@ -96,14 +94,15 @@
   }
 
   /**
-   * Upgrade the program slice to the store's schema version.
-   * Idempotent: migrating a slice that is already migrated changes nothing.
+   * Repair the program slice. Idempotent: migrating a slice that is
+   * already migrated changes nothing. The slice carries no version of its
+   * own — the top level version decides whether this runs at all.
    */
-  function migrate(p, targetVersion) {
+  function migrate(p) {
     const src = (p && typeof p === 'object' && !Array.isArray(p)) ? p : {};
     const out = Object.assign({}, src);
     out.flipped = (Array.isArray(src.flipped) ? src.flipped : []).map(migrateFlipPack);
-    out.version = targetVersion || storeVersion();
+    delete out.version;   // the top level version is the only truth
     return out;
   }
 
@@ -126,8 +125,8 @@
         p[key] = Object.assign(clone(def), p[key]);
       }
     }
-    // the slice version follows the store version
-    p.version = storeVersion();
+    // the slice carries no version: the top level one is the only truth
+    delete p.version;
     // and every pack is repaired on its own
     p.flipped = (Array.isArray(p.flipped) ? p.flipped : []).map(migrateFlipPack);
     return p;

@@ -33,12 +33,10 @@
   };
 
   /**
-   * The slice version mirrors the top level store version — the store is
-   * the single source of truth, this slice never keeps a version of its own.
+   * The slice carries no version of its own: the top level `version` in
+   * the save file is the single source of truth. A second version would be
+   * a second truth that can disagree with the first.
    */
-  function storeVersion() {
-    return (window.Store && (window.Store.version || window.Store.SCHEMA_VERSION)) || 1;
-  }
 
   /* ------------------------------ migration ------------------------------ */
 
@@ -95,10 +93,11 @@
   }
 
   /**
-   * Upgrade the curriculum slice to the store's schema version.
-   * Idempotent: migrating a slice that is already migrated changes nothing.
+   * Repair the curriculum slice. Idempotent: migrating a slice that is
+   * already migrated changes nothing. The slice carries no version of its
+   * own — the top level version decides whether this runs at all.
    */
-  function migrate(c, targetVersion) {
+  function migrate(c) {
     const src = (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
     const out = Object.assign({}, src);
     out.courses = (Array.isArray(src.courses) ? src.courses : []).map(migrateCourse);
@@ -113,7 +112,7 @@
     out.notes = notes;
     out.sessions = Array.isArray(src.sessions) ? src.sessions.slice() : [];
     out.confusions = Array.isArray(src.confusions) ? src.confusions.slice() : [];
-    out.version = targetVersion || storeVersion();
+    delete out.version;   // the top level version is the only truth
     return out;
   }
 
@@ -128,8 +127,8 @@
     if (!Array.isArray(c.sessions)) c.sessions = [];
     if (!Array.isArray(c.confusions)) c.confusions = [];
     if (!c.notes || typeof c.notes !== 'object') c.notes = {};
-    // the slice version follows the store version
-    c.version = storeVersion();
+    // the slice carries no version: the top level one is the only truth
+    delete c.version;
     // and every course / lesson / note is repaired on its own
     c.courses = c.courses.map(migrateCourse);
     const notes = {};
@@ -337,8 +336,7 @@
   /* -------------------------------- preview ------------------------------- */
 
   /** Compare a draft with what the user already has. */
-  function preview(parsed, opts) {
-    const o = opts || {};
+  function preview(parsed) {
     const existing = new Map();
     window.Store.data.decks.forEach((d) => {
       d.cards.forEach((c) => existing.set(norm(c.front), { deck: d, card: c }));

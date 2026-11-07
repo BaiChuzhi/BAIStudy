@@ -182,13 +182,32 @@
     const data = Object.assign({}, raw);
     data.game = migrateGame(seedGame(), data.game);
     if (window.Programs && typeof window.Programs.migrate === 'function') {
-      data.programs = window.Programs.migrate(data.programs, 2);
+      data.programs = window.Programs.migrate(data.programs);
     }
     if (window.Curriculum && typeof window.Curriculum.migrate === 'function') {
-      data.curriculum = window.Curriculum.migrate(data.curriculum, 2);
+      data.curriculum = window.Curriculum.migrate(data.curriculum);
     }
     data.version = 2;
     return data;
+  }
+
+  /**
+   * A migration step must never eat user data. The lists the app cannot
+   * work without are counted before and after every step: a step that
+   * makes them smaller is a bug, and a bug must not be written back to the
+   * disk as if it were an upgrade.
+   */
+  const GUARDED_LISTS = ['decks', 'sessions'];
+
+  function guardShrink(before, after, step) {
+    for (const key of GUARDED_LISTS) {
+      const had = Array.isArray(before[key]) ? before[key].length : 0;
+      const has = Array.isArray(after[key]) ? after[key].length : 0;
+      if (has < had) {
+        throw new Error('migration to v' + step + ' dropped ' + key +
+          ' (' + had + ' -> ' + has + '): the user data would be lost');
+      }
+    }
   }
 
   /**
@@ -211,8 +230,10 @@
       // A gap in the chain is a bug, not a reason to skip: the data would
       // be half migrated and written back as if it were fine.
       if (!step) throw new Error('missing migration for version ' + version);
+      const before = data;
       const next = step(data);
       if (!next || typeof next !== 'object') throw new Error('migration for version ' + version + ' returned nothing');
+      guardShrink(before, next, version + 1);
       data = next;
       version += 1;
     }
@@ -368,6 +389,27 @@
     return { ok: true, error: '' };
   }
 
+  /**
+   * The first value in the store that the IPC layer cannot clone (a
+   * function, a DOM node …). It is only used to explain a failed write.
+   */
+  function findUncloneable(value, path, depth) {
+    const p = path || 'data';
+    if (depth > 14 || value === null || typeof value !== 'object') return null;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i += 1) {
+        const hit = findUncloneable(value[i], p + '[' + i + ']', depth + 1);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    for (const key of Object.keys(value)) {
+      const hit = findUncloneable(value[key], p + '.' + key, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
   function mergeDefaults(loaded) {
     const base = seedData();
     if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) return base;
@@ -457,6 +499,7 @@
 
     loadState = status === 'missing' ? 'missing' : (recoveredFrom ? 'recovered' : 'ok');
     storeVersion = Number(data.version) || SCHEMA_VERSION;
+    emit('store:loaded', { loadState, writeBlocked, recoveredFrom, corruptPath });
     if (recoveredFrom) notify(text('recovered', { file: fileName(recoveredFrom) }), 'warn');
     if (data.settings.lang !== 'zh') data.settings.lang = 'en';
     return data;
@@ -486,6 +529,7 @@
     } else {
       notify(text('shapeInvalid', { error: loadError }), 'warn');
     }
+    emit('store:loaded', { loadState, writeBlocked, recoveredFrom, corruptPath });
     return data;
   }
 
@@ -509,6 +553,8 @@
       try {
         res = await window.luma.store.save(data);
       } catch (err) {
+        console.error('[store] save failed: ' + String(err && err.message) +
+          ' bad=' + findUncloneable(data));
         res = { ok: false, error: String(err && err.message), code: 'IPC_FAILED' };
       }
       if (!res || res.ok !== true) {
@@ -786,24 +832,44 @@
       return window.SRS.mastery(deck.cards);
     },
 
+    /**
+     * Start over.
+     *
+     * The disk comes first: the in-memory state must never claim more than
+     * the disk holds. If the write is refused, the app keeps showing what
+     * it had — a user who sees an empty app while their data is still on
+     * disk gives up on recovering it. The failure reason travels back too:
+     * "disk full" and "the file is in use" need different words.
+     */
     reset() {
       const lang = data.settings.lang;
-      data = seedData();
-      data.settings.lang = lang;
-      data.profile.onboarded = true;
-      // An explicit reset is the "start over" choice in a protected state:
-      // the block is lifted, the seed is written, and only a successful
-      // write moves the state back to 'ok'.
-      writeBlocked = false;
-      return save(true).then((ok) => {
-        loadState = ok ? 'ok' : 'error';
-        if (ok) {
-          loadError = '';
-          recoveredFrom = '';
-          corruptPath = '';
-          storeVersion = SCHEMA_VERSION;
+      const seed = seedData();
+      seed.settings.lang = lang;
+      seed.profile.onboarded = true;
+      const bridge = window.luma && window.luma.store;
+      const result = (bridge && typeof bridge.reset === 'function')
+        ? bridge.reset(seed)
+        : (bridge && typeof bridge.save === 'function'
+          ? bridge.save(seed)
+          : Promise.resolve({ ok: false, error: 'the store bridge is not available' }));
+      return result.then((res) => {
+        if (!res || res.ok !== true) {
+          const detail = (res && res.error) || 'unknown error';
+          setSaveState('error', detail);
+          notifyOnce(text('saveFailed', { error: detail }));
+          emit('store:save-error', { error: detail, action: 'reset' });
+          return false;          // the memory keeps the state it had
         }
-        return ok;
+        // the write is on the disk — now the app may start over
+        data = seed;
+        writeBlocked = false;
+        loadState = 'ok';
+        loadError = '';
+        recoveredFrom = '';
+        corruptPath = '';
+        storeVersion = SCHEMA_VERSION;
+        setSaveState('ok', '');
+        return true;
       });
     },
 

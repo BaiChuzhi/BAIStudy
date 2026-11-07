@@ -35,11 +35,26 @@ contextBridge.exposeInMainWorld('luma', {
       }
       return ipcRenderer.invoke('store:restore', target);
     },
+
+    /**
+     * The explicit "start over": the only way to write over a primary that
+     * is known to be damaged. The damaged bytes are archived by the main
+     * process before this runs, so nothing is lost — but it is a decision
+     * the user has to make, never something a save does on its own.
+     */
+    reset: (data) => ipcRenderer.invoke('store:reset', data),
   },
 
   app: {
     info: () => ipcRenderer.invoke('app:info'),
     openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
+    /**
+     * Reveal one of the save files in the file manager. It shows the file,
+     * it never opens it — a damaged save is the user's raw data and the
+     * system must not run it. The main process checks the path against the
+     * known save files.
+     */
+    showItem: (p) => ipcRenderer.invoke('shell:show-item', p),
   },
 
   file: {

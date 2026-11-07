@@ -12,7 +12,7 @@
  *     any other media playback through the Windows media sessions API
  */
 
-const { app, BrowserWindow, Menu, ipcMain, globalShortcut, nativeImage, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, globalShortcut, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -135,7 +135,7 @@ const media = {
  */
 
 const DATA_FILE = 'luma-data.json';
-const BACKUP_COUNT = 3;
+const BACKUP_COUNT = 4;
 const MAX_STORE_BYTES = 64 * 1024 * 1024;   // hard cap for a single save
 const SNAP_FILE = 'luma-data.snap.tmp';
 
@@ -190,14 +190,28 @@ function readJsonFile(file) {
   }
 }
 
-/** Write a file through a temp file + rename, so a reader never sees half. */
+/**
+ * Write a file through a temp file + rename.
+ *
+ * The rename makes the swap atomic — a reader never sees half a file. The
+ * fsync makes the *content* durable: without it the rename can succeed
+ * while the bytes are still in the page cache, and a power cut leaves a
+ * file that exists but is empty. That is exactly the failure this whole
+ * layer exists to prevent, so the write path must not create it.
+ */
 function writeAtomic(file, text) {
   const tmp = file + '.tmp';
+  let fd = null;
   try {
-    fs.writeFileSync(tmp, text, 'utf8');
-    fs.renameSync(tmp, file);
+    fd = fs.openSync(tmp, 'w');
+    fs.writeFileSync(fd, text, 'utf8');
+    fs.fsyncSync(fd);                 // the bytes are on the disk
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmp, file);         // the atomic commit point
     return { ok: true, error: '' };
   } catch (err) {
+    if (fd !== null) { try { fs.closeSync(fd); } catch (_) { /* already gone */ } }
     try { fs.unlinkSync(tmp); } catch (_) { /* nothing to clean up */ }
     return { ok: false, error: String(err && err.message) };
   }
@@ -211,58 +225,178 @@ function writeAtomic(file, text) {
  * never overwrites the first one. The archive is evidence, not a backup:
  * the user can open it and salvage what the text editor still shows.
  */
-function archiveCorrupt(raw) {
+/** The content hash of a piece of text — the identity of a damaged file. */
+function contentHash(text) {
+  return crypto.createHash('sha1').update(String(text)).digest('hex').slice(0, 8);
+}
+
+/**
+ * Keep a copy of something the user may still want.
+ *
+ * The name carries the content hash, so the same bytes are never archived
+ * twice and a second incident never overwrites the evidence of the first.
+ * Returns the path, or an empty string when the copy could not be made —
+ * the callers must treat that as "the evidence is not safe" and refuse to
+ * destroy it.
+ */
+/**
+ * Does this file hold exactly these bytes?
+ *
+ * The archive name carries the content hash, so a file with that name
+ * should hold these bytes — but a half written file, a stale one or a
+ * directory with that name holds something else. Only a byte-for-byte
+ * match counts as "already archived".
+ */
+function archiveHolds(file, raw, hash) {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile()) return false;
+    if (st.size !== Buffer.byteLength(raw, 'utf8')) return false;
+    return contentHash(fs.readFileSync(file, 'utf8')) === hash;
+  } catch (_) {
+    return false;
+  }
+}
+
+function archiveFile(raw, prefix) {
   if (!raw) return '';
   try {
-    const hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8);
-    const target = corruptFile(hash);
-    if (fs.existsSync(target)) return target;   // same bytes: never archive twice
-    fs.writeFileSync(target, raw, 'utf8');
+    const hash = contentHash(raw);
+    const target = path.join(app.getPath('userData'), prefix + '-' + hash + '.json');
+    const existed = fs.existsSync(target);
+    // An existing archive is accepted only when it provably holds these
+    // bytes. A partial file, a stale one or a directory with the same name
+    // is not evidence — it is rewritten instead of being trusted.
+    if (existed && archiveHolds(target, raw, hash)) return target;
+    // atomic: a reader never sees half an archive, and a process killed
+    // mid-write cannot leave a truncated "evidence" file behind
+    const written = writeAtomic(target, raw);
+    if (!written.ok) {
+      console.log('[store] could not archive the file:', written.error);
+      return '';
+    }
+    // A partial or stale archive means a previous attempt to preserve this
+    // evidence went wrong. The bytes are repaired above, but this write is
+    // still refused: the user must see that the archive needed fixing before
+    // the primary is replaced. The caller treats '' as a refusal.
+    if (existed) return '';
     return target;
   } catch (err) {
-    console.log('[store] could not archive the damaged file:', err && err.message);
+    console.log('[store] could not archive the file:', err && err.message);
     return '';
   }
 }
 
+/** The evidence of a damaged save. */
+function archiveCorrupt(raw) {
+  return archiveFile(raw, 'luma-data.corrupt');
+}
+
+/** The state of a save that is about to be replaced by a restore. */
+function archiveSnapshot(raw) {
+  return archiveFile(raw, 'luma-data.pre-restore');
+}
+
 /**
- * Copy the current primary into the snapshot file.
+ * Put the previous good state into the snapshot file.
  *
  * This is the only moment the previous good state exists outside the
  * primary: after the rename below the old content is gone for good.
- * A damaged primary is archived instead — it must never enter the ring.
+ * The bytes are already in hand — the file is not read twice.
  */
-function snapshotPrimary() {
-  const primary = dataFile();
-  if (!fs.existsSync(primary)) return { ok: false, reason: 'missing' };
-  const res = readJsonFile(primary);
-  if (!res.ok) {
-    return { ok: false, reason: 'corrupt', corruptPath: archiveCorrupt(res.raw) };
-  }
+function snapshotKnownGood(raw) {
+  if (!raw) return false;
   try {
-    fs.copyFileSync(primary, snapFile());
-    return { ok: true };
+    fs.writeFileSync(snapFile(), raw, 'utf8');
+    return true;
   } catch (err) {
-    return { ok: false, reason: 'io', error: String(err && err.message) };
+    return false;
   }
 }
 
 /**
  * Rotate the backup ring — only after a new good state was committed.
- * .1 becomes the state from before that commit, .2 and .3 keep the older
- * generations. Every step is a rename, so a backup is never half written.
+ *
+ *   .1  the mirror: the state that was just committed (a user who breaks
+ *       the live file must not lose their LAST action)
+ *   .2  the state from before that commit
+ *   .3  one generation older
+ *   .4  two generations older
+ *
+ * Every step is a rename, so a backup is never half written.
+ */
+/**
+ * Rotate the backup ring — only after a new good state was committed.
+ *
+ *   .1  the mirror: the state that was just committed (a user who breaks
+ *       the live file must not lose their LAST action)
+ *   .2  the state from before that commit
+ *   .3  one generation older
+ *   .4  two generations older
+ *
+ * Every slot is handled on its own: one slot that cannot be written (a
+ * directory took its place, the disk is full) must not stop the others,
+ * and a failed mirror has to reach the caller — it is the slot the
+ * recovery path reads first.
  */
 function rotateBackups() {
-  try {
-    if (fs.existsSync(backupFile(3))) fs.unlinkSync(backupFile(3));
-    if (fs.existsSync(backupFile(2))) fs.renameSync(backupFile(2), backupFile(3));
-    if (fs.existsSync(backupFile(1))) fs.renameSync(backupFile(1), backupFile(2));
-    if (fs.existsSync(snapFile())) fs.renameSync(snapFile(), backupFile(1));
-  } catch (err) {
-    // a failed backup must never turn a good save into a failed save
-    console.log('[store] backup rotation failed:', err && err.message);
+  const problems = [];
+
+  // a slot taken by a directory is skipped, never removed: a user may
+  // have put something there and it is not ours to delete
+  const clear = (file, what) => {
+    try {
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    } catch (err) {
+      problems.push(`${what} could not be dropped: ${String(err && err.message)}`);
+    }
+  };
+  const move = (from, to, what) => {
+    try {
+      if (fs.existsSync(from)) fs.renameSync(from, to);
+    } catch (err) {
+      problems.push(`${what} could not be moved: ${String(err && err.message)}`);
+    }
+  };
+
+  clear(backupFile(BACKUP_COUNT), 'the oldest backup');
+  for (let n = BACKUP_COUNT - 1; n >= 2; n -= 1) {
+    move(backupFile(n), backupFile(n + 1), 'backup slot ' + n);
   }
+
+  // the state from before this commit takes the second slot
+  move(snapFile(), backupFile(2), 'the previous state');
+
+  // the mirror of the live file takes the first slot
+  let mirrorOk = false;
+  try {
+    if (fs.existsSync(dataFile())) {
+      const mirror = backupFile(1) + '.tmp';
+      fs.copyFileSync(dataFile(), mirror);
+      fs.renameSync(mirror, backupFile(1));
+      mirrorOk = true;
+    }
+  } catch (err) {
+    problems.push('the backup mirror could not be written: ' + String(err && err.message));
+  }
+
+  // mirrorOk means THIS commit produced a fresh mirror. A left-over .1 from
+  // an older generation must not be reported as the newest state.
+  if (problems.length) {
+    console.error('[store] backup rotation incomplete:', problems.join('; '));
+  }
+  return { ok: problems.length === 0 && mirrorOk, mirrorOk, problems };
 }
+
+/**
+ * The primary is protected while it is known to be damaged: a save must
+ * never replace the bytes the user may still be able to salvage by hand.
+ * The protection is keyed by the content hash of those bytes, so it does
+ * not depend on a byte-for-byte string compare. It lifts as soon as the
+ * primary on disk is healthy again (a restore, or the user replacing the
+ * file).
+ */
+let damagedPrimary = '';
 
 /**
  * The live file is damaged: keep its bytes, then try the backups from the
@@ -303,6 +437,7 @@ function readStore() {
   const file = dataFile();
   const res = readJsonFile(file);
   if (res.ok) {
+    damagedPrimary = '';
     return {
       status: 'ok', data: res.data, error: '', path: file,
       recoveredFrom: '', corruptPath: '',
@@ -310,11 +445,13 @@ function readStore() {
   }
   if (res.code === 'ENOENT') {
     // first run, not damage: the renderer may use the factory seed
+    damagedPrimary = '';
     return {
       status: 'missing', data: null, error: '', path: file,
       recoveredFrom: '', corruptPath: '',
     };
   }
+  damagedPrimary = res.raw ? contentHash(res.raw) : damagedPrimary;
   return recoverStore(res);
 }
 
@@ -341,8 +478,9 @@ function hasReservedKey(value, depth) {
  * A failed write leaves the primary exactly as it was and throws the
  * snapshot away: the primary is still the newest good state.
  */
-function writeStore(data) {
+function writeStore(data, options) {
   const file = dataFile();
+  const force = Boolean(options && options.force);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return { ok: false, path: file, error: 'invalid payload: expected a JSON object', code: 'INVALID_PAYLOAD' };
   }
@@ -371,25 +509,63 @@ function writeStore(data) {
     return { ok: false, path: file, error: String(err && err.message), code: 'WRITE_FAILED' };
   }
 
-  // ② snapshot the previous good state (a damaged primary is archived instead)
-  snapshotPrimary();
-
-  // ③ write  ④ commit
-  const tmp = file + '.tmp';
+  // ② the primary on disk: protect it when it is damaged, snapshot it when
+  //    it is healthy. One read and one parse serve both — a save must not
+  //    double the I/O of the whole save file.
+  let primary = null;
   try {
-    fs.writeFileSync(tmp, text, 'utf8');
-    fs.renameSync(tmp, file);
-  } catch (err) {
-    try { fs.unlinkSync(tmp); } catch (_) { /* nothing to clean up */ }
-    try { fs.unlinkSync(snapFile()); } catch (_) { /* the primary is still good */ }
-    return { ok: false, path: file, error: String(err && err.message), code: 'WRITE_FAILED' };
+    primary = readJsonFile(file);
+  } catch (_) { primary = null; }
+  if (primary && !primary.ok && primary.code !== 'ENOENT' && primary.raw) {
+    // the damage is identified by its content hash, not by a string compare
+    const hash = contentHash(primary.raw);
+    // the bytes on disk may still be salvageable by hand, so they are never
+    // replaced by a save without an explicit "start over" (store:reset)
+    if (damagedPrimary && hash === damagedPrimary && !force) {
+      return {
+        ok: false, path: file, code: 'WRITE_BLOCKED',
+        error: 'the save file is damaged and protected: restore a backup before writing again',
+      };
+    }
+    // the first time this damage is seen: keep the bytes as evidence. If the
+    // archive fails the evidence would be destroyed by the write below, so
+    // the write is refused instead — a save that cannot be stored is better
+    // than a save that silently eats the only copy of the damaged file.
+    damagedPrimary = hash;
+    const archived = archiveCorrupt(primary.raw);
+    if (!archived) {
+      return {
+        ok: false, path: file, code: 'ARCHIVE_FAILED',
+        error: 'the damaged save could not be archived, so it was not overwritten',
+      };
+    }
+  } else {
+    damagedPrimary = '';   // the primary is healthy again
+    // ③ snapshot the previous good state — its bytes are already in hand
+    if (primary && primary.ok) snapshotKnownGood(primary.raw);
   }
 
-  // ⑤ the ring may only move forward once the new state is committed
-  rotateBackups();
+  // ④ write  ⑤ commit (the atomic write fsyncs the content before the
+  //    rename, so a power cut cannot leave an empty save behind)
+  const written = writeAtomic(file, text);
+  if (!written.ok) {
+    try { fs.unlinkSync(snapFile()); } catch (_) { /* the primary is still good */ }
+    return { ok: false, path: file, error: written.error, code: 'WRITE_FAILED' };
+  }
+
+  // ⑤ the ring may only move forward once the new state is committed.
+  //    The save itself already succeeded (the primary is on disk), so ok
+  //    stays true — but a failed mirror must reach the caller instead of
+  //    pointing it at a stale .1 from an older generation.
+  const rotation = rotateBackups();
+  const backupUsable = rotation.mirrorOk && fs.existsSync(backupFile(1));
+  if (!rotation.ok) {
+    console.error('[store] save committed but the backup ring is not current:', rotation.problems.join('; '));
+  }
   return {
     ok: true, path: file, bytes, error: '', code: '',
-    backup: fs.existsSync(backupFile(1)) ? backupFile(1) : '',
+    backup: backupUsable ? backupFile(1) : '',
+    backupWarning: rotation.ok ? '' : rotation.problems.join('; '),
   };
 }
 
@@ -415,7 +591,7 @@ function listRecoverable() {
   for (let n = 1; n <= BACKUP_COUNT; n += 1) push(backupFile(n), 'backup', n);
   try {
     fs.readdirSync(dir)
-      .filter((name) => /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(name))
+      .filter((name) => /^luma-data\.(corrupt|pre-restore)-[0-9a-f]{8}\.json$/.test(name))
       .forEach((name) => push(path.join(dir, name), 'corrupt', 0));
   } catch (_) { /* no userData listing available */ }
   return out.sort((a, b) => b.mtime - a.mtime);
@@ -432,8 +608,9 @@ function isRestorablePath(p) {
   const target = path.resolve(String(p || ''));
   if (path.dirname(target) !== dir) return false;
   const base = path.basename(target);
-  return /^luma-data\.[123]\.json$/.test(base) ||
-    /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base);
+  return /^luma-data\.[1-9]\.json$/.test(base) ||
+    /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base) ||
+    /^luma-data\.pre-restore-[0-9a-f]{8}\.json$/.test(base);
 }
 
 function restoreFrom(p) {
@@ -441,11 +618,23 @@ function restoreFrom(p) {
   if (!isRestorablePath(p)) return { ok: false, error: 'not restorable', code: 'INVALID_PATH' };
   const candidate = readJsonFile(String(p));
   if (!candidate.ok) return { ok: false, error: candidate.error, code: 'INVALID_PAYLOAD' };
-  // archive the current primary before it is replaced
+  // The current primary is evidence too, whether it is healthy or damaged:
+  // "restore an older backup" is a destructive action, and it has to leave
+  // a way back. If the archive fails, the restore is refused — the current
+  // state must not disappear without a copy of it.
   const current = readJsonFile(file);
-  if (!current.ok && current.raw) archiveCorrupt(current.raw);
+  if (current.raw) {
+    const archived = archiveSnapshot(current.raw);
+    if (!archived) {
+      return {
+        ok: false, error: 'the current save could not be archived, so it was not replaced',
+        code: 'ARCHIVE_FAILED',
+      };
+    }
+  }
   const written = writeAtomic(file, candidate.raw);
   if (!written.ok) return { ok: false, error: written.error, code: 'WRITE_FAILED' };
+  damagedPrimary = '';   // the primary is healthy again
   return { ok: true, path: file, restoredFrom: String(p) };
 }
 
@@ -623,7 +812,7 @@ const focus = {
 
   killBlocked() {
     for (const name of this.blockedApps) {
-      const safe = String(name).replace(/[^a-zA-Z0-9_.\-]/g, '');
+      const safe = String(name).replace(/[^a-zA-Z0-9_.-]/g, '');
       if (!safe) continue;
       execFile('taskkill', ['/IM', safe, '/F'], { windowsHide: true }, () => {});
     }
@@ -649,6 +838,12 @@ ipcMain.handle('store:path', () => dataFile());
 ipcMain.handle('store:backups', () => listRecoverable());
 /** Put one of those candidates back — path checked against userData. */
 ipcMain.handle('store:restore', (_e, p) => restoreFrom(p));
+/**
+ * The explicit "start over": the user has seen the damage and chose to
+ * write a fresh save over it. The bytes were archived already, so nothing
+ * is lost — but this is the only path that may replace a damaged primary.
+ */
+ipcMain.handle('store:reset', (_e, data) => writeStore(data, { force: true }));
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform }));
 
 ipcMain.on('win:minimize', () => { if (win && !win.isDestroyed()) win.minimize(); });
@@ -719,6 +914,30 @@ ipcMain.handle('file:save-text', async (_e, payload) => {
 
 ipcMain.handle('shell:open-external', (_e, url) => {
   if (/^https?:\/\//i.test(String(url))) shell.openExternal(url);
+});
+
+/**
+ * Show one of the save files in the file manager.
+ *
+ * `showItemInFolder` only reveals the file — it never opens it, and it
+ * never runs it. That matters here: a damaged save is the user's raw data,
+ * and letting the system "open" it by association is a risk we do not need
+ * to take. The path is checked against the known save files first, so this
+ * handler cannot be used to poke at the rest of the disk.
+ */
+function isShowablePath(p) {
+  const dir = path.resolve(app.getPath('userData'));
+  const target = path.resolve(String(p || ''));
+  if (path.dirname(target) !== dir) return false;
+  const base = path.basename(target);
+  return /^luma-data\.\d+\.json$/.test(base) ||
+    /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base);
+}
+
+ipcMain.handle('shell:show-item', (_e, p) => {
+  if (!isShowablePath(p)) return { ok: false, error: 'not showable', code: 'INVALID_PATH' };
+  shell.showItemInFolder(String(p));
+  return { ok: true, path: String(p) };
 });
 
 /* ------------------------------------------------------------------ */
