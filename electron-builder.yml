@@ -1,0 +1,101 @@
+# ---------------------------------------------------------------------------
+# electron-builder — Luma Study packaging
+#
+# WHAT THIS DOES
+#   Bundles main.js + preload.js + renderer/ + assets/ into a Windows
+#   installer. It performs NO code transformation: the renderer ships as the
+#   same <script>-tag assembly it uses in development. Introducing a packager
+#   is not the same thing as introducing a build step — see
+#   docs/decisions/ADR-002-native-js-no-build-step.md.
+#
+# HOW TO USE
+#   npm run pack     -> unpacked build in release/win-unpacked/   (fast)
+#   npm run dist     -> NSIS installer in release/*.exe            (ships)
+#
+# KNOWN BOUNDARIES (deliberately out of scope for P0)
+#   - No code signing. An unsigned installer triggers a SmartScreen
+#     "Windows protected your PC" warning and requires "More info -> Run
+#     anyway". See docs/DEPLOYMENT.md.
+#   - No auto-update. electron-updater is NOT a dependency; it needs a
+#     release channel, which does not exist yet.
+#   - Single target: Windows x64. The app uses WinRT media sessions and
+#     taskkill, so it is Windows-only by design.
+# ---------------------------------------------------------------------------
+
+appId: com.luma.study
+productName: Luma Study
+copyright: Copyright (c) 2026 BaiChuzhi (白初枝)
+
+directories:
+  output: release
+
+# --- what goes into the package -------------------------------------------
+# A whitelist, not a blacklist: anything not listed here cannot accidentally
+# end up in a user's install directory.
+files:
+  - main.js
+  - preload.js
+  - package.json
+  - renderer/**/*
+  - assets/**/*
+
+  # Build inputs, not runtime assets. These are the raw generation outputs
+  # consumed by tools/prepare-assets.js and tools/build-brand.js. Excluding
+  # them keeps ~14 MB of source art (including watermarked originals) out of
+  # the installer. If you add a new source image, add its exclusion here too.
+  - "!assets/img/_raw/**"
+  - "!assets/img/_brand/**"
+  - "!assets/img/Ins_style_minimalist_flat_illu_*.png"
+  - "!assets/img/Extremely_minimal_ins_style_gr_*.png"
+  - "!assets/img/Soft_pastel_minimal_game_level_*.png"
+
+  # Nothing else from the repo is packaged: test/, design/, tools/, docs/,
+  # production/ and .workbuddy/ are all absent by construction.
+
+# --- packaging mechanics ---------------------------------------------------
+asar: true
+compression: normal
+# The packaged app has no npm scripts to run — strip them.
+removePackageScripts: true
+# Zero native runtime dependencies: nothing needs rebuilding against the
+# Electron ABI. Skipping the rebuild step makes the build much faster.
+npmRebuild: false
+buildDependenciesFromSource: false
+
+# --- Windows target --------------------------------------------------------
+win:
+  icon: assets/img/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${name}-${version}-Setup.${ext}
+
+nsis:
+  # Per-user install: no UAC prompt, installs under %LOCALAPPDATA%\Programs.
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+
+  # The installed app gets real Start Menu / Desktop entries pointing at the
+  # packaged exe — this replaces the old "shortcut -> .bat" flow that made
+  # a console window flash on every launch.
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Luma Study
+
+  # NOTE: there is deliberately no `icon:` key here. Under `nsis:` the only
+  # icon keys the schema accepts are installerIcon / installerHeaderIcon /
+  # uninstallerIcon — the executable's own icon comes from `win.icon`.
+
+  installerIcon: assets/img/icon.ico
+  uninstallerIcon: assets/img/icon.ico
+
+  # NEVER delete the user's learning data on uninstall. luma-data.json and
+  # its rotated backups live in %APPDATA%\Luma Study and belong to the user.
+  deleteAppDataOnUninstall: false
+
+  installerLanguages:
+    - zh_CN
+    - en_US
