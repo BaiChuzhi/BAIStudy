@@ -17,6 +17,11 @@ test/**/*.png
 # Playwright / temp profiles used by e2e runs.
 test/.tmp/
 test/tmp/
+# Scratch probe scripts: one-off investigations, never part of the suite.
+# (test/__five_runs_tmp.js, test/__hub_probe.js, test/probe-setpath.js ...)
+test/__*_tmp.js
+test/__*probe*.js
+test/probe-*.js
 
 # ---- secrets ------------------------------------------------------------
 .env
