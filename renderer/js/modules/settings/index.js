@@ -8,6 +8,78 @@
   const THEMES = ['light', 'dark', 'system'];
   const MAX_MINUTES = 240;
 
+  /** The last path segment of a file path. */
+  const fileName = (p) =>
+    String(p || '')
+      .split(/[\\/]/)
+      .pop();
+
+  /** A file size in the unit the reader expects. */
+  function fmtBytes(n) {
+    const bytes = Number(n) || 0;
+    const num = (v) =>
+      new Intl.NumberFormat(window.I18N.locales(), { maximumFractionDigits: 1 }).format(v);
+    if (bytes < 1024) return num(bytes) + ' B';
+    if (bytes < 1024 * 1024) return num(bytes / 1024) + ' KB';
+    return num(bytes / 1024 / 1024) + ' MB';
+  }
+
+  /**
+   * The save-health row.
+   *
+   * `Store.recovery` is the one source of truth for the state of the save
+   * file, and the shell banner draws from the same object — so the two can
+   * never disagree about what happened to the data.
+   */
+  function healthInfo() {
+    const rec = (window.Store && window.Store.recovery) || { status: 'ok' };
+    const t = window.t;
+    const KNOWN = ['ok', 'missing', 'recovered', 'corrupt', 'future', 'error'];
+    const status = KNOWN.includes(rec.status) ? rec.status : 'ok';
+    const pill = {
+      ok: 'is-live',
+      missing: '',
+      recovered: 'is-warn',
+      corrupt: 'is-danger',
+      future: 'is-danger',
+      error: 'is-danger',
+    }[status];
+
+    let body = t('store.health.hintOk');
+    let file = '';
+    if (status === 'missing') {
+      body = t('store.health.hintMissing');
+    } else if (status === 'recovered') {
+      body = t('store.health.recoveredBody');
+      file = rec.recoveredFrom
+        ? t('store.health.recoveredFile', {
+            file: window.App.files.pathButton(
+              rec.recoveredFrom,
+              fileName(rec.recoveredFrom),
+              t('store.health.showItemLabel', { file: fileName(rec.recoveredFrom) }),
+            ),
+          })
+        : '';
+    } else if (status === 'corrupt') {
+      body = t('store.health.corruptBody');
+      file = rec.corruptPath
+        ? t('store.health.corruptFile', {
+            file: window.App.files.pathButton(
+              rec.corruptPath,
+              rec.corruptPath,
+              t('store.health.showItemLabel', { file: rec.corruptPath }),
+            ),
+          })
+        : '';
+    } else if (status === 'future') {
+      body = t('store.health.futureBody');
+    } else if (status === 'error') {
+      body = t('store.health.errorBody', { error: rec.error || 'unknown error' });
+    }
+
+    return { status, pill, body, file, label: t('store.health.status.' + status) };
+  }
+
   /** Read a user image, downscale it and return a compact JPEG data URL. */
   function readAsWallpaper(file, maxWidth, quality) {
     return new Promise((resolve, reject) => {
@@ -34,12 +106,19 @@
   }
 
   const view = {
-    render(el) {
+    render(el, params) {
       const S = window.Store;
       const s = S.data.settings;
       const apps = window.APP_PRESETS || [];
       const bg = s.background || { custom: '', name: '', dim: 0.58 };
       const minutes = Math.max(1, Math.min(MAX_MINUTES, Number(s.focusMinutes) || 30));
+      const health = healthInfo();
+      // A save from a newer build must not be overwritten by an older backup,
+      // so the list says so instead of offering a button that destroys data.
+      const protectedHint =
+        health.status === 'future'
+          ? `<div class="set-row__hint backup-row__meta is-blocked">${t('store.backups.protected')}</div>`
+          : '';
 
       el.innerHTML = `
         <div class="page-head">
@@ -81,7 +160,7 @@
               <div class="set-row__text">
                 <div class="set-row__title">${t('settings.sound')}</div>
               </div>
-              <button class="switch ${s.sound ? 'is-on' : ''}" id="sound-switch" aria-label="sound"></button>
+              <button class="switch ${s.sound ? 'is-on' : ''}" id="sound-switch" aria-label="${t('settings.soundAria')}"></button>
             </div>
 
             <div class="set-row">
@@ -129,12 +208,12 @@
               </div>
               <div class="set-row__control">
                 <div class="stepper" id="focus-stepper">
-                  <button class="stepper__btn" data-focus-step="-5" aria-label="minus">${icon('minus', 15)}</button>
+                  <button class="stepper__btn" data-focus-step="-5" aria-label="${t('common.minus')}">${icon('minus', 15)}</button>
                   <div class="stepper__field">
                     <input class="stepper__input" id="focus-minutes" type="number" min="1" max="${MAX_MINUTES}" value="${minutes}" />
                     <span class="stepper__unit">${t('common.min')}</span>
                   </div>
-                  <button class="stepper__btn" data-focus-step="5" aria-label="plus">${icon('plus', 15)}</button>
+                  <button class="stepper__btn" data-focus-step="5" aria-label="${t('common.plus')}">${icon('plus', 15)}</button>
                 </div>
               </div>
             </div>
@@ -144,7 +223,7 @@
                 <div class="set-row__title">${t('settings.pauseMedia')}</div>
                 <div class="set-row__hint">${t('settings.pauseMediaHint')}</div>
               </div>
-              <button class="switch ${s.pauseMedia !== false ? 'is-on' : ''}" id="media-switch" aria-label="pause media"></button>
+              <button class="switch ${s.pauseMedia !== false ? 'is-on' : ''}" id="media-switch" aria-label="${t('settings.pauseMediaAria')}"></button>
             </div>
 
             <div style="padding:14px 0 4px">
@@ -161,14 +240,42 @@
 
           <div class="card">
             <div class="card__head"><span class="card__title">${t('settings.data')}</span></div>
+            <div class="set-row" id="store-health">
+              <div class="set-row__text">
+                <div class="set-row__title">${t('store.health.title')}</div>
+                <div class="set-row__hint">${window.Luma.esc(health.body)}</div>
+                ${health.file ? `<div class="set-row__hint set-row__hint--file">${health.file}</div>` : ''}
+              </div>
+              <div class="set-row__control">
+                <span class="pill ${health.pill}">${window.Luma.esc(health.label)}</span>
+              </div>
+            </div>
+            <div class="set-row">
+              <div class="set-row__text">
+                <div class="set-row__title">${t('settings.store')}</div>
+                <div class="set-row__hint set-row__hint--file" id="data-path">${window.Luma.esc(S.path || (window.luma ? '' : 'localStorage'))}</div>
+              </div>
+            </div>
             <div class="set-row">
               <div class="set-row__text">
                 <div class="set-row__title">${t('settings.export')}</div>
-                <div class="set-row__hint" id="data-path">${S.path || (window.luma ? '' : 'localStorage')}</div>
               </div>
               <button class="btn btn--soft btn--sm" id="export-btn">${icon('download', 14)} ${t('settings.export')}</button>
             </div>
-            <div class="set-row" style="border:none">
+
+            <div class="backups" id="store-backups">
+              <div class="backups__head">
+                <span class="set-row__title">${t('store.backups.title')}</span>
+                <button class="btn btn--ghost btn--sm" id="backups-refresh">${icon('refresh', 14)} ${t('store.backups.refresh')}</button>
+              </div>
+              <div class="set-row__hint">${t('store.backups.hint')}</div>
+              ${protectedHint}
+              <div class="backups__list" id="backups-list">
+                <div class="empty-state"><p>${t('store.backups.loading')}</p></div>
+              </div>
+            </div>
+
+            <div class="set-row set-row--divided">
               <div class="set-row__text">
                 <div class="set-row__title">${t('settings.reset')}</div>
               </div>
@@ -193,6 +300,13 @@
       `;
 
       /* ------------------------------ wiring ----------------------------- */
+
+      // The paths in the health row (the damaged file, the backup it came
+      // from) are buttons: they ask the shell to locate the file in the
+      // file manager.
+      el.querySelectorAll('[data-show-item]').forEach((btn) => {
+        btn.addEventListener('click', () => window.App.files.showItem(btn.dataset.showItem));
+      });
 
       el.querySelectorAll('[data-lang-set]').forEach((b) => {
         b.addEventListener('click', () => window.App.setLanguage(b.dataset.langSet));
@@ -318,7 +432,126 @@
         });
       });
 
-      /* ------------------------------- data ----------------------------- */
+      /* ----------------------------- backups ----------------------------- */
+
+      /**
+       * Put one candidate back as the current save.
+       *
+       * The main process writes the file and keeps the backup itself, so the
+       * user can still change their mind. After a successful restore the
+       * store is loaded again — that is the only way the shell and this
+       * page learn about the new state.
+       */
+      const restoreBackup = async (item, btn) => {
+        const ok = await window.UI.confirm(
+          t('store.backups.restoreConfirm'),
+          t('store.backups.restoreBody', { file: fileName(item.path) }),
+          t('store.backups.restore'),
+        );
+        if (!ok) return;
+        btn.disabled = true;
+
+        let res = null;
+        try {
+          res = await window.Store.restoreBackup(item.path);
+        } catch (err) {
+          res = { ok: false, error: String(err && err.message) };
+        }
+        if (!res || res.ok !== true) {
+          window.UI.toast(
+            t('store.backups.restoreFail', { error: (res && res.error) || 'unknown error' }),
+            'warn',
+          );
+          btn.disabled = false;
+          return;
+        }
+
+        // The file on disk changed, so every layer that cached the old
+        // state has to ask again: the store, the language, the look and the
+        // save-health strip in the shell.
+        await window.Store.load();
+        window.I18N.setLang(window.Store.data.settings.lang || 'en');
+        window.App.applyTheme();
+        window.App.applyWallpaper();
+        window.App.refreshSaveBanner();
+        window.UI.toast(t('store.backups.restoreOk', { file: fileName(item.path) }));
+        window.App.render();
+      };
+
+      /**
+       * The files a user could put back. The list comes from the main
+       * process through the preload bridge (store:backups) — nothing here
+       * touches the disk.
+       */
+      const backupsHost = el.querySelector('#backups-list');
+
+      /**
+       * One candidate row: what the file is, how big it is and whether it
+       * can be put back.
+       */
+      const backupRow = (b, i) => {
+        const kind =
+          b.kind === 'primary'
+            ? t('store.backups.kindPrimary')
+            : b.kind === 'corrupt'
+              ? t('store.backups.kindCorrupt')
+              : t('store.backups.kindBackup', { n: b.index });
+        const pill = b.kind === 'corrupt' ? 'is-danger' : b.valid ? 'is-live' : 'is-warn';
+        // The live save is not a candidate — restoring it would be a no-op.
+        // A save from a newer build is deliberately left alone: putting an
+        // older backup over it would destroy data this build cannot read.
+        const canRestore = b.kind !== 'primary' && b.valid && health.status !== 'future';
+        const meta = t('store.backups.meta', {
+          size: fmtBytes(b.size),
+          time: window.UI.fmtTime(b.mtime),
+        });
+        const restoreBtn = canRestore
+          ? `<button class="btn btn--soft btn--sm" data-restore="${i}">${icon('refresh', 14)} ${t('store.backups.restore')}</button>`
+          : '';
+        return `
+            <div class="backup-row">
+              <div class="backup-row__text">
+                <div class="backup-row__name">
+                  <span class="backup-row__file" title="${window.Luma.esc(b.path)}">${window.Luma.esc(fileName(b.path))}</span>
+                  <span class="pill ${pill}">${window.Luma.esc(kind)}</span>
+                </div>
+                <div class="backup-row__meta">${window.Luma.esc(meta)}</div>
+              </div>
+              ${restoreBtn}
+            </div>`;
+      };
+
+      const renderBackups = (list) => {
+        if (!backupsHost) return;
+        if (!list.length) {
+          backupsHost.innerHTML = `<div class="empty-state"><p>${t('store.backups.empty')}</p></div>`;
+          return;
+        }
+        backupsHost.innerHTML = list.map(backupRow).join('');
+
+        backupsHost.querySelectorAll('[data-restore]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = list[Number(btn.dataset.restore)];
+            if (item) restoreBackup(item, btn);
+          });
+        });
+      };
+
+      const loadBackups = async () => {
+        if (!backupsHost) return;
+        backupsHost.innerHTML = `<div class="empty-state"><p>${t('store.backups.loading')}</p></div>`;
+        let list = [];
+        try {
+          list = await window.Store.backups();
+        } catch (err) {
+          list = [];
+        }
+        renderBackups(Array.isArray(list) ? list : []);
+      };
+
+      const refreshBtn = el.querySelector('#backups-refresh');
+      if (refreshBtn) refreshBtn.addEventListener('click', () => loadBackups());
+      loadBackups();
 
       el.querySelector('#export-btn').addEventListener('click', () => {
         const blob = new Blob([window.Store.exportJSON()], { type: 'application/json' });
@@ -333,10 +566,74 @@
       });
 
       el.querySelector('#reset-btn').addEventListener('click', async () => {
-        const ok = await window.UI.confirm(t('settings.reset'), t('settings.resetBody'), t('common.reset'));
+        /*
+         * `store:reset` is a whole-save overwrite: the main process writes
+         * the snapshot it is handed and knows nothing about the user's
+         * intent. The snapshot is assembled on the renderer side (the
+         * domain layer), the main process only overwrites.
+         *
+         * That makes this channel the right tool for "start over" and the
+         * wrong tool for anything smaller. A future "update only this
+         * slice" must NOT reuse `store:reset`: it is a bare full-save
+         * snapshot, so every small change would rewrite the whole save.
+         * A slice update belongs in its own channel (ADR-001).
+         *
+         * In a protected state the reset is the only way out, so the
+         * dialog has to describe what it really does: overwrite a damaged
+         * file with the factory seed. "Your decks will be deleted" would
+         * be a lie — in this state they were never loaded.
+         */
+        const damaged = window.Store.loadState === 'corrupt' || window.Store.writeBlocked === true;
+        const archive = window.Store.corruptPath || '';
+        const body = damaged
+          ? archive
+            ? t('settings.resetBodyDamaged', {
+                file: `<span class="path-inline">${window.Luma.esc(archive)}</span>`,
+              })
+            : t('settings.resetBodyDamagedNoFile')
+          : t('settings.resetBody');
+
+        const ok = await window.UI.confirm(
+          damaged ? t('settings.resetDamagedTitle') : t('settings.reset'),
+          body,
+          t('common.reset'),
+        );
         if (!ok) return;
-        window.Store.reset();
+
+        // The reset is a write: in the protected state it can be refused.
+        // Wait for the answer instead of announcing a success that may not
+        // have happened.
+        //
+        // `lastSaveError` is read before the reset so that a stale error
+        // from an earlier failure cannot be blamed on this one.
+        const errorBefore = window.Store.lastSaveError || '';
+        const done = await window.Store.reset();
+        if (!done) {
+          // The file on disk is untouched. Read it back, so the window shows
+          // the disk again rather than a half-reset state, and say plainly
+          // that nothing was cleared.
+          //
+          // The reason is shown only when it provably belongs to this reset
+          // — that is, when the store changed it while the reset ran.
+          // `Store.reset()` reduces the main process answer to a boolean
+          // (`bridge.reset(data).then((res) => Boolean(res && res.ok))`),
+          // so the error and the code do not reach this layer today, and the
+          // preload bridge is frozen, so they cannot be intercepted here
+          // either. Once the store keeps `res.error` in `lastSaveError`, the
+          // real reason shows up here without another change.
+          const errorAfter = window.Store.lastSaveError || '';
+          const reason = errorAfter && errorAfter !== errorBefore ? errorAfter : '';
+          await window.Store.load();
+          window.App.applyWallpaper();
+          window.App.refreshSaveBanner();
+          window.UI.toast(
+            reason ? t('toast.resetFailed', { error: reason }) : t('toast.resetFailedNoReason'),
+            'warn',
+          );
+          return;
+        }
         window.App.applyWallpaper();
+        window.App.refreshSaveBanner();
         window.UI.toast(t('toast.reset'));
         window.App.go('home');
       });
@@ -347,10 +644,32 @@
           if (v && info) v.textContent = 'v' + info.version;
         });
       }
+
+      /* -------------------- deep link from the shell banner --------------- */
+
+      // The shell banner sends the user here when the save needs attention:
+      // "backups" for a damaged save, "health" for the rest. The highlight
+      // is one-shot per visit — a language switch re-renders this view and
+      // must not scroll away from whatever the user is reading.
+      if (params && params.focus && params.focus !== lastFocus) {
+        lastFocus = params.focus;
+        const target = el.querySelector(
+          params.focus === 'backups' ? '#store-backups' : '#store-health',
+        );
+        if (target) {
+          target.scrollIntoView({ block: 'center' });
+          target.classList.add('is-highlight');
+          setTimeout(() => target.classList.remove('is-highlight'), 1800);
+        }
+      }
     },
   };
 
   /* ------------------------------ manifest ------------------------------- */
+
+  /** The deep-link target the shell banner used the last time. */
+  let lastFocus = '';
+
   window.Luma.define({
     id: 'settings',
     group: 'system',
@@ -360,6 +679,11 @@
     status: 'live',
     phase: 1,
     capabilities: [],
-    mount(el, ctx) { view.render(el, ctx.params); },
+    mount(el, ctx) {
+      view.render(el, ctx.params);
+    },
+    unmount() {
+      lastFocus = '';
+    },
   });
 })();

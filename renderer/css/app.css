@@ -187,6 +187,102 @@ body.has-wallpaper .nav__item.is-active { background: color-mix(in srgb, var(--s
 .wincontrols__btn:hover { background: var(--line); color: var(--ink); }
 .wincontrols__btn--close:hover { background: #c42b1c; color: #fff; }
 
+/* --------------------------- save health banner ---------------------- */
+
+/*
+ * The persistent save-health strip (ADR-003).
+ *
+ * A toast disappears after two seconds, so it cannot carry "your save was
+ * damaged and has been replaced by a backup" on its own. This strip stays
+ * until the user has seen it: `recovered` can be closed, the protected
+ * states (damaged / newer build / unreadable) cannot.
+ *
+ * The strip is flat — no gradient — and reads its colour from the token
+ * set: a clay edge for the states that need a decision, sand for the one
+ * that is only an announcement. The icon chip carries the same tone, so
+ * the state is readable without relying on the edge alone.
+ */
+.shell-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 18px 9px 15px;
+  background: var(--surface-2);
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  position: relative;
+  z-index: 2;
+}
+.shell-banner__ic {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--sand);
+  color: var(--sand-deep);
+}
+.shell-banner--warn { border-left-color: var(--sand-deep); }
+.shell-banner--danger { border-left-color: var(--clay); border-bottom-color: var(--bad-ink); }
+.shell-banner--info { border-left-color: var(--clay); }
+.shell-banner--danger .shell-banner__ic { background: var(--bad-bg); color: var(--bad-ink); }
+.shell-banner--info .shell-banner__ic { background: var(--sky); color: var(--sky-deep); }
+.shell-banner__body { flex: 1; min-width: 0; }
+.shell-banner__title { color: var(--ink); font-size: 13px; font-weight: 600; }
+.shell-banner__text { margin-top: 1px; line-height: 1.5; }
+.shell-banner__file {
+  margin-top: 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.shell-banner__actions { flex: none; display: flex; align-items: center; gap: 6px; }
+
+/* A file path inside running text — the modal body carries one. */
+.path-inline {
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+/*
+ * A path the user can act on.
+ *
+ * The path itself is the button — a path is what people expect to click.
+ * It stays a real <button> so the keyboard reaches it, and it carries an
+ * aria-label that says what the click does, because a bare path says
+ * nothing to a screen reader. The text is truncated rather than wrapped:
+ * a path is long, and the banner is a strip.
+ */
+.pathlink {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  border-bottom: 1px dashed var(--line-strong);
+  text-align: left;
+  transition: color 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.pathlink:hover { color: var(--ink); border-bottom-color: var(--ink-3); }
+.pathlink:focus-visible {
+  outline: 2px solid var(--sage);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* ------------------------------- shell -------------------------------- */
 
 .shell { flex: 1; display: flex; min-height: 0; position: relative; z-index: 1; }
@@ -1654,7 +1750,53 @@ body.has-wallpaper .nav__item.is-active { background: color-mix(in srgb, var(--s
 .set-row__text { flex: 1; min-width: 0; }
 .set-row__title { font-size: 13.5px; font-weight: 500; }
 .set-row__hint { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+.set-row__hint--file {
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 11px;
+  word-break: break-all;
+}
 .set-row__control { flex: none; }
+.set-row--divided { border-top: 1px solid var(--line); }
+
+/* --------------------------- backups & restore ------------------------ */
+
+/*
+ * The list of files a user could put back. Each row is one candidate:
+ * the live save, the backup ring, or a damaged copy that was kept for
+ * evidence. Rows are separated by rules rather than nested cards — a
+ * card inside a card would flatten the hierarchy of the page.
+ */
+.backups { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 14px; }
+.backups__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.backups__list { display: flex; flex-direction: column; margin-top: 4px; }
+.backup-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.backup-row:last-child { border-bottom: none; padding-bottom: 2px; }
+.backup-row__text { flex: 1; min-width: 0; }
+.backup-row__name { display: flex; align-items: center; gap: 8px; }
+.backup-row__file {
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 12px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.backup-row__meta { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
+.backup-row__meta.is-blocked { color: var(--bad-ink); }
+
+/* A one-off ring around the section the shell banner sent the user to. */
+.is-highlight { outline: 2px solid var(--sage); outline-offset: 4px; border-radius: var(--r-sm); }
 
 .lang-cards { display: flex; gap: 10px; }
 .lang-card {
@@ -1880,6 +2022,8 @@ body.has-wallpaper .nav__item.is-active { background: color-mix(in srgb, var(--s
 }
 .pill.is-live { background: var(--sage-soft); color: var(--sage-deep); }
 .pill.is-beta { background: var(--sand); color: var(--sand-deep); }
+.pill.is-warn { background: var(--sand); color: var(--sand-deep); }
+.pill.is-danger { background: var(--bad-bg); color: var(--bad-ink); }
 .pill.is-soon {
   background: transparent;
   border: 1px dashed var(--line-strong);

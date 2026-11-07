@@ -150,31 +150,138 @@
    */
   const BANNER_TONES = {
     recovered: { tone: 'warn', icon: 'refresh', role: 'status', live: 'polite', dismissible: true },
-    corrupt: { tone: 'danger', icon: 'heartShield', role: 'alert', live: 'assertive', dismissible: false },
-    future: { tone: 'info', icon: 'download', role: 'alert', live: 'assertive', dismissible: false },
+    corrupt: {
+      tone: 'danger',
+      icon: 'heartShield',
+      role: 'alert',
+      live: 'assertive',
+      dismissible: false,
+    },
+    future: {
+      tone: 'info',
+      icon: 'download',
+      role: 'alert',
+      live: 'assertive',
+      dismissible: false,
+    },
     error: { tone: 'danger', icon: 'lock', role: 'alert', live: 'assertive', dismissible: false },
   };
 
   /** The status the user has closed — it stays closed until the state changes. */
   let bannerDismissed = '';
 
-  const fileName = (p) => String(p || '').split(/[\\/]/).pop();
+  const fileName = (p) =>
+    String(p || '')
+      .split(/[\\/]/)
+      .pop();
+
+  /* ------------------------------ file helpers ------------------------- */
+
+  /**
+   * Locating a file in the system file manager.
+   *
+   * The main process does the work (`shell.showItemInFolder`): it locates
+   * and selects the file, it does not *open* it — a damaged save is the
+   * user's own data and must not be handed to whatever program is
+   * associated with it. The renderer only asks.
+   *
+   * The bridge is checked before the affordance is drawn: a button that
+   * cannot do anything must not be shown.
+   */
+  const files = {
+    /**
+     * Where the bridge lives. The preload exposes it under `shell`; older
+     * builds put `openExternal` under `app`, so both are checked.
+     */
+    bridge() {
+      return (window.luma && window.luma.shell) || (window.luma && window.luma.app) || null;
+    },
+
+    canShowItem() {
+      const bridge = files.bridge();
+      return Boolean(bridge && typeof bridge.showItem === 'function');
+    },
+
+    showItem(path) {
+      const bridge = files.bridge();
+      if (!bridge || typeof bridge.showItem !== 'function') {
+        window.UI.toast(window.t('store.health.showItemUnavailable'), 'warn');
+        return;
+      }
+      const fail = (error) => {
+        window.UI.toast(
+          window.t('store.health.showItemFailed', {
+            error: String(error || '') || window.t('common.unknownError'),
+          }),
+          'warn',
+        );
+      };
+      try {
+        Promise.resolve(bridge.showItem(path)).then((res) => {
+          if (!res || res.ok !== true) fail(res && res.error);
+        }, (err) => fail(err && err.message));
+      } catch (err) {
+        fail(err && err.message);
+      }
+    },
+
+    /**
+     * A file path the user can act on.
+     *
+     * The path itself is the button — a path is what people expect to
+     * click. It stays a real `<button>` so that it can be reached with the
+     * keyboard, and it carries an aria-label that says what the click
+     * does, because a bare path is opaque to a screen reader.
+     */
+    pathButton(path, text, label) {
+      const target = String(path || '');
+      if (!target || !files.canShowItem()) return window.Luma.esc(text || target);
+      return `<button class="pathlink" type="button" data-show-item="${window.Luma.esc(target)}"
+        title="${window.Luma.esc(target)}" aria-label="${window.Luma.esc(label || target)}">${window.Luma.esc(text || target)}</button>`;
+    },
+  };
+
+  /** Wire the path buttons of a freshly drawn piece of markup. */
+  function bindPathLinks(root) {
+    if (!root) return;
+    root.querySelectorAll('[data-show-item]').forEach((btn) => {
+      btn.addEventListener('click', () => files.showItem(btn.dataset.showItem));
+    });
+  }
 
   /** The copy for one status: a title, a sentence, an optional file line. */
   function bannerCopy(rec) {
     const t = window.t;
     if (rec.status === 'recovered') {
+      const from = rec.recoveredFrom || '';
       return {
         title: t('store.health.recoveredTitle'),
         body: t('store.health.recoveredBody'),
-        file: rec.recoveredFrom ? t('store.health.recoveredFile', { file: fileName(rec.recoveredFrom) }) : '',
+        file: from
+          ? t('store.health.recoveredFile', {
+              file: files.pathButton(
+                from,
+                fileName(from),
+                t('store.health.showItemLabel', { file: fileName(from) }),
+              ),
+            })
+          : '',
       };
     }
     if (rec.status === 'corrupt') {
+      const path = rec.corruptPath || '';
       return {
         title: t('store.health.corruptTitle'),
         body: t('store.health.corruptBody'),
-        file: rec.corruptPath ? t('store.health.corruptFile', { file: rec.corruptPath }) : '',
+        file: path
+          ? t('store.health.corruptFile', {
+              file: files.pathButton(
+                path,
+                path,
+                t('store.health.showItemLabel', { file: path }),
+              ),
+            })
+          : '',
       };
     }
     if (rec.status === 'future') {
@@ -186,7 +293,7 @@
     }
     return {
       title: t('store.health.errorTitle'),
-      body: t('store.health.errorBody', { error: rec.error || 'unknown error' }),
+      body: t('store.health.errorBody', { error: rec.error || t('common.unknownError') }),
       file: '',
     };
   }
@@ -209,9 +316,10 @@
     const copy = bannerCopy(rec);
     // Only the two protected states offer a way forward; a damaged save needs
     // a restore, a newer one needs the data settings.
-    const action = rec.status === 'corrupt'
-      ? { label: window.t('store.health.actionRestore'), icon: 'refresh', focus: 'backups' }
-      : { label: window.t('store.health.actionData'), icon: 'sliders', focus: 'health' };
+    const action =
+      rec.status === 'corrupt'
+        ? { label: window.t('store.health.actionRestore'), icon: 'refresh', focus: 'backups' }
+        : { label: window.t('store.health.actionData'), icon: 'sliders', focus: 'health' };
 
     host.className = 'shell-banner shell-banner--' + spec.tone;
     host.setAttribute('role', spec.role);
@@ -221,7 +329,7 @@
       <div class="shell-banner__body">
         <div class="shell-banner__title">${window.Luma.esc(copy.title)}</div>
         <div class="shell-banner__text">${window.Luma.esc(copy.body)}</div>
-        ${copy.file ? `<div class="shell-banner__file">${window.Luma.esc(copy.file)}</div>` : ''}
+        ${copy.file ? `<div class="shell-banner__file">${copy.file}</div>` : ''}
       </div>
       <div class="shell-banner__actions">
         <button class="btn btn--soft btn--sm" id="shell-banner-action">
@@ -230,6 +338,8 @@
         ${spec.dismissible ? `<button class="icon-btn" id="shell-banner-close" aria-label="${window.Luma.esc(window.t('store.health.dismiss'))}">${window.UI.icon('close', 16)}</button>` : ''}
       </div>`;
     host.hidden = false;
+
+    bindPathLinks(host);
 
     const act = host.querySelector('#shell-banner-action');
     if (act) act.addEventListener('click', () => App.go('settings', { focus: action.focus }));
@@ -310,6 +420,12 @@
   }
 
   const App = {
+    /**
+     * The shell's file helpers — locating a file in the file manager.
+     * Shared with the settings page, which shows the same paths.
+     */
+    files,
+
     go(route, params) {
       const mod = window.Luma.get(route) || window.Luma.get('home');
       if (state.current && state.current !== mod) {
@@ -346,6 +462,14 @@
 
     refreshChrome() {
       refreshBadges();
+    },
+
+    /**
+     * Redraw the save-health strip. The settings page calls this after a
+     * restore or a reset, when the store state has changed underneath.
+     */
+    refreshSaveBanner() {
+      renderSaveBanner();
     },
 
     /**
@@ -388,6 +512,7 @@
       window.Store.save(true);
       syncLanguageChrome();
       renderNav();
+      renderSaveBanner();
       this.render();
       window.UI.toast(window.t('toast.lang'));
     },
@@ -431,6 +556,7 @@
     bindChrome();
     renderNav();
     syncLanguageChrome();
+    renderSaveBanner();
     window.FocusLock.init();
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
