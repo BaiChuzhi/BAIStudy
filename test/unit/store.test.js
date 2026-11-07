@@ -1,0 +1,411 @@
+'use strict';
+
+/**
+ * store.test.js — unit tests for the persistence layer.
+ *
+ * `mergeDefaults` is not exported: it is the private half of `load()`. So
+ * the tests drive it through the public path — `Store.load()` with a
+ * stubbed IPC bridge — which is the same function the app runs, and keeps
+ * the assertions black-box: input save in, merged save out.
+ *
+ * The load bridge speaks two dialects: the current envelope
+ * ({status, data}) and the older plain-object one. Both are covered.
+ */
+
+const { test } = require('node:test');
+const assert = require('node:assert');
+
+const { loadDomain, toPlain } = require('./helpers/load-domain.js');
+
+const T0 = 1700000000000; // fixed "now" for every test in this file
+
+/** A store realm with the domain loaded and the clock pinned. */
+function store(loaded, opts) {
+  return loadDomain(['srs.js', 'store.js'], Object.assign({ now: T0 }, opts || {}, { loaded }));
+}
+
+async function load(loaded, opts) {
+  const ctx = store(loaded, opts);
+  const data = toPlain(await ctx.window.Store.load());
+  return { ctx, data };
+}
+
+/* --------------------------- the empty save --------------------------- */
+
+test('store.load: a missing save yields the factory seed', async () => {
+  const { data } = await load(null);
+
+  assert.strictEqual(data.decks.length, 3, 'the seed should ship three built-in decks');
+  assert.strictEqual(data.settings.lang, 'en', 'the seed language should be English');
+  assert.strictEqual(data.settings.theme, 'light', 'the seed theme should be light');
+  assert.strictEqual(data.settings.focusMinutes, 30, 'the seed focus length should be 30 minutes');
+  assert.strictEqual(
+    data.settings.weeklyGoalMin,
+    150,
+    'the seed weekly goal should be 150 minutes',
+  );
+  assert.strictEqual(
+    data.settings.pauseMedia,
+    true,
+    'the seed should pause other media by default',
+  );
+  assert.deepStrictEqual(
+    data.settings.background,
+    { custom: '', name: '', dim: 0.58 },
+    'the seed background should be the empty wallpaper',
+  );
+  assert.strictEqual(data.profile.onboarded, false, 'a fresh profile has not been onboarded');
+  assert.strictEqual(data.profile.name, '', 'a fresh profile has no name');
+  assert.strictEqual(data.game.version, 2, 'the game slice should start at version 2');
+  assert.deepStrictEqual(data.game.progress, {}, 'the seed game has no level progress');
+  assert.deepStrictEqual(data.sessions, [], 'the seed has no focus sessions');
+  assert.deepStrictEqual(data.daily, {}, 'the seed has no daily buckets');
+  assert.deepStrictEqual(data.notes, {}, 'the seed has no notes');
+  assert.deepStrictEqual(data.moods, {}, 'the seed has no moods');
+  assert.deepStrictEqual(data.streak, { count: 0, lastDay: null }, 'the seed has no streak');
+});
+
+test('store.load: a corrupt save still gives the UI a usable shape', async () => {
+  // The main process reports damage instead of handing over a broken object.
+  const ctx = loadDomain(['srs.js', 'store.js'], {
+    now: T0,
+    loaded: { status: 'corrupt', data: null, error: 'Unexpected token }' },
+  });
+  const data = toPlain(await ctx.window.Store.load());
+
+  assert.strictEqual(
+    data.decks.length,
+    3,
+    'a damaged save should still leave the UI with the factory shape',
+  );
+  assert.strictEqual(
+    ctx.window.Store.loadState,
+    'corrupt',
+    'a damaged save should be reported as corrupt',
+  );
+  assert.strictEqual(
+    ctx.window.Store.writeBlocked,
+    true,
+    'a damaged save must not be written over - writing has to be blocked',
+  );
+  assert.strictEqual(
+    data.profile.onboarded,
+    true,
+    'a damaged save must not show the onboarding: starting is a write, and writes are refused',
+  );
+});
+
+test('store.load: a save with the wrong shape is protected, not silently merged', async () => {
+  // `decks: "oops"` used to be quietly replaced by the three factory decks
+  // and the user never learned about it. Now it is treated as damage.
+  const ctx = loadDomain(['srs.js', 'store.js'], {
+    now: T0,
+    loaded: { version: 2, decks: 'not an array' },
+  });
+  const data = toPlain(await ctx.window.Store.load());
+
+  assert.strictEqual(
+    ctx.window.Store.loadState,
+    'corrupt',
+    'a save with a wrongly typed deck list should be reported as corrupt',
+  );
+  assert.strictEqual(
+    ctx.window.Store.writeBlocked,
+    true,
+    'a save with the wrong shape must not be written over',
+  );
+  assert.strictEqual(data.decks.length, 3, 'the UI should still get the factory decks to draw');
+});
+
+test('store.load: every critical collection protects the save when its type is wrong', async () => {
+  const critical = [
+    ['decks', 'not an array'],
+    ['sessions', 'not an array'],
+    ['daily', 'not an object'],
+    ['notes', 'not an object'],
+    ['moods', 'not an object'],
+  ];
+
+  for (const [key, wrong] of critical) {
+    const ctx = loadDomain(['srs.js', 'store.js'], {
+      now: T0,
+      loaded: { version: 2, [key]: wrong },
+    });
+    await ctx.window.Store.load();
+    assert.strictEqual(
+      ctx.window.Store.writeBlocked,
+      true,
+      `a save with "${key}" set to ${JSON.stringify(wrong)} must block writing`,
+    );
+  }
+});
+
+/* ------------------------- the game migration ------------------------- */
+
+test('store.mergeDefaults: a v1 game save is migrated to v2', async () => {
+  const { data } = await load({
+    version: 1,
+    game: { version: 1, best: 900, rounds: 5, lastScore: 400, correct: 10, wrong: 2 },
+  });
+
+  assert.strictEqual(data.game.version, 2, 'the game save should be migrated to version 2');
+  assert.strictEqual(
+    data.game.endless.best,
+    900,
+    'the legacy best score should seed the endless best',
+  );
+  assert.strictEqual(data.game.best, 900, 'the legacy best score should stay on the top level');
+  assert.strictEqual(data.game.rounds, 5, 'the legacy round counter should be preserved');
+  assert.strictEqual(data.game.correct, 10, 'the legacy correct counter should be preserved');
+  assert.strictEqual(data.game.wrong, 2, 'the legacy wrong counter should be preserved');
+  assert.deepStrictEqual(
+    data.game.progress,
+    {},
+    'a migrated save should start with a clean level map',
+  );
+  assert.strictEqual(
+    data.game.endless.runs,
+    0,
+    'a migrated save should start with no endless runs',
+  );
+});
+
+test('store.mergeDefaults: a v2 game save is preserved as it is', async () => {
+  const { data } = await load({
+    version: 2,
+    game: {
+      version: 2,
+      best: 1200,
+      rounds: 9,
+      lastScore: 700,
+      correct: 30,
+      wrong: 4,
+      progress: { 'w1-1': { stars: 3, best: 500, clearedAt: 111 } },
+      endless: { best: 1500, bestCombo: 12, runs: 5 },
+      daily: { day: '2026-11-06', score: 300, stars: 2 },
+      unlock: { level: 'w2-3', failStreak: 2 },
+      stats: { fever: 4, gold: 7, boss: 1, blooms: 9 },
+    },
+  });
+
+  assert.strictEqual(data.game.version, 2, 'a v2 game save should stay at version 2');
+  assert.strictEqual(
+    data.game.endless.best,
+    1500,
+    'the endless best must not be overwritten by the legacy top-level best',
+  );
+  assert.deepStrictEqual(
+    data.game.progress,
+    { 'w1-1': { stars: 3, best: 500, clearedAt: 111 } },
+    'the level progress should survive the merge untouched',
+  );
+  assert.strictEqual(data.game.unlock.level, 'w2-3', 'the unlocked level should survive');
+  assert.strictEqual(data.game.unlock.failStreak, 2, 'the fail streak should survive');
+  assert.strictEqual(data.game.stats.blooms, 9, 'the lifetime counters should survive');
+  assert.strictEqual(data.game.daily.score, 300, 'the daily score should survive');
+  assert.strictEqual(data.game.endless.runs, 5, 'the endless run count should survive');
+});
+
+/* -------------------------- the layer merges -------------------------- */
+
+test('store.mergeDefaults: a partial settings save keeps the other defaults', async () => {
+  const { data } = await load({ settings: { theme: 'dark' } });
+
+  assert.strictEqual(data.settings.theme, 'dark', 'the saved theme should win');
+  assert.strictEqual(data.settings.lang, 'en', 'an unset language should fall back to the default');
+  assert.strictEqual(
+    data.settings.focusMinutes,
+    30,
+    'an unset focus length should fall back to the default',
+  );
+  assert.strictEqual(
+    data.settings.weeklyGoalMin,
+    150,
+    'an unset weekly goal should fall back to the default',
+  );
+  assert.deepStrictEqual(
+    data.settings.background,
+    { custom: '', name: '', dim: 0.58 },
+    'the background layer should be filled in from the defaults',
+  );
+});
+
+test('store.mergeDefaults: a saved wallpaper keeps its data but regains the missing dim', async () => {
+  const { data } = await load({
+    settings: { background: { custom: 'data:image/jpeg;base64,AAA', name: 'wallpaper.jpg' } },
+  });
+
+  assert.strictEqual(
+    data.settings.background.custom,
+    'data:image/jpeg;base64,AAA',
+    'the wallpaper data should survive',
+  );
+  assert.strictEqual(
+    data.settings.background.name,
+    'wallpaper.jpg',
+    'the wallpaper name should survive',
+  );
+  assert.strictEqual(
+    data.settings.background.dim,
+    0.58,
+    'a missing dim should fall back to the default',
+  );
+});
+
+test('store.mergeDefaults: a partial profile save keeps the other defaults', async () => {
+  const { data } = await load({ profile: { name: 'Aria' } });
+
+  assert.strictEqual(data.profile.name, 'Aria', 'the saved name should win');
+  assert.strictEqual(
+    data.profile.onboarded,
+    false,
+    'an unset onboarding flag should fall back to the default',
+  );
+  assert.strictEqual(
+    typeof data.profile.joinedAt,
+    'number',
+    'joinedAt should be filled in from the defaults',
+  );
+});
+
+test('store.mergeDefaults: a partial streak save keeps the other defaults', async () => {
+  const { data } = await load({ streak: { count: 7 } });
+
+  assert.strictEqual(data.streak.count, 7, 'the saved streak count should win');
+  assert.strictEqual(data.streak.lastDay, null, 'an unset lastDay should fall back to the default');
+});
+
+test('store.mergeDefaults: a wrongly typed optional collection falls back to the default', async () => {
+  // `goals` is not a critical shape: a wrong type there is repaired by the
+  // merge instead of protecting the whole save.
+  const ctx = loadDomain(['srs.js', 'store.js'], {
+    now: T0,
+    loaded: { version: 2, goals: null },
+  });
+  const data = toPlain(await ctx.window.Store.load());
+
+  assert.deepStrictEqual(data.goals, [], 'a null goals value should fall back to an empty list');
+  assert.strictEqual(
+    ctx.window.Store.writeBlocked,
+    false,
+    'a save that is only wrong about an optional collection should still be usable',
+  );
+});
+
+/* ------------------------------- language ------------------------------- */
+
+test('store.load: an unsupported language falls back to English, Chinese is kept', async () => {
+  const fr = await load({ settings: { lang: 'fr' } });
+  assert.strictEqual(
+    fr.data.settings.lang,
+    'en',
+    'a language the app does not ship should fall back to English',
+  );
+
+  const zh = await load({ settings: { lang: 'zh' } });
+  assert.strictEqual(zh.data.settings.lang, 'zh', 'Chinese should be kept as it is');
+});
+
+/* -------------------------------- dayKey -------------------------------- */
+
+test('store.dayKey: the key changes at local midnight', () => {
+  const { window } = store(null);
+
+  const beforeMidnight = window.Store.dayKey(new Date(2026, 10, 6, 23, 59, 59, 999).getTime());
+  const afterMidnight = window.Store.dayKey(new Date(2026, 10, 7, 0, 0, 0, 0).getTime());
+
+  assert.strictEqual(beforeMidnight, '2026-11-06', 'the evening of the 6th belongs to the 6th');
+  assert.strictEqual(afterMidnight, '2026-11-07', 'the first millisecond of the 7th is the 7th');
+});
+
+test('store.dayKey: the key crosses month and year boundaries', () => {
+  const { window } = store(null);
+
+  assert.strictEqual(
+    window.Store.dayKey(new Date(2026, 9, 31, 12, 0, 0).getTime()),
+    '2026-10-31',
+    'the last day of October should be keyed 2026-10-31',
+  );
+  assert.strictEqual(
+    window.Store.dayKey(new Date(2026, 10, 1, 12, 0, 0).getTime()),
+    '2026-11-01',
+    'the first day of November should be keyed 2026-11-01',
+  );
+  assert.strictEqual(
+    window.Store.dayKey(new Date(2026, 11, 31, 12, 0, 0).getTime()),
+    '2026-12-31',
+    'the last day of the year should be keyed 2026-12-31',
+  );
+  assert.strictEqual(
+    window.Store.dayKey(new Date(2027, 0, 1, 12, 0, 0).getTime()),
+    '2027-01-01',
+    'the first day of the next year should be keyed 2027-01-01',
+  );
+});
+
+test('store.dayKey: the month is zero padded and leap days are keyed', () => {
+  const { window } = store(null);
+
+  assert.strictEqual(
+    window.Store.dayKey(new Date(2026, 0, 5, 12, 0, 0).getTime()),
+    '2026-01-05',
+    'January should be padded to two digits',
+  );
+  assert.strictEqual(
+    window.Store.dayKey(new Date(2026, 8, 9, 12, 0, 0).getTime()),
+    '2026-09-09',
+    'September should be padded to two digits',
+  );
+  assert.strictEqual(
+    window.Store.dayKey(new Date(2024, 1, 29, 12, 0, 0).getTime()),
+    '2024-02-29',
+    'the leap day should be keyed 2024-02-29',
+  );
+});
+
+test('store.dayKey: with no argument it uses the injected clock', () => {
+  const ctx = store(null);
+  const stamp = new Date(T0);
+  const expected = `${stamp.getFullYear()}-${String(stamp.getMonth() + 1).padStart(2, '0')}-${String(stamp.getDate()).padStart(2, '0')}`;
+
+  assert.strictEqual(
+    ctx.window.Store.dayKey(),
+    expected,
+    'store.dayKey() should use the current time when no timestamp is given',
+  );
+});
+
+/* ------------------------------- helpers ------------------------------- */
+
+test('store.bucket: a day bucket starts at zero and is reused', () => {
+  const { window } = store(null);
+  const bucket = window.Store.bucket('2026-11-06');
+
+  assert.strictEqual(bucket.focusMin, 0, 'a fresh day bucket should start with no focus minutes');
+  assert.strictEqual(bucket.reviewed, 0, 'a fresh day bucket should start with no reviews');
+  assert.strictEqual(bucket.sessions, 0, 'a fresh day bucket should start with no sessions');
+
+  bucket.reviewed += 3;
+  assert.strictEqual(
+    window.Store.bucket('2026-11-06').reviewed,
+    3,
+    'store.bucket should hand back the same bucket for the same day',
+  );
+  assert.strictEqual(
+    window.Store.bucket('2026-11-07').reviewed,
+    0,
+    'store.bucket should keep days apart',
+  );
+});
+
+test('store.uid: ids are unique strings', () => {
+  const { window } = store(null);
+  const ids = new Set();
+  for (let i = 0; i < 500; i += 1) ids.add(window.Store.uid());
+
+  assert.strictEqual(ids.size, 500, 'store.uid should not repeat itself');
+  for (const id of ids) {
+    assert.strictEqual(typeof id, 'string', 'store.uid should return a string');
+    assert.ok(id.length > 0, 'store.uid should return a non-empty string');
+  }
+});
