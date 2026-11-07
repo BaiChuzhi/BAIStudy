@@ -113,7 +113,7 @@
         </div>
 
         <div class="hub__filters" id="hub-status">
-          ${[['all', t('hub.filterAll')], ['available', t('hub.filterAvailable', { n: s.live + s.beta })], ['planned', t('hub.filterPlanned', { n: s.soon })]]
+          ${[['all', window.t('hub.filterAll')], ['available', window.t('hub.filterAvailable', { n: s.live + s.beta })], ['planned', window.t('hub.filterPlanned', { n: s.soon })]]
             .map(([id, label]) => `
               <button class="chip chip--sm ${state.status === id ? 'is-active' : ''}" data-status="${id}">${label}</button>`).join('')}
         </div>

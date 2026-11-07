@@ -86,7 +86,7 @@
       <div class="modal ${wide ? 'modal--wide' : ''}" role="dialog" aria-modal="true">
         <header class="modal__head">
           <h3>${title || ''}</h3>
-          <button class="icon-btn" data-close="1" aria-label="close">${icon('close', 18)}</button>
+          <button class="icon-btn" data-close="1" aria-label="${window.t('common.close')}">${icon('close', 18)}</button>
         </header>
         <div class="modal__body">${body || ''}</div>
         ${actions.length ? `<footer class="modal__foot">${actions.map((a) =>

@@ -17,7 +17,7 @@
   function weightedPick(candidates, rand) {
     if (!candidates.length) return null;
     const weights = candidates.map((c) => (window.SRS.isWeak(c) ? 2 : 1));
-    let total = weights.reduce((a, b) => a + b, 0);
+    const total = weights.reduce((a, b) => a + b, 0);
     let roll = (rand ? rand() : Math.random()) * total;
     for (let i = 0; i < candidates.length; i++) {
       roll -= weights[i];
@@ -57,7 +57,9 @@
     if (distractors.length < optionCount - 1) {
       for (const c of pool) {
         if (distractors.length >= optionCount - 1) break;
-        if (c.id !== answer.id && !distractors.includes(c)) distractors.push(c);
+        if (c.id === answer.id || exclude.has(c.id)) continue;
+        if (distractors.includes(c)) continue;
+        distractors.push(c);
       }
     }
 
