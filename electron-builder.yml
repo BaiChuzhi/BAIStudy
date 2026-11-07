@@ -43,11 +43,11 @@ files:
   # consumed by tools/prepare-assets.js and tools/build-brand.js. Excluding
   # them keeps ~14 MB of source art (including watermarked originals) out of
   # the installer. If you add a new source image, add its exclusion here too.
-  - "!assets/img/_raw/**"
-  - "!assets/img/_brand/**"
-  - "!assets/img/Ins_style_minimalist_flat_illu_*.png"
-  - "!assets/img/Extremely_minimal_ins_style_gr_*.png"
-  - "!assets/img/Soft_pastel_minimal_game_level_*.png"
+  - '!assets/img/_raw/**'
+  - '!assets/img/_brand/**'
+  - '!assets/img/Ins_style_minimalist_flat_illu_*.png'
+  - '!assets/img/Extremely_minimal_ins_style_gr_*.png'
+  - '!assets/img/Soft_pastel_minimal_game_level_*.png'
 
   # Nothing else from the repo is packaged: test/, design/, tools/, docs/,
   # production/ and .workbuddy/ are all absent by construction.

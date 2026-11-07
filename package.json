@@ -28,6 +28,7 @@
     "test:studio": "electron test/e2e-studio.js",
     "test:modes": "electron test/e2e-modes.js",
     "test:storage": "electron test/e2e-storage.js",
+    "test:banner": "electron test/e2e-banner.js",
     "test:unit": "node --test \"test/unit/*.test.js\"",
     "test:guard": "node test/guard-visual-rules.js",
     "test:contract": "node test/storage-contract.js",

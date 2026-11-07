@@ -21,7 +21,9 @@ function gitStatus(file) {
   try {
     return execFileSync('git', ['status', '--porcelain', '--', file], {
       encoding: 'utf8',
-    }).trim().slice(0, 2);
+    })
+      .trim()
+      .slice(0, 2);
   } catch {
     return '??';
   }

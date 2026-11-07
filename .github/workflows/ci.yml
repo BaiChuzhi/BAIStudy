@@ -58,11 +58,10 @@ jobs:
         run: npm run test:unit
 
       - name: Storage contract (ADR-001)
-        # The ADR-001 storage contract is still being implemented, so this
-        # gate reports its state without blocking the build yet. It becomes
-        # blocking the moment the contract lands — flip this to a plain
-        # `run:` once `npm run test:contract` is green.
-        continue-on-error: true
+        # ADR-001 has landed and the contract is green, so this gate blocks.
+        # Acceptance lines for work that is not implemented yet are reported
+        # as PENDING in the output — never silently skipped — and only a
+        # real FAIL fails the build.
         run: npm run test:contract
 
   # ---------------------------------------------------------------------
@@ -86,6 +85,7 @@ jobs:
           - modes
           - game
           - storage
+          - banner
           - features
           - focus
     steps:
