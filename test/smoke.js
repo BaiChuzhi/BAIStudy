@@ -133,6 +133,7 @@ app.whenReady().then(async () => {
     null
   `, 2300);
   await run('18-dark-hub', "App.go('hub')", 900);
+  await run('18b-dark-lobby', "App.go('lobby')", 1400);
   await run('19-dark-micro', "App.go('micro'); document.getElementById('micro-go').click()", 900);
   await run('20-dark-companion', "App.go('companion')", 900);
 

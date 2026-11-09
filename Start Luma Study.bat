@@ -14,8 +14,10 @@ set "ICON=%~dp0assets\img\icon.ico"
 
 if not exist "%ELECTRON_EXE%" goto INSTALL
 
+rem Extra args are forwarded to Electron, e.g.
+rem     "Start Luma Study.bat" --remote-debugging-port=9223
 :LAUNCH
-start "" "%ELECTRON_EXE%" "%CD%"
+start "" "%ELECTRON_EXE%" "%CD%" %*
 exit /b 0
 
 :INSTALL

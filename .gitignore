@@ -64,3 +64,12 @@ Desktop.ini
 .workbuddy/logs/
 .workbuddy/*.json
 .workbuddy/*.db
+# Originals captured before watermark removal (see memory/2026-11-09.md).
+.workbuddy/backup-assets/
+# Frames / shots pulled out of the mascot video while keying it.
+.workbuddy/tmp-preview/
+
+# ---- source material ----------------------------------------------------
+# The four raw AI-generated sheets. Only the processed output under
+# assets/lobby/ ships with the app; keep the heavy originals local.
+素材/

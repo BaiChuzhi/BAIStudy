@@ -93,14 +93,14 @@ app.whenReady().then(async () => {
       nav: window.Luma.list({ surface: 'nav' }).map(function (m) { return m.id; }),
     })`);
     const expectIds = [
-      'home', 'hub', 'study', 'micro', 'focus', 'play', 'companion', 'stats', 'settings',
+      'home', 'hub', 'lobby', 'study', 'micro', 'focus', 'play', 'companion', 'stats', 'settings',
       'credential', 'bootcamp', 'challenge', 'blended', 'flipped', 'pbl', 'competency', 'scenario', 'media',
       'studio', 'import', 'lesson', 'live', 'dictation', 'contrast',
     ];
-    check('kernel registers 24 modules', reg.ids.length === 24 && !reg.dup,
+    check('kernel registers 25 modules', reg.ids.length === 25 && !reg.dup,
       reg.ids.join(','));
     check('registry ids match the contract', expectIds.every((id) => reg.ids.includes(id)));
-    check('nav surface has 9 entries', reg.nav.length === 9, reg.nav.join(','));
+    check('nav surface has 10 entries', reg.nav.length === 10, reg.nav.join(','));
     check('every module declares mount+unmount',
       await read(`window.Luma.list().every(function (m) { return typeof m.mount === 'function' && typeof m.unmount === 'function'; })`));
 
@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
       badge: (document.querySelector('[data-badge="study"]') || {}).textContent,
       badgeVisible: document.querySelector('[data-badge="study"]') && !document.querySelector('[data-badge="study"]').hidden,
     })`);
-    check('nav renders 9 items', nav.items === 9, 'items=' + nav.items);
+    check('nav renders 10 items', nav.items === 10, 'items=' + nav.items);
     check('nav has 4 group captions', nav.captions === 4, 'captions=' + nav.captions);
     check('study badge shows due count', nav.badgeVisible && nav.badge === '28', 'badge=' + nav.badge);
     await shot('mod-01-home');

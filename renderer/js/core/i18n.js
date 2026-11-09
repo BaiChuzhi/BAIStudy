@@ -18,6 +18,7 @@
       'nav.stats': 'Progress',
       'nav.settings': 'Settings',
       'nav.hub': 'Learn Hub',
+      'nav.lobby': 'Game Lobby',
       'nav.micro': 'Micro',
       'nav.companion': 'Companion',
       'nav.group.learn': 'Learn',
@@ -93,7 +94,8 @@
 
       'hub.eyebrow': 'Learning Hub',
       'hub.title': 'Every way to learn, one garden',
-      'hub.subtitle': '{live} live · {beta} in beta · {soon} on the roadmap — {total} capabilities in total',
+      'hub.subtitle':
+        '{live} live · {beta} in beta · {soon} on the roadmap — {total} capabilities in total',
       'hub.search': 'Search capabilities…',
       'hub.noMatch': 'Nothing matches that search yet',
       'hub.status.live': 'Live',
@@ -105,6 +107,86 @@
       'hub.filterAll': 'Everything',
       'hub.filterAvailable': 'Available · {n}',
       'hub.filterPlanned': 'Planned · {n}',
+
+      'lobby.eyebrow': 'GAME LOBBY',
+      'lobby.title': 'Game Lobby',
+      'lobby.lede': 'Hand today’s material to a game and let it ask the questions.',
+      'lobby.streak': 'Streak',
+      'lobby.focus': 'Focus today',
+      'lobby.reviewed': 'Reviewed',
+      'lobby.unit.day': 'days',
+      'lobby.unit.min': 'min',
+      'lobby.unit.card': 'cards',
+      'lobby.unit.times': 'runs',
+      'lobby.unit.point': 'pts',
+      'lobby.cta': 'Start learning',
+      'lobby.enter': 'Enter',
+      'lobby.soundOn': 'Sound on',
+      'lobby.soundOff': 'Sound off',
+      'lobby.rail.label': 'Sections',
+      'lobby.rail.home': 'Home',
+      'lobby.rail.hub': 'Learn',
+      'lobby.rail.lobby': 'Games',
+      'lobby.rail.stats': 'Progress',
+      'lobby.rail.settings': 'Settings',
+      'lobby.tool.settings': 'Settings',
+      'lobby.tool.sound': 'Sound',
+      'lobby.tool.tasks': 'Goals',
+      'lobby.tool.help': 'Controls',
+      'lobby.type.play': 'WORDS',
+      'lobby.type.study': 'MEMORY',
+      'lobby.type.dictation': 'LISTENING',
+      'lobby.type.scenario': 'SPEAKING',
+      'lobby.type.challenge': 'WEEKLY',
+      'lobby.type.micro': 'SNACK',
+      'lobby.card.play.name': 'Word Garden',
+      'lobby.card.play.kicker': 'WORD GARDEN',
+      'lobby.card.play.desc':
+        'Words you owe review fall into the garden — catch them, keep the combo, grow the row.',
+      'lobby.card.play.time': '~5 min',
+      'lobby.card.play.level': 'Advanced',
+      'lobby.card.study.name': 'Flashcards',
+      'lobby.card.study.kicker': 'FLASHCARDS',
+      'lobby.card.study.desc':
+        'Queued by the forgetting curve; today’s cards are waiting to be turned.',
+      'lobby.card.study.time': '~8 min',
+      'lobby.card.study.level': 'Daily',
+      'lobby.card.dictation.name': 'Dictation',
+      'lobby.card.dictation.kicker': 'DICTATION',
+      'lobby.card.dictation.desc':
+        'Hear a line, write a line — misses are filed as mistakes automatically.',
+      'lobby.card.dictation.time': '~6 min',
+      'lobby.card.dictation.level': 'Advanced',
+      'lobby.card.scenario.name': 'Scenarios',
+      'lobby.card.scenario.kicker': 'SCENARIOS',
+      'lobby.card.scenario.desc':
+        'Cards dropped into a dialogue: memory forms once you actually use them.',
+      'lobby.card.scenario.time': '~10 min',
+      'lobby.card.scenario.level': 'Challenge',
+      'lobby.card.challenge.name': 'Weekly Challenge',
+      'lobby.card.challenge.kicker': 'WEEKLY CHALLENGE',
+      'lobby.card.challenge.desc': 'One set of goals a week, measured against last week’s you.',
+      'lobby.card.challenge.time': '~12 min',
+      'lobby.card.challenge.level': 'Challenge',
+      'lobby.card.micro.name': 'Micro Burst',
+      'lobby.card.micro.kicker': 'MICRO BURST',
+      'lobby.card.micro.desc': 'A 3–10 minute session — one round fits in a bus stop.',
+      'lobby.card.micro.time': '3–10 min',
+      'lobby.card.micro.level': 'Light',
+      'lobby.stat.length': 'Length',
+      'lobby.stat.level': 'Difficulty',
+      'lobby.stat.best': 'Best',
+      'lobby.stat.due': 'Due',
+      'lobby.stat.today': 'Today',
+      'lobby.panel.eyebrow': 'GAME ENTRY',
+      'lobby.panel.start': 'Start game',
+      'lobby.panel.detail': 'Details',
+      'lobby.panel.collapse': 'Hide details',
+      'lobby.detail.next': 'NEXT UP',
+      'lobby.help.eyebrow': 'CONTROLS',
+      'lobby.help.title': 'Controls',
+      'lobby.help.desc':
+        'Esc closes a panel, Tab moves between buttons, and Enter starts today’s session when nothing else is focused.',
 
       'micro.eyebrow': 'Micro Learning',
       'micro.title': 'A tiny session, right now',
@@ -143,8 +225,10 @@
       'comp.ask': 'Ask',
       'comp.askEmpty': 'Ask anything — I’ll search your own decks first.',
       'comp.askNone': 'Nothing in your decks matches “{q}” yet. Add a card and it will live here.',
-      'comp.askNote': 'Searched your local decks · {n} hit(s) · real dialogue arrives with the model backend',
-      'comp.askHint': 'Local search over your decks. Conversational tutoring ships with the AI roadmap.',
+      'comp.askNote':
+        'Searched your local decks · {n} hit(s) · real dialogue arrives with the model backend',
+      'comp.askHint':
+        'Local search over your decks. Conversational tutoring ships with the AI roadmap.',
 
       'study.title': 'Study',
       'study.subtitle': 'Your decks, reviewed at the right moment.',
@@ -319,12 +403,16 @@
       'settings.data': 'Data',
       'settings.export': 'Export data',
       'settings.reset': 'Reset everything',
-      'settings.resetBody': 'All decks, cards, sessions, notes and goals will be deleted. This cannot be undone.',
-      'settings.resetBodyDamaged': 'Resetting will overwrite it with the factory seed. The damaged original is kept at {file}.',
-      'settings.resetBodyDamagedNoFile': 'Resetting will overwrite it with the factory seed. The damaged original is kept as an archive next to your data file.',
+      'settings.resetBody':
+        'All decks, cards, sessions, notes and goals will be deleted. This cannot be undone.',
+      'settings.resetBodyDamaged':
+        'Resetting will overwrite it with the factory seed. The damaged original is kept at {file}.',
+      'settings.resetBodyDamagedNoFile':
+        'Resetting will overwrite it with the factory seed. The damaged original is kept as an archive next to your data file.',
       'settings.resetDamagedTitle': 'The save is damaged — start over?',
       'settings.about': 'About',
-      'settings.aboutBody': 'A calm desktop study app: spaced flashcards, a 30-minute lock, and a small game that grows with what you learn.',
+      'settings.aboutBody':
+        'A calm desktop study app: spaced flashcards, a 30-minute lock, and a small game that grows with what you learn.',
       'settings.version': 'Version',
       'settings.store': 'Data file',
       'settings.tips': 'Tips',
@@ -358,32 +446,41 @@
       'toast.bgFailed': 'Could not read that image',
 
       /* ---- storage: the messages the domain layer speaks ---- */
-      'store.corrupt': 'Your save file was damaged. A copy of it was kept as {file} and nothing was overwritten.',
+      'store.corrupt':
+        'Your save file was damaged. A copy of it was kept as {file} and nothing was overwritten.',
       'store.recovered': 'Your save was restored from the backup {file}.',
       'store.saveFailed': 'Save failed: {error}',
-      'store.writeBlocked': 'Your save is protected: nothing is written until you restore a backup or reset the app.',
-      'store.future': 'This save was written by a newer version of Luma Study. It was left untouched — please update the app.',
-      'store.shapeInvalid': 'Your save file has an unexpected shape ({error}). It was left untouched.',
+      'store.writeBlocked':
+        'Your save is protected: nothing is written until you restore a backup or reset the app.',
+      'store.future':
+        'This save was written by a newer version of Luma Study. It was left untouched — please update the app.',
+      'store.shapeInvalid':
+        'Your save file has an unexpected shape ({error}). It was left untouched.',
       'store.readFailed': 'Your save file could not be read ({error}). Nothing was changed.',
 
       /* ---- storage: the persistent save-health indicator ---- */
       'store.health.title': 'Save health',
       'store.health.recoveredTitle': 'Save restored from a backup',
-      'store.health.recoveredBody': 'Your data came from a backup rather than from the file on disk. Check it holds what you expect before you keep working.',
+      'store.health.recoveredBody':
+        'Your data came from a backup rather than from the file on disk. Check it holds what you expect before you keep working.',
       'store.health.recoveredFile': 'Restored from {file}',
       'store.health.corruptTitle': 'Save damaged — writing is paused',
-      'store.health.corruptBody': 'The damaged file was kept as evidence. Nothing is written until you restore a backup or reset Luma.',
+      'store.health.corruptBody':
+        'The damaged file was kept as evidence. Nothing is written until you restore a backup or reset Luma.',
       'store.health.corruptFile': 'Kept at {file}',
       'store.health.futureTitle': 'Save from a newer version',
-      'store.health.futureBody': 'This save was written by a newer Luma, so it was left untouched and nothing is written. Update the app, then open it again.',
+      'store.health.futureBody':
+        'This save was written by a newer Luma, so it was left untouched and nothing is written. Update the app, then open it again.',
       'store.health.errorTitle': 'Save could not be read',
-      'store.health.errorBody': 'The save file could not be read ({error}). Nothing is written until you restore a backup or reset Luma.',
+      'store.health.errorBody':
+        'The save file could not be read ({error}). Nothing is written until you restore a backup or reset Luma.',
       'store.health.actionRestore': 'Restore from backup',
       'store.health.actionData': 'Open data settings',
       'store.health.dismiss': 'Dismiss this notice',
       'store.health.showItemLabel': 'Show {file} in the file manager',
       'store.health.showItemFailed': 'Could not show the file in the file manager ({error}).',
-      'store.health.showItemUnavailable': 'This build cannot show the file in the file manager yet.',
+      'store.health.showItemUnavailable':
+        'This build cannot show the file in the file manager yet.',
       'store.health.status.ok': 'Healthy',
       'store.health.status.missing': 'No save yet',
       'store.health.status.recovered': 'Restored from backup',
@@ -405,10 +502,12 @@
       'store.backups.kindCorrupt': 'Damaged copy',
       'store.backups.meta': '{size} · {time}',
       'store.backups.restoreConfirm': 'Restore this backup?',
-      'store.backups.restoreBody': '{file} will become your current save. The backup itself is kept, but the save you have now is replaced.',
+      'store.backups.restoreBody':
+        '{file} will become your current save. The backup itself is kept, but the save you have now is replaced.',
       'store.backups.restoreOk': 'Restored from {file}',
       'store.backups.restoreFail': 'Restore failed: {error}',
-      'store.backups.protected': 'Restoring is paused while a save from a newer Luma is on disk — update the app first.',
+      'store.backups.protected':
+        'Restoring is paused while a save from a newer Luma is on disk — update the app first.',
 
       /* ---- window controls (screen reader labels) ---- */
       'win.minimize': 'Minimize',
@@ -428,7 +527,8 @@
       'cred.wall': 'Certificate wall',
       'cred.wallCount': '{n} issued',
       'cred.wallEmpty': 'No certificates yet',
-      'cred.wallHint': 'Mastery is recalculated from every review, so there is nothing to mark by hand.',
+      'cred.wallHint':
+        'Mastery is recalculated from every review, so there is nothing to mark by hand.',
       'cred.issue': 'Issue certificate',
       'cred.view': 'Open',
       'cred.need': '{n}% to go',
@@ -463,7 +563,8 @@
       'boot.how1': 'Each day has a minute target, and focus sessions count automatically.',
       'boot.how2': 'A missed day stays open as a catch-up day, so nothing is lost.',
       'boot.how3': 'Finish the sprint to get a report and keep the streak alive.',
-      'boot.setupHint': 'Minutes are read from your focus sessions, so there is nothing to log by hand.',
+      'boot.setupHint':
+        'Minutes are read from your focus sessions, so there is nothing to log by hand.',
       'boot.dayOf': 'Day {n} of {total}',
       'boot.targetMin': '{n} min a day',
       'boot.streak': '{n}-day streak',
@@ -502,7 +603,8 @@
       'chal.deck': 'Which cards?',
       'chal.allDecks': 'All decks',
       'chal.start': 'Start the run',
-      'chal.startHint': 'A wrong answer is not a penalty. The word goes back into your review queue.',
+      'chal.startHint':
+        'A wrong answer is not a penalty. The word goes back into your review queue.',
       'chal.notEnough': 'Add at least 3 cards to run a challenge',
       'chal.weekBoard': 'This week',
       'chal.weekRuns': '{n} runs',
@@ -535,7 +637,8 @@
       'blend.title': 'Blended learning',
       'blend.subtitle': 'Online review and offline focus, interleaved into one schedule for today.',
       'blend.buildTitle': 'Build today schedule',
-      'blend.buildHint': 'Blocks are sized from how many cards are actually due, so the plan matches the workload.',
+      'blend.buildHint':
+        'Blocks are sized from how many cards are actually due, so the plan matches the workload.',
       'blend.dueNow': '{n} cards due now',
       'blend.deck': 'Which cards?',
       'blend.allDecks': 'All decks',
@@ -546,8 +649,10 @@
       'blend.built': 'Today plan is ready',
       'blend.whyTitle': 'Why alternate',
       'blend.why1': 'Recognition work first: bring the cards back to mind while they are fresh.',
-      'blend.why2': 'Then a quiet focus block to write, solve or read without the screen asking for attention.',
-      'blend.why3': 'Repeat two or three times. The switching itself is what keeps a long session bearable.',
+      'blend.why2':
+        'Then a quiet focus block to write, solve or read without the screen asking for attention.',
+      'blend.why3':
+        'Repeat two or three times. The switching itself is what keeps a long session bearable.',
       'blend.todayTitle': 'Today schedule',
       'blend.progress': '{done} of {total} blocks',
       'blend.blocks': '{n} blocks',
@@ -566,17 +671,20 @@
       /* ---- phase 2 · flipped classroom ---- */
       'flip.eyebrow': 'Flipped',
       'flip.title': 'Flipped classroom',
-      'flip.subtitle': 'Meet the material first, bring questions to class time, and let the class feed your reviews.',
+      'flip.subtitle':
+        'Meet the material first, bring questions to class time, and let the class feed your reviews.',
       'flip.newPack': 'New pre-class pack',
       'flip.packSize': '{n} cards per pack',
       'flip.deck': 'Which cards?',
       'flip.allDecks': 'All decks',
       'flip.create': 'Create pre-class pack',
-      'flip.createHint': 'The pack snapshots five cards, so it stays stable even if you edit the deck.',
+      'flip.createHint':
+        'The pack snapshots five cards, so it stays stable even if you edit the deck.',
       'flip.howTitle': 'How a pack runs',
       'flip.how1': 'Preview: look at each card without grading it.',
       'flip.how2': 'Questions: mark what is unclear and write it down.',
-      'flip.how3': 'Class: review those cards with your questions in sight, graded into your schedule.',
+      'flip.how3':
+        'Class: review those cards with your questions in sight, graded into your schedule.',
       'flip.history': 'Finished packs',
       'flip.questionsShort': 'questions',
       'flip.notEnough': 'Add at least 3 cards first',
@@ -589,7 +697,8 @@
       'flip.confused': 'Not clear yet',
       'flip.previewHint': 'No score here. The point is to notice what you do not know.',
       'flip.questionsTitle': 'Bring your questions',
-      'flip.questionsSub': 'Write down what you want answered. These stay visible during the class session.',
+      'flip.questionsSub':
+        'Write down what you want answered. These stay visible during the class session.',
       'flip.yourQuestions': 'Your questions',
       'flip.questionsHint': 'Up to five',
       'flip.questionPlaceholder': 'What is still unclear?',
@@ -661,7 +770,8 @@
       /* ---- phase 2 · competency ---- */
       'cpt.eyebrow': 'Competency',
       'cpt.title': 'Competency-based learning',
-      'cpt.subtitle': 'Skills instead of seat time: a skill is a deck, and mastery decides the level.',
+      'cpt.subtitle':
+        'Skills instead of seat time: a skill is a deck, and mastery decides the level.',
       'cpt.overall': '{n}% ready',
       'cpt.graph': 'Skill graph',
       'cpt.competentCount': '{n} of {total} at target',
@@ -693,7 +803,8 @@
       /* ---- phase 2 · scenario ---- */
       'scen.eyebrow': 'Scenarios',
       'scen.title': 'Scenario practice',
-      'scen.subtitle': 'A short scripted exchange. You produce the words from your own deck, from memory.',
+      'scen.subtitle':
+        'A short scripted exchange. You produce the words from your own deck, from memory.',
       'scen.played': '{n} runs',
       'scen.deck': 'Which words?',
       'scen.allDecks': 'All decks',
@@ -720,7 +831,8 @@
       'scen.doneTitle': '{name} finished',
       'scen.doneSub': '{c} of {total} words produced correctly.',
       'scen.doneHint': 'Anything you missed is already back in your review queue.',
-      'scen.frameNote': 'The lines set the scene and the rhythm; the words come from your own deck.',
+      'scen.frameNote':
+        'The lines set the scene and the rhythm; the words come from your own deck.',
       'scen.again': 'Run it again',
 
       /* ---- phase 2 · media ---- */
@@ -777,7 +889,8 @@
 
       'studio.eyebrow': 'Studio',
       'studio.title': 'Make it yours',
-      'studio.subtitle': 'Background, accent, corners — and the defaults every learning mode starts from.',
+      'studio.subtitle':
+        'Background, accent, corners — and the defaults every learning mode starts from.',
       'studio.tabLook': 'Look',
       'studio.tabModes': 'Modes',
       'studio.tabScenes': 'Presets',
@@ -795,10 +908,12 @@
       'studio.resetLook': 'Reset look',
       'studio.resetModule': 'Reset',
       'studio.resetDone': 'Back to defaults',
-      'studio.learnHint': 'These are starting values for each mode. You can still change them inside the module while you work.',
+      'studio.learnHint':
+        'These are starting values for each mode. You can still change them inside the module while you work.',
       'studio.sceneHint': 'A preset sets background, accent, corners and density in one click.',
       'studio.resetAll': 'Reset everything',
-      'studio.resetAllHint': 'Appearance and every mode default go back to factory values. Cards, reviews and projects stay.',
+      'studio.resetAllHint':
+        'Appearance and every mode default go back to factory values. Cards, reviews and projects stay.',
       'studio.applied': 'Applied',
 
       'ap.theme': 'Theme',
@@ -856,7 +971,8 @@
       'imp.sampleMd': 'Sample notes',
       'imp.sampleCsv': 'Sample table',
       'imp.paste': 'Or paste text',
-      'imp.pasteHint': 'Paste your material here — headings become lessons, bold words become terms.',
+      'imp.pasteHint':
+        'Paste your material here — headings become lessons, bold words become terms.',
       'imp.parse': 'Read the material',
       'imp.preview': 'What was found',
       'imp.empty': 'Nothing read yet',
@@ -880,7 +996,8 @@
       'imp.deckName': 'Deck name',
       'imp.commit': 'Add to my library',
       'imp.done': 'Material added',
-      'imp.reportLine': '{cards} cards added · {lessons} lessons created · {skipped} skipped as duplicates',
+      'imp.reportLine':
+        '{cards} cards added · {lessons} lessons created · {skipped} skipped as duplicates',
       'imp.reportDeck': 'Deck: {deck}',
       'imp.parseError': 'Could not read that file',
       'imp.exportTitle': 'Export',
@@ -909,7 +1026,8 @@
       'lesson.library': 'Lesson library',
       'lesson.noLessons': 'No lessons yet. Import material, or generate a demo from a deck.',
       'lesson.empty': 'Nothing to play yet',
-      'lesson.emptyHint': 'Generate a narrated demo from any deck, or import material to build lessons.',
+      'lesson.emptyHint':
+        'Generate a narrated demo from any deck, or import material to build lessons.',
       'lesson.buildDemo': 'Build a demo from a deck',
       'lesson.demoBuilt': 'Demo lesson created',
       'lesson.noDeck': 'Add a card first',
@@ -939,7 +1057,8 @@
       'live.localNote': 'No model and no network: the teacher only knows the words in your decks.',
       'live.agendaTitle': 'Agenda',
       'live.agenda1': 'Opening: the topic and what you will cover.',
-      'live.agenda2': 'Teaching: the teacher writes each word on the whiteboard while the transcript fills up.',
+      'live.agenda2':
+        'Teaching: the teacher writes each word on the whiteboard while the transcript fills up.',
       'live.agenda3': 'Poll: one quick question in the middle of the class.',
       'live.agenda4': 'Q&A: ask anything; the teacher answers from your cards and keeps a record.',
       'live.pastSessions': 'Past sessions',
@@ -948,7 +1067,8 @@
       'live.end': 'End the class',
       'live.board': 'Whiteboard',
       'live.hello': 'Good to see you. Today we will work through a short set of words together.',
-      'live.agendaLine': 'We have {n} words on the board. I will write each one, then we will do a poll and take questions.',
+      'live.agendaLine':
+        'We have {n} words on the board. I will write each one, then we will do a poll and take questions.',
       'live.pollAsk': 'Quick poll before we continue.',
       'live.pollQ': 'What does "{q}" mean?',
       'live.pollRight': 'Correct.',
@@ -1063,6 +1183,7 @@
       'nav.stats': '进度',
       'nav.settings': '设置',
       'nav.hub': '学习中心',
+      'nav.lobby': '游戏大厅',
       'nav.micro': '微学习',
       'nav.companion': '学伴',
       'nav.group.learn': '学习',
@@ -1150,6 +1271,82 @@
       'hub.filterAll': '全部',
       'hub.filterAvailable': '可用 · {n}',
       'hub.filterPlanned': '规划中 · {n}',
+
+      'lobby.eyebrow': 'GAME LOBBY',
+      'lobby.title': '游戏大厅',
+      'lobby.lede': '把今天学的知识点，交给一场游戏来复习。',
+      'lobby.streak': '连续打卡',
+      'lobby.focus': '今日专注',
+      'lobby.reviewed': '今日复习',
+      'lobby.unit.day': '天',
+      'lobby.unit.min': '分钟',
+      'lobby.unit.card': '张',
+      'lobby.unit.times': '次',
+      'lobby.unit.point': '分',
+      'lobby.cta': '开始学习',
+      'lobby.enter': '进入游戏',
+      'lobby.soundOn': '已开启声音',
+      'lobby.soundOff': '已静音',
+      'lobby.rail.label': '主导航',
+      'lobby.rail.home': '首页',
+      'lobby.rail.hub': '学习',
+      'lobby.rail.lobby': '游戏',
+      'lobby.rail.stats': '战绩',
+      'lobby.rail.settings': '设置',
+      'lobby.tool.settings': '设置',
+      'lobby.tool.sound': '音量',
+      'lobby.tool.tasks': '任务',
+      'lobby.tool.help': '帮助',
+      'lobby.type.play': '词汇',
+      'lobby.type.study': '记忆',
+      'lobby.type.dictation': '听写',
+      'lobby.type.scenario': '口语',
+      'lobby.type.challenge': '每周',
+      'lobby.type.micro': '碎片',
+      'lobby.card.play.name': '词语花园',
+      'lobby.card.play.kicker': 'WORD GARDEN',
+      'lobby.card.play.desc': '待复习的词会掉进花园，边接边记，连击越高长得越快。',
+      'lobby.card.play.time': '约 5 分钟',
+      'lobby.card.play.level': '进阶',
+      'lobby.card.study.name': '记忆卡片',
+      'lobby.card.study.kicker': 'FLASHCARDS',
+      'lobby.card.study.desc': '按遗忘曲线排队，今天到期的卡片在这里等你翻牌。',
+      'lobby.card.study.time': '约 8 分钟',
+      'lobby.card.study.level': '日常',
+      'lobby.card.dictation.name': '听写训练',
+      'lobby.card.dictation.kicker': 'DICTATION',
+      'lobby.card.dictation.desc': '听一句写一句，拼错的词会被自动收进错题。',
+      'lobby.card.dictation.time': '约 6 分钟',
+      'lobby.card.dictation.level': '进阶',
+      'lobby.card.scenario.name': '情境对话',
+      'lobby.card.scenario.kicker': 'SCENARIOS',
+      'lobby.card.scenario.desc': '把卡片放进对话里，真正用上一次，才算记住。',
+      'lobby.card.scenario.time': '约 10 分钟',
+      'lobby.card.scenario.level': '挑战',
+      'lobby.card.challenge.name': '周挑战',
+      'lobby.card.challenge.kicker': 'WEEKLY CHALLENGE',
+      'lobby.card.challenge.desc': '一周一组目标，和上周的自己比一比。',
+      'lobby.card.challenge.time': '约 12 分钟',
+      'lobby.card.challenge.level': '挑战',
+      'lobby.card.micro.name': '微学习',
+      'lobby.card.micro.kicker': 'MICRO BURST',
+      'lobby.card.micro.desc': '3 到 10 分钟的小会话，等车的工夫就能过一轮。',
+      'lobby.card.micro.time': '3–10 分钟',
+      'lobby.card.micro.level': '轻松',
+      'lobby.stat.length': '时长',
+      'lobby.stat.level': '难度',
+      'lobby.stat.best': '最佳',
+      'lobby.stat.due': '待复习',
+      'lobby.stat.today': '今日',
+      'lobby.panel.eyebrow': '游戏入口',
+      'lobby.panel.start': '开始游戏',
+      'lobby.panel.detail': '查看详情',
+      'lobby.panel.collapse': '收起详情',
+      'lobby.detail.next': '接下来',
+      'lobby.help.eyebrow': '操作说明',
+      'lobby.help.title': '键盘与操作',
+      'lobby.help.desc':
+        'Esc 关闭面板，Tab 在按钮之间移动；没有聚焦任何控件时按 Enter，直接开始今天的学习。',
 
       'micro.eyebrow': '微学习',
       'micro.title': '此刻，来一组小练习',
@@ -1366,10 +1563,12 @@
       'settings.reset': '清空所有数据',
       'settings.resetBody': '所有卡片组、卡片、专注记录、随笔和目标都会被删除，且无法恢复。',
       'settings.resetBodyDamaged': '重置会用出厂种子覆盖它。损坏的原始内容保留在 {file}。',
-      'settings.resetBodyDamagedNoFile': '重置会用出厂种子覆盖它。损坏的原始内容作为归档保留在数据文件旁。',
+      'settings.resetBodyDamagedNoFile':
+        '重置会用出厂种子覆盖它。损坏的原始内容作为归档保留在数据文件旁。',
       'settings.resetDamagedTitle': '存档已损坏——要重新开始吗？',
       'settings.about': '关于',
-      'settings.aboutBody': '一款安静的桌面学习应用：间隔记忆卡片、30 分钟锁机专注，以及一个随学习内容生长的小游戏。',
+      'settings.aboutBody':
+        '一款安静的桌面学习应用：间隔记忆卡片、30 分钟锁机专注，以及一个随学习内容生长的小游戏。',
       'settings.version': '版本',
       'settings.store': '数据文件',
       'settings.tips': '小提示',
@@ -1414,15 +1613,19 @@
       /* ---- 存储层：常驻的存档状态指示 ---- */
       'store.health.title': '存档状态',
       'store.health.recoveredTitle': '存档已从备份恢复',
-      'store.health.recoveredBody': '你的数据来自备份，而不是磁盘上的存档文件。继续之前，请先确认内容符合预期。',
+      'store.health.recoveredBody':
+        '你的数据来自备份，而不是磁盘上的存档文件。继续之前，请先确认内容符合预期。',
       'store.health.recoveredFile': '恢复自 {file}',
       'store.health.corruptTitle': '存档已损坏，写入已暂停',
-      'store.health.corruptBody': '损坏的文件已作为证据保留。在你恢复备份或重置 Luma 之前，不会写入任何内容。',
+      'store.health.corruptBody':
+        '损坏的文件已作为证据保留。在你恢复备份或重置 Luma 之前，不会写入任何内容。',
       'store.health.corruptFile': '保留在 {file}',
       'store.health.futureTitle': '存档来自更新版本',
-      'store.health.futureBody': '这份存档由更新版本的 Luma 写入，已原样保留，也不会被写入。请先升级应用，再重新打开。',
+      'store.health.futureBody':
+        '这份存档由更新版本的 Luma 写入，已原样保留，也不会被写入。请先升级应用，再重新打开。',
       'store.health.errorTitle': '存档无法读取',
-      'store.health.errorBody': '存档文件无法读取（{error}）。在你恢复备份或重置 Luma 之前，不会写入任何内容。',
+      'store.health.errorBody':
+        '存档文件无法读取（{error}）。在你恢复备份或重置 Luma 之前，不会写入任何内容。',
       'store.health.actionRestore': '从备份恢复',
       'store.health.actionData': '打开数据设置',
       'store.health.dismiss': '关闭这条提示',
@@ -1450,7 +1653,8 @@
       'store.backups.kindCorrupt': '损坏件留档',
       'store.backups.meta': '{size} · {time}',
       'store.backups.restoreConfirm': '恢复这份备份？',
-      'store.backups.restoreBody': '{file} 将成为你当前的存档。备份文件本身会保留，但现有的存档会被替换。',
+      'store.backups.restoreBody':
+        '{file} 将成为你当前的存档。备份文件本身会保留，但现有的存档会被替换。',
       'store.backups.restoreOk': '已从 {file} 恢复',
       'store.backups.restoreFail': '恢复失败：{error}',
       'store.backups.protected': '磁盘上有一份更新版本的存档，恢复已暂停——请先升级应用。',
@@ -2100,7 +2304,9 @@
   let lang = 'en';
 
   const I18N = {
-    get lang() { return lang; },
+    get lang() {
+      return lang;
+    },
     setLang(next) {
       lang = dict[next] ? next : 'en';
       document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-CN' : 'en');
@@ -2116,7 +2322,9 @@
       }
       return str;
     },
-    locales() { return lang === 'zh' ? 'zh-CN' : 'en-US'; },
+    locales() {
+      return lang === 'zh' ? 'zh-CN' : 'en-US';
+    },
     languages: [
       { id: 'en', label: 'English', native: 'English' },
       { id: 'zh', label: '中文', native: '简体中文' },

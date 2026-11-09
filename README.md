@@ -7,7 +7,7 @@
 
 - 界面全量中英双语，**默认英文**，设置页切换并长期保留
 - 数据只存在本地，无账号、无联网依赖
-- **16 项可用 · 3 项内测 · 8 项规划**；24 个功能模块
+- **16 项可用 · 3 项内测 · 8 项规划**；25 个功能模块
 - `e2e-modules` 32 + `e2e-programs` 42 + `e2e-studio` 27 + `e2e-modes` 49 + `e2e-game` 36 + `e2e-storage` 77 条断言全绿，存储层契约 112/112、领域层单测 110/110，`smoke` 0 console error
 
 安装位置：`D:\Astudy`
@@ -26,6 +26,13 @@
 
 启动器做三件事：切到应用目录、清掉 `ELECTRON_RUN_AS_NODE`（某些 IDE 会注入，会让 Electron 变成纯 Node 而启动失败）、
 用 `node_modules\electron\dist\electron.exe` 直接拉起应用。**单实例**：重复双击只会把已打开的窗口提到前台。
+
+> 因为单实例只做「提到前台」而不重新加载，**改完代码要先关掉旧窗口再双击**，
+> 否则看到的还是上次那份渲染结果。命令行参数会原样透传，方便挂调试器：
+>
+> ```bash
+> "Start Luma Study.bat" --remote-debugging-port=9222
+> ```
 
 ```bash
 cd /d D:\Astudy
@@ -48,6 +55,8 @@ npm start
 | **按需学习** | 内测 | Companion：想到什么就检索什么，答案带出处卡片 |
 
 学伴目前是**规则版**（`Beta · local edition`），不假装是大模型；真对话辅导在路线图里。
+
+侧边栏还有一个**游戏大厅**（`lobby`）：把散落在各处的练习收进一屏六张卡，卡面数字直接读真实学习数据，详见下文。
 
 ### 第二阶段：九个学习项目（本次交付）
 
@@ -167,7 +176,7 @@ renderer/js/
   domain/    store.js  srs.js  quiz.js  programs.js  prefs.js  curriculum.js
              持久化 · 调度 · 出题 · 项目型状态 · 外观偏好 · 课程/讲义
   catalog.js                                   能力目录（纯数据，唯一"产品真相"）
-  modules/   24 个模块：10 个主界面（nav，含个性化）+ 14 个隐藏项目（hidden，从 Hub 进入）
+  modules/   25 个模块：10 个主界面（nav）+ 14 个隐藏项目（hidden，从 Hub 进入）+ 1 个设置页脚（footer）
   app.js                                       外壳：路由、导航、主题、语言、引导
 ```
 
@@ -220,6 +229,35 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 ---
 
+## 游戏大厅（侧边栏「游戏大厅 / Game Lobby」）
+
+一张沉浸式的入口大厅：进去后侧边栏让位给大厅自己的竖栏，六张金框卡把散落的练习收在一个屏里。
+
+| 卡片 | 去哪（模块 id） | 卡面数字 |
+| --- | --- | --- |
+| 词语花园 | `play`（词语花园，18 关 / 无限 / 每日） | 历史最高分 |
+| 记忆卡片 | `study`（复习模式，带 `deckId` 直达） | 今日到期张数 |
+| 听写训练 | `dictation` | 今日已复习张数 |
+| 情境对话 | `scenario` | 今日练习次数 |
+| 周挑战 | `challenge` | 今日练习次数 |
+| 微学习 | `micro` | 今日练习次数 |
+
+- **数字都是真的**：卡面读 `Store.data.game.best` / `Store.dueTotal()` / `Store.today()`，不是写死的文案；
+- **弹窗只有两个动作**：「开始学习」直接进对应模块，「查看详情」展开 `catalog.js` 里那一条的说明与三步计划，所以介绍不会和实际功能漂移；
+- **「开始学习」按钮**挑第一副有到期卡的卡组进复习，没有到期就走普通复习；
+- 三态齐全（hover 提亮 + 上浮 8px + 金框发光，active 下沉），点击先放大再开面板；`Esc` 关闭、`Tab` 在面板内循环；
+- 右下角吉祥物是**透明 WebM**（绿幕 keying + 往返循环），叠加 CSS 呼吸浮动；视频被系统拦截时退回海报帧，不会留空。
+
+素材在 `assets/lobby/`，是 4 张「AI 生成的平面图」经纯 Node 管线修出来的：
+四边留白裁到画面边界、右下角水印用邻域插值回填、卡框外缘近白像素染回深色（否则九宫格拉伸后卡片顶上会有一条白线）、
+`mascot.mp4` 是 HEVC + 绿幕（Chromium 不解 HEVC），用 `delogo → colorkey → VP9 yuva420p` 转成带 alpha 的 WebM。
+原图备份在 `.workbuddy/backup-assets/`。
+
+布局是**流式**的（`clamp()` 控制间距与边框厚度、字号用固定 px），不是 1920 画布等比缩放——
+桌面窗口默认 1200×780，画布缩放在那个尺寸下正文只剩 7px。样式全部 `lb-*` 前缀，不和 `app.css` 抢类名。
+
+---
+
 ## 专注锁机
 
 `main.js` 里的计时器是**主进程权威**，渲染层刷新或改状态都无法提前结束：
@@ -248,6 +286,7 @@ preload.js                  contextBridge 暴露的 window.luma API
 renderer/
   index.html                应用外壳 + 脚本装配顺序
   css/app.css               设计系统：色板、圆角、浅/深色、各模块样式
+  css/lobby-hall.css        游戏大厅：金框九宫格、三态、流式布局（类名全 `lb-*`）
   js/core/kernel.js         模块注册表 / 事件总线 / 唯一转义实现
   js/core/i18n.js           中英词条（默认 en）
   js/core/ui.js             图标、toast、modal、时间格式化
@@ -258,8 +297,10 @@ renderer/
   js/domain/prefs.js        外观 + 各模式默认值的 schema 与 CSS token 推导
   js/domain/curriculum.js   讲义解析/预览/写入、课程、课时、笔记、课堂记录、易混本
   js/catalog.js             27 项能力目录（双语 + 状态 + 阶段 + 计划）
-  js/modules/*/index.js     24 个功能模块，各自带 manifest
+  js/modules/*/index.js     25 个功能模块，各自带 manifest
+  js/modules/lobby/index.js └ 游戏大厅（id `lobby`）：6 张入口卡、通用弹窗、吉祥物
   js/app.js                 路由 / 导航 / 主题 / 语言 / 引导
+assets/lobby/               大厅素材：bg_lobby / card_frame / btn_frame / mascot（webm + 海报）
 assets/brand/png/           图标 9 档 + 横版/竖版组合
 assets/img/                 插画、关卡背景、icon.ico、生成原图（_brand/）
 tools/lib/png.js            PNG 编解码与像素操作（唯一实现）
@@ -293,7 +334,7 @@ npm run test:contract   # 存储层契约：主进程 + 渲染层 — 112 条
 npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
 npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 77 条
 npm run test:banner     # 存档告警横幅 — 15 条
-npm run test:modules    # 内核/导航/Hub/微学习/学伴/双语 — 32 条
+npm run test:modules    # 内核/导航/Hub/大厅/微学习/学伴/双语 — 32 条
 npm run test:programs   # 第二阶段九项全流程 — 42 条
 npm run test:studio     # 个性化：外观/预设/模式默认值 — 27 条
 npm run test:modes      # 五种新学习方式全流程 — 49 条
@@ -329,3 +370,21 @@ features 14/14，`e2e` 全套 10/10 通过（每个套件的共享 profile 守�
 | `node tools/prepare-assets.js` | 裁掉生成器右下角水印（hero / welcome / 三张关卡） |
 
 两套脚本共用 `tools/lib/png.js`，所以 PNG 编解码在这个仓库里只有一份实现。
+
+### 游戏大厅素材（`assets/lobby/`）
+
+| 素材 | 处理 |
+| --- | --- |
+| `btn_frame` / `card_frame` | 裁掉生成器四周的留白与右下角水印；卡框顶部菱形是凸出边框的，外缘白底回填为 `#0A1321`，否则九宫格拉伸后会出现白边 |
+| `bg_lobby` | 右下角水印用邻域插值回填 |
+| `mascot` | 原片是 **HEVC + 绿幕**（Chromium 不解 HEVC，且没有 alpha）：抠绿→裁掉阴影与水印→VP9 `yuva420p` 输出 `mascot.webm`（`alpha_mode=1`），另出透明首帧 `mascot.png` 作 poster / 兜底 |
+
+吉祥物转码命令（需 ffmpeg）：
+
+```bash
+ffmpeg -i mascot.mp4 -filter_complex \
+  "[0:v]delogo=x=752:y=630:w=196:h=76,colorkey=0x93A874:0.14:0.06,crop=560:620:257:50,scale=400:-2,format=yuva420p,split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1[v]" \
+  -map "[v]" -an -c:v libvpx-vp9 -pix_fmt yuva420p -auto-alt-ref 0 -b:v 0 -crf 36 mascot.webm
+```
+
+`split/reverse/concat` 把 4s 的待机动作接成 8s 首尾同帧的往返循环，避免循环处跳帧。
