@@ -64,6 +64,13 @@
     { id: 'stone', zh: '石灰', en: 'Stone', light: '#f2f2f4', dark: '#111214' },
   ];
 
+  /**
+   * Tint sampled from the built-in wallpaper (`assets/img/wallpaper-glass.jpg`).
+   * Surface tokens are derived from it while the picture is showing, so cards
+   * and inputs sit on the same hue as the backdrop instead of a neutral grey.
+   */
+  const GLASS_BG = { light: '#e9f1fa', dark: '#0c1421' };
+
   const ACCENTS = [
     { id: 'sage', zh: '苔绿', en: 'Sage', hex: '#6f8172' },
     { id: 'clay', zh: '陶土', en: 'Clay', hex: '#b98a72' },
@@ -88,6 +95,7 @@
       label: 'ap.theme',
     },
     { key: 'bg', type: 'bg', def: 'paper', label: 'ap.bg' },
+    { key: 'solidBg', type: 'toggle', def: false, label: 'ap.solidBg' },
     { key: 'bgCustom', type: 'color', def: '#f4f1ea', label: 'ap.bgCustom' },
     { key: 'accent', type: 'accent', def: 'sage', label: 'ap.accent' },
     { key: 'accentCustom', type: 'color', def: '#6f8172', label: 'ap.accentCustom' },
@@ -381,6 +389,9 @@
   }
 
   function bgPair() {
+    // The built-in wallpaper owns the backdrop until "solid background" is on;
+    // the colour swatches below it only take over afterwards.
+    if (!ap('solidBg')) return GLASS_BG;
     const id = ap('bg');
     const custom = ap('bgCustom') || '#f4f1ea';
     if (id === 'custom') {
@@ -502,6 +513,7 @@
     APPEARANCE_SCHEMA,
     MODULES,
     BACKGROUNDS,
+    GLASS_BG,
     ACCENTS,
     RADII,
     SCENES,

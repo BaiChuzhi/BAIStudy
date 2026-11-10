@@ -175,7 +175,7 @@
                 <div class="set-row__hint">${t('settings.backgroundHint')}</div>
               </div>
               <div class="set-row__control" style="display:flex;align-items:center;gap:8px">
-                <span class="bg-thumb" id="bg-thumb" style="background-image:${bg.custom ? `url("${bg.custom}")` : 'none'}"></span>
+                <span class="bg-thumb" id="bg-thumb" style="background-image:url('${bg.custom || '../assets/img/wallpaper-glass.jpg'}')"></span>
                 <button class="btn btn--soft btn--sm" id="bg-pick">${icon('image', 14)} ${t('settings.backgroundPick')}</button>
                 ${bg.custom ? `<button class="btn btn--ghost btn--sm" id="bg-reset">${t('settings.backgroundReset')}</button>` : ''}
               </div>
@@ -395,7 +395,9 @@
         s.background = Object.assign({ custom: '', name: '', dim: 0.58 }, s.background, {
           dim: value,
         });
-        document.getElementById('wallpaper').style.setProperty('--veil', String(value));
+        // Go through applyWallpaper: the veil is theme-scaled for the shipped
+        // wallpaper, so writing --veil directly would fight it while dragging.
+        window.App.applyWallpaper();
         clearTimeout(dimTimer);
         dimTimer = setTimeout(() => window.Store.save(), 300);
       });

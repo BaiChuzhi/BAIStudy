@@ -197,8 +197,8 @@ app
     custom: window.Store.data.settings.background.custom,
   })`);
     check(
-      'resetting the background clears the custom wallpaper',
-      cleared.custom === '' && cleared.body === false && cleared.shell === 'none',
+      'resetting the background falls back to the shipped wallpaper',
+      cleared.custom === '' && cleared.body === true && /wallpaper-glass\.jpg/.test(cleared.shell),
       JSON.stringify(cleared),
     );
 

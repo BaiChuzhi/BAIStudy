@@ -150,6 +150,9 @@ body.has-wallpaper .sidebar {
   background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 82%, transparent) 0%, transparent 100%);
 }
 body.has-wallpaper .nav__item.is-active { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+/* The shipped wallpaper is a composed scene — soften it so its own glass panel
+   never competes with the cards sitting on top. */
+body.wall-stock .wallpaper__img { filter: blur(9px) saturate(0.98); }
 
 /* ------------------------------ title bar ------------------------------ */
 
@@ -2881,6 +2884,39 @@ select.input { appearance: none; background-image: none; cursor: pointer; }
 .studio-color input[type='color']::-webkit-color-swatch-wrapper { padding: 2px; }
 .studio-color input[type='color']::-webkit-color-swatch { border: none; border-radius: 6px; }
 .studio-hex { width: 96px; height: 32px; font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 0.04em; }
+
+/* The colour options belong to "solid background"; while it is off they are
+   shown but inert, so the relationship reads without a tooltip. */
+.bg-gate { transition: opacity 0.2s var(--ease), filter 0.2s var(--ease); }
+.bg-gate.is-off { opacity: 0.45; pointer-events: none; filter: grayscale(0.2); }
+.studio-note--inline { margin: -2px 0 10px; }
+
+/* ---- selected-option frame (assets/img/frame-select.png) --------------
+   Nine-slice, so the corners stay round no matter how wide the button is.
+   Painted on a pseudo-element: border-image on the button itself would eat
+   into its padding and shift the label. Deliberately not applied to `.chip`:
+   those sit in dense grids where the accent fill reads faster than a pale
+   glass outline. */
+.seg__btn { position: relative; }
+
+.seg__btn.is-active::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 8px solid transparent;
+  border-image: url('../../assets/img/frame-select.png') 34 stretch;
+  pointer-events: none;
+}
+
+.sw.is-active .sw__chip::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border: 9px solid transparent;
+  border-image: url('../../assets/img/frame-select.png') 30 stretch;
+  pointer-events: none;
+}
+.sw.is-active .sw__chip { box-shadow: none; }
 
 .studio-row {
   display: grid;

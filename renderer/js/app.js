@@ -15,6 +15,9 @@
 (function () {
   const GROUP_CAPTIONS = ['learn', 'practice', 'reflect', 'system'];
 
+  /** Ships with the app; used until the user picks a picture or goes solid. */
+  const STOCK_WALLPAPER = '../assets/img/wallpaper-glass.jpg';
+
   const state = {
     route: 'home',
     params: {},
@@ -491,20 +494,42 @@
       window.Prefs.apply();
     },
 
-    /** Custom wallpaper: shell backdrop + welcome screen + lock screen. */
+    /**
+     * Backdrop for the shell, welcome screen and lock screen.
+     *
+     * Three states, in priority order:
+     *   1. "solid background" on  → no picture at all, Prefs owns the colour
+     *   2. a picture picked in Settings → that picture, softened by the slider
+     *   3. otherwise → the built-in glass wallpaper that ships with the app
+     *
+     * The stock wallpaper has a veil tuned per theme (the picture is very light,
+     * so a dark UI needs a much heavier wash). The slider still scales it, with
+     * its stock position 0.58 meaning "as designed".
+     */
     applyWallpaper() {
       const bg = window.Store.data.settings.background || {};
-      const custom = bg.custom || '';
-      const dim = typeof bg.dim === 'number' ? bg.dim : 0.58;
+      const solid = Boolean(window.Prefs && window.Prefs.ap('solidBg'));
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const custom = solid ? '' : bg.custom || STOCK_WALLPAPER;
+      const slider = typeof bg.dim === 'number' ? bg.dim : 0.58;
+      const veil = solid
+        ? 0
+        : bg.custom
+          ? slider
+          : Math.min(0.95, Math.max(0, (dark ? 0.84 : 0.3) * (slider / 0.58)));
 
       const layer = document.getElementById('wallpaper');
       const img = document.getElementById('wallpaper-img');
       if (layer && img) {
         layer.style.opacity = custom ? '1' : '0';
-        layer.style.setProperty('--veil', String(dim));
+        layer.style.setProperty('--veil', String(veil));
         img.style.backgroundImage = custom ? `url("${custom}")` : 'none';
       }
       document.body.classList.toggle('has-wallpaper', Boolean(custom));
+      // The stock picture is a composed scene (its own glass panel); blurring it
+      // keeps the light and hue while stopping the panel edge from reading as
+      // another UI surface. A user's photo keeps the light blur it had before.
+      document.body.classList.toggle('wall-stock', Boolean(custom) && !bg.custom);
 
       const lockBg = document.getElementById('lock-bg');
       if (lockBg) lockBg.style.backgroundImage = custom ? `url("${custom}")` : '';
@@ -569,6 +594,10 @@
     syncLanguageChrome();
     renderSaveBanner();
     window.FocusLock.init();
+
+    // Theme and "solid background" both change how the backdrop reads, and both
+    // land as `prefs:applied` — re-derive the veil instead of duplicating rules.
+    window.Luma.bus.on('prefs:applied', () => App.applyWallpaper());
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener('change', () => {

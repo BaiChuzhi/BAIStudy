@@ -114,6 +114,32 @@ app.whenReady().then(async () => {
     /* ---------------------------- 2. background ---------------------------- */
 
     const before = { bg: await cssVar('--bg'), accent: await cssVar('--accent') };
+    check(
+      'the shipped wallpaper owns the backdrop by default',
+      before.bg.toLowerCase() === '#e9f1fa',
+      before.bg,
+    );
+    check(
+      'the colour swatches are gated while the wallpaper is showing',
+      await read(`document.querySelector('.bg-gate').classList.contains('is-off')`),
+    );
+    check(
+      'the solid-background switch starts off',
+      await read(`!document.getElementById('solid-bg').classList.contains('is-on')`),
+    );
+    await click('#solid-bg');
+    await wait(500);
+    const solid = await read(`({
+      open: !document.querySelector('.bg-gate').classList.contains('is-off'),
+      stored: window.Store.data.settings.appearance.solidBg,
+      wallOpacity: document.getElementById('wallpaper').style.opacity,
+    })`);
+    check(
+      'the switch unlocks the swatches and hides the picture',
+      solid.open === true && solid.stored === true && solid.wallOpacity === '0',
+      JSON.stringify(solid),
+    );
+
     await click('[data-ap="bg"][data-val="sand"]');
     await wait(500);
     const sand = await read(`({

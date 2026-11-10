@@ -61,6 +61,7 @@
 
   function lookTab() {
     const bg = P.ap('bg');
+    const solid = Boolean(P.ap('solidBg'));
     const accent = P.ap('accent');
     const theme = P.ap('theme');
 
@@ -71,17 +72,25 @@
             <span class="card__title">${t('studio.bgTitle')}</span>
             <span class="card__hint">${t('studio.bgHint')}</span>
           </div>
-          <div class="sw-row">
-            ${P.BACKGROUNDS.map((b) => swatchBg(b.id, bg === b.id)).join('')}
-            <button class="sw ${bg === 'custom' ? 'is-active' : ''}" data-ap="bg" data-val="custom" title="${t('studio.custom')}">
-              <span class="sw__chip sw__chip--custom" style="background:${P.ap('bgCustom')}"></span>
-              <span class="sw__label">${t('studio.custom')}</span>
-            </button>
+          <div class="studio-row is-switch">
+            <span class="studio-row__label">${t('ap.solidBg')}</span>
+            <button class="switch ${solid ? 'is-on' : ''}" id="solid-bg" role="switch"
+              aria-checked="${solid}" aria-label="${t('ap.solidBg')}"></button>
           </div>
-          <div class="studio-color ${bg === 'custom' ? '' : 'is-dim'}">
-            <input type="color" id="bg-color" value="${P.ap('bgCustom')}" aria-label="${t('ap.bgCustom')}" />
-            <input class="input studio-hex" id="bg-hex" maxlength="7" value="${P.ap('bgCustom')}" />
-            <span class="card__hint">${t('studio.hexHint')}</span>
+          <p class="studio-note studio-note--inline">${t(solid ? 'studio.bgSolidHint' : 'studio.bgGlassHint')}</p>
+          <div class="bg-gate ${solid ? '' : 'is-off'}"${solid ? '' : ' aria-hidden="true"'}>
+            <div class="sw-row">
+              ${P.BACKGROUNDS.map((b) => swatchBg(b.id, bg === b.id)).join('')}
+              <button class="sw ${bg === 'custom' ? 'is-active' : ''}" data-ap="bg" data-val="custom" title="${t('studio.custom')}">
+                <span class="sw__chip sw__chip--custom" style="background:${P.ap('bgCustom')}"></span>
+                <span class="sw__label">${t('studio.custom')}</span>
+              </button>
+            </div>
+            <div class="studio-color ${bg === 'custom' ? '' : 'is-dim'}">
+              <input type="color" id="bg-color" value="${P.ap('bgCustom')}" aria-label="${t('ap.bgCustom')}" />
+              <input class="input studio-hex" id="bg-hex" maxlength="7" value="${P.ap('bgCustom')}" />
+              <span class="card__hint">${t('studio.hexHint')}</span>
+            </div>
           </div>
         </div>
 
@@ -287,6 +296,16 @@
       st.tab = b.dataset.tab;
       render(el);
     };
+
+    // solid background gates the colour swatches below it
+    const solidBtn = el.querySelector('#solid-bg');
+    if (solidBtn) {
+      solidBtn.onclick = () => {
+        P.setAp('solidBg', !P.ap('solidBg'));
+        render(el);
+        window.UI.toast(t('studio.applied'));
+      };
+    }
 
     // appearance chips
     el.querySelectorAll('[data-ap]').forEach((b) => {
