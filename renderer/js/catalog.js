@@ -2,7 +2,7 @@
 
 /**
  * catalog.js — the capability catalog. Single source of truth for every
- * learning capability Luma has or plans, grouped the way the product thinks
+ * learning capability BAIStudy has or plans, grouped the way the product thinks
  * about them. Drives the Learning Hub, the Home module strip and the nav.
  *
  * This is *content data*, not UI chrome, so each entry carries its own
@@ -26,22 +26,38 @@
   const entries = [
     /* ------------------------- AI & tech-driven ------------------------- */
     {
-      id: 'ai-companion', cat: 'ai', icon: 'sparkle', module: 'companion',
-      status: 'beta', phase: 1,
+      id: 'ai-companion',
+      cat: 'ai',
+      icon: 'sparkle',
+      module: 'companion',
+      status: 'beta',
+      phase: 1,
       zh: {
         t: 'AI 学伴',
         d: '基于你的学习数据生成今日计划，随时检索卡片释义；接入大模型后开启对话式辅导。',
-        plan: ['接入大模型，从"检索"升级为真对话辅导', '基于错题记录自动生成个性化讲解', '情绪感知：疲惫时自动切换到轻量任务'],
+        plan: [
+          '接入大模型，从"检索"升级为真对话辅导',
+          '基于错题记录自动生成个性化讲解',
+          '情绪感知：疲惫时自动切换到轻量任务',
+        ],
       },
       en: {
         t: 'AI Companion',
         d: 'Builds your daily plan from real study data and looks up cards on demand; full conversational tutoring arrives with a model backend.',
-        plan: ['Plug in an LLM to upgrade lookup into real dialogue', 'Personal explanations generated from your mistakes', 'Mood-aware: ease off automatically when tired'],
+        plan: [
+          'Plug in an LLM to upgrade lookup into real dialogue',
+          'Personal explanations generated from your mistakes',
+          'Mood-aware: ease off automatically when tired',
+        ],
       },
     },
     {
-      id: 'ai-classroom', cat: 'ai', icon: 'graduation', module: 'live',
-      status: 'beta', phase: 3,
+      id: 'ai-classroom',
+      cat: 'ai',
+      icon: 'graduation',
+      module: 'live',
+      status: 'beta',
+      phase: 3,
       zh: {
         t: '全 AI 守护课堂',
         d: '一节会开课的本地课堂：实时白板、随堂测、答疑与自动课堂笔记。',
@@ -50,12 +66,20 @@
       en: {
         t: 'AI Guardian Classroom',
         d: 'A class that actually runs: live whiteboard, a poll in the middle, Q&A and automatic notes.',
-        plan: ['Plug in a model to host and follow up', 'A classmate voice to discuss with', 'Session replay and transcript export'],
+        plan: [
+          'Plug in a model to host and follow up',
+          'A classmate voice to discuss with',
+          'Session replay and transcript export',
+        ],
       },
     },
     {
-      id: 'micro', cat: 'ai', icon: 'timer', module: 'micro',
-      status: 'live', phase: 1,
+      id: 'micro',
+      cat: 'ai',
+      icon: 'timer',
+      module: 'micro',
+      status: 'live',
+      phase: 1,
       zh: {
         t: '微学习 / 短格式学习',
         d: '3 / 5 / 10 分钟的短会话，把等待与碎片时间变成一次小型复习。',
@@ -68,22 +92,38 @@
       },
     },
     {
-      id: 'scenario', cat: 'ai', icon: 'bulb', module: 'scenario',
-      status: 'live', phase: 2,
+      id: 'scenario',
+      cat: 'ai',
+      icon: 'bulb',
+      module: 'scenario',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '模拟 / 情境学习',
         d: '把卡片放进对话与情景剧本里，在"用"的场景中完成记忆。',
-        plan: ['角色扮演对话训练（点餐 / 问路 / 面试）', '情境剧本由卡片自动改编', '情境完成度计入掌握度'],
+        plan: [
+          '角色扮演对话训练（点餐 / 问路 / 面试）',
+          '情境剧本由卡片自动改编',
+          '情境完成度计入掌握度',
+        ],
       },
       en: {
         t: 'Scenario & Simulation',
         d: 'Drops your cards into dialogues and role-plays so memory forms through use.',
-        plan: ['Role-play drills (ordering, directions, interviews)', 'Scripts auto-adapted from your decks', 'Scenario performance feeds mastery'],
+        plan: [
+          'Role-play drills (ordering, directions, interviews)',
+          'Scripts auto-adapted from your decks',
+          'Scenario performance feeds mastery',
+        ],
       },
     },
     {
-      id: 'video', cat: 'ai', icon: 'image', module: 'lesson',
-      status: 'live', phase: 3,
+      id: 'video',
+      cat: 'ai',
+      icon: 'image',
+      module: 'lesson',
+      status: 'live',
+      phase: 3,
       zh: {
         t: '视频演示课',
         d: '带章节、检查点与时间轴笔记的演示课：讲解是被"播放"出来的，不是被"翻"出来的。',
@@ -92,12 +132,20 @@
       en: {
         t: 'Video Lessons',
         d: 'Demonstrations with chapters, checkpoints and notes on a timeline — you play them, not flip them.',
-        plan: ['Two-way binding with local video files', 'Checkpoints that spawn quick checks', 'One-click export of the deck as notes'],
+        plan: [
+          'Two-way binding with local video files',
+          'Checkpoints that spawn quick checks',
+          'One-click export of the deck as notes',
+        ],
       },
     },
     {
-      id: 'dictation', cat: 'ai', icon: 'mic', module: 'dictation',
-      status: 'live', phase: 3,
+      id: 'dictation',
+      cat: 'ai',
+      icon: 'mic',
+      module: 'dictation',
+      status: 'live',
+      phase: 3,
       zh: {
         t: '听写与跟读',
         d: '只出声不显示：听到什么写什么，逐字比对，接近的写法也标出来。',
@@ -106,12 +154,20 @@
       en: {
         t: 'Dictation & Shadowing',
         d: 'Audio only: type what you hear, graded character by character, near misses shown.',
-        plan: ['Microphone shadowing with pronunciation scoring', 'Targeted dictation built from your misses', 'A personal speed profile'],
+        plan: [
+          'Microphone shadowing with pronunciation scoring',
+          'Targeted dictation built from your misses',
+          'A personal speed profile',
+        ],
       },
     },
     {
-      id: 'media', cat: 'ai', icon: 'mic', module: 'media',
-      status: 'live', phase: 2,
+      id: 'media',
+      cat: 'ai',
+      icon: 'mic',
+      module: 'media',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '播客 / 视频学习',
         d: '把卡组读成播客，或做成自动翻页的卡片影像——通勤路上也能过一遍。',
@@ -120,12 +176,20 @@
       en: {
         t: 'Podcast & Video',
         d: 'Turns a deck into a spoken playlist or an auto-advancing card film — learn on the commute.',
-        plan: ['Text-to-speech podcast per deck', 'Short explainer videos for key cards', 'Playback speed and resume'],
+        plan: [
+          'Text-to-speech podcast per deck',
+          'Short explainer videos for key cards',
+          'Playback speed and resume',
+        ],
       },
     },
     {
-      id: 'immersive', cat: 'ai', icon: 'vr', module: null,
-      status: 'soon', phase: 3,
+      id: 'immersive',
+      cat: 'ai',
+      icon: 'vr',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: '沉浸式学习（VR/AR/XR）',
         d: '词语长在你房间里的 AR 花园，与 VR 记忆宫殿。',
@@ -138,8 +202,12 @@
       },
     },
     {
-      id: 'game', cat: 'ai', icon: 'leaf', module: 'play',
-      status: 'live', phase: 1,
+      id: 'game',
+      cat: 'ai',
+      icon: 'leaf',
+      module: 'play',
+      status: 'live',
+      phase: 1,
       zh: {
         t: '游戏化学习',
         d: '词语花园：18 关、Fever 盛开、Boss 战——全部用你自己的卡片来玩。',
@@ -148,14 +216,21 @@
       en: {
         t: 'Game-Based Learning',
         d: 'Word Garden: 18 stages, Fever blooms and boss fights — played with your own cards.',
-        plan: ['Seasonal events and time-limited gardens', 'A long-term "vine" collection grown from missed words'],
+        plan: [
+          'Seasonal events and time-limited gardens',
+          'A long-term "vine" collection grown from missed words',
+        ],
       },
     },
 
     /* ----------------------- formats & credentials ---------------------- */
     {
-      id: 'blended', cat: 'model', icon: 'layers', module: 'blended',
-      status: 'live', phase: 2,
+      id: 'blended',
+      cat: 'model',
+      icon: 'layers',
+      module: 'blended',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '混合式学习',
         d: '线上卡片复习与线下专注时段自动配对，组成一套混合日程。',
@@ -164,12 +239,20 @@
       en: {
         t: 'Blended Learning',
         d: 'Pairs online card reviews with offline focus blocks into one blended schedule.',
-        plan: ['Auto-alternating review + focus plan', 'Import an offline timetable', 'Unified progress across both'],
+        plan: [
+          'Auto-alternating review + focus plan',
+          'Import an offline timetable',
+          'Unified progress across both',
+        ],
       },
     },
     {
-      id: 'flipped', cat: 'model', icon: 'refresh', module: 'flipped',
-      status: 'live', phase: 2,
+      id: 'flipped',
+      cat: 'model',
+      icon: 'refresh',
+      module: 'flipped',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '翻转课堂',
         d: '先看材料、带着问题来复习，把答疑留给"课堂时间"。',
@@ -178,12 +261,20 @@
       en: {
         t: 'Flipped Classroom',
         d: 'Study the material first, bring questions to class time.',
-        plan: ['Pre-class packs with warm-up checks', 'Auto-collected question lists', 'Post-class mistakes flow back to review'],
+        plan: [
+          'Pre-class packs with warm-up checks',
+          'Auto-collected question lists',
+          'Post-class mistakes flow back to review',
+        ],
       },
     },
     {
-      id: 'credential', cat: 'model', icon: 'medal', module: 'credential',
-      status: 'live', phase: 2,
+      id: 'credential',
+      cat: 'model',
+      icon: 'medal',
+      module: 'credential',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '微证书 / 纳米证书',
         d: '卡片组掌握度达标即颁发可分享的微证书。',
@@ -192,12 +283,20 @@
       en: {
         t: 'Micro-credentials',
         d: 'Reach mastery on a deck and earn a shareable nano-certificate.',
-        plan: ['Auto-issued at 90% mastery', 'Exportable certificate cards', 'A certificate wall and timeline'],
+        plan: [
+          'Auto-issued at 90% mastery',
+          'Exportable certificate cards',
+          'A certificate wall and timeline',
+        ],
       },
     },
     {
-      id: 'bootcamp', cat: 'model', icon: 'flag', module: 'bootcamp',
-      status: 'live', phase: 2,
+      id: 'bootcamp',
+      cat: 'model',
+      icon: 'flag',
+      module: 'bootcamp',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '训练营',
         d: '7 / 14 / 30 天冲刺计划，每日目标自动排程与打卡。',
@@ -206,12 +305,20 @@
       en: {
         t: 'Bootcamp',
         d: '7 / 14 / 30 day sprints with auto-scheduled daily goals and check-ins.',
-        plan: ['Countdown plans pinned to an exam date', 'Daily check-ins with catch-up days', 'A graduation report'],
+        plan: [
+          'Countdown plans pinned to an exam date',
+          'Daily check-ins with catch-up days',
+          'A graduation report',
+        ],
       },
     },
     {
-      id: 'import', cat: 'model', icon: 'download', module: 'import',
-      status: 'live', phase: 3,
+      id: 'import',
+      cat: 'model',
+      icon: 'download',
+      module: 'import',
+      status: 'live',
+      phase: 3,
       zh: {
         t: '自定义课堂内容导入',
         d: '把讲义、大纲、词表导入进来，自动拆成卡片与课时；也能再导出成文件分享。',
@@ -220,12 +327,20 @@
       en: {
         t: 'Import Your Own Material',
         d: 'Bring notes, syllabi or vocabulary lists in and let the parser split them into cards and lessons — and export them again.',
-        plan: ['PDF and Word parsing', 'Outline detection and lesson splitting', 'Sharing and version merging'],
+        plan: [
+          'PDF and Word parsing',
+          'Outline detection and lesson splitting',
+          'Sharing and version merging',
+        ],
       },
     },
     {
-      id: 'mooc', cat: 'model', icon: 'graduation', module: null,
-      status: 'soon', phase: 3,
+      id: 'mooc',
+      cat: 'model',
+      icon: 'graduation',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: 'MOOC',
         d: '聚合公开课资源，把课程知识点自动拆成复习卡片。',
@@ -234,14 +349,22 @@
       en: {
         t: 'MOOC',
         d: 'Aggregates open courses and turns their key points into review cards.',
-        plan: ['Course catalogue with progress sync', 'Auto card extraction from subtitles', 'Certificate path on completion'],
+        plan: [
+          'Course catalogue with progress sync',
+          'Auto card extraction from subtitles',
+          'Certificate path on completion',
+        ],
       },
     },
 
     /* -------------------------- methods & skills ------------------------ */
     {
-      id: 'pbl', cat: 'method', icon: 'bulb', module: 'pbl',
-      status: 'live', phase: 2,
+      id: 'pbl',
+      cat: 'method',
+      icon: 'bulb',
+      module: 'pbl',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '项目式学习',
         d: '以项目为主线，把要学的知识拆成可交付的里程碑。',
@@ -250,12 +373,20 @@
       en: {
         t: 'Project-Based Learning',
         d: 'Organises learning around a project with deliverable milestones.',
-        plan: ['A project template library', 'Milestones linked to decks', 'Retrospective templates'],
+        plan: [
+          'A project template library',
+          'Milestones linked to decks',
+          'Retrospective templates',
+        ],
       },
     },
     {
-      id: 'challenge', cat: 'method', icon: 'target', module: 'challenge',
-      status: 'live', phase: 2,
+      id: 'challenge',
+      cat: 'method',
+      icon: 'target',
+      module: 'challenge',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '基于挑战的学习',
         d: '每周一个挑战任务，用限时闯关检验真实掌握度。',
@@ -268,8 +399,12 @@
       },
     },
     {
-      id: 'inquiry', cat: 'method', icon: 'compass', module: null,
-      status: 'soon', phase: 3,
+      id: 'inquiry',
+      cat: 'method',
+      icon: 'compass',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: '探究式学习',
         d: '从问题出发：提问 → 检索 → 验证 → 沉淀为卡片。',
@@ -278,12 +413,20 @@
       en: {
         t: 'Inquiry-Based Learning',
         d: 'Starts from a question: ask, search, verify, distil into cards.',
-        plan: ['A question-chain workbench', 'Cited sources you can verify', 'One-tap card from a conclusion'],
+        plan: [
+          'A question-chain workbench',
+          'Cited sources you can verify',
+          'One-tap card from a conclusion',
+        ],
       },
     },
     {
-      id: 'contrast', cat: 'method', icon: 'layers', module: 'contrast',
-      status: 'live', phase: 3,
+      id: 'contrast',
+      cat: 'method',
+      icon: 'layers',
+      module: 'contrast',
+      status: 'live',
+      phase: 3,
       zh: {
         t: '对比辨析',
         d: '两个相近的意思、两个词一起出现：哪个对哪个，比"这个词什么意思"更难。',
@@ -292,12 +435,20 @@
       en: {
         t: 'Contrast Drill',
         d: 'Two similar meanings and two words side by side: which is which? Harder than "what does this word mean".',
-        plan: ['Auto-generated pairs from your mistakes', 'Synonym and context questions', 'A confusion book that drives reviews'],
+        plan: [
+          'Auto-generated pairs from your mistakes',
+          'Synonym and context questions',
+          'A confusion book that drives reviews',
+        ],
       },
     },
     {
-      id: 'competency', cat: 'method', icon: 'chart', module: 'competency',
-      status: 'live', phase: 2,
+      id: 'competency',
+      cat: 'method',
+      icon: 'chart',
+      module: 'competency',
+      status: 'live',
+      phase: 2,
       zh: {
         t: '技能本位学习',
         d: '以技能图谱替代课时进度，掌握即晋级。',
@@ -310,8 +461,12 @@
       },
     },
     {
-      id: 'community', cat: 'method', icon: 'users', module: null,
-      status: 'soon', phase: 3,
+      id: 'community',
+      cat: 'method',
+      icon: 'users',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: '社群驱动学习',
         d: '小组共学、互相出题与打卡排行（需要云端账号体系）。',
@@ -324,8 +479,12 @@
       },
     },
     {
-      id: 'mentor', cat: 'method', icon: 'users', module: null,
-      status: 'soon', phase: 3,
+      id: 'mentor',
+      cat: 'method',
+      icon: 'users',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: '导师制 / 辅导',
         d: '把学习档案分享给导师或 AI 导师，获得针对性指导。',
@@ -334,12 +493,20 @@
       en: {
         t: 'Mentorship',
         d: 'Share your study record with a mentor (human or AI) for tailored guidance.',
-        plan: ['A shareable, privacy-safe study dossier', 'AI mentor weekly retrospectives', 'Mentor annotations'],
+        plan: [
+          'A shareable, privacy-safe study dossier',
+          'AI mentor weekly retrospectives',
+          'Mentor annotations',
+        ],
       },
     },
     {
-      id: 'fragmented', cat: 'method', icon: 'timer', module: 'micro',
-      status: 'live', phase: 1,
+      id: 'fragmented',
+      cat: 'method',
+      icon: 'timer',
+      module: 'micro',
+      status: 'live',
+      phase: 1,
       zh: {
         t: '碎片化学习',
         d: '与微学习同一引擎：任何一分钟的空闲都能推进一张卡。',
@@ -352,8 +519,12 @@
       },
     },
     {
-      id: 'ondemand', cat: 'method', icon: 'bulb', module: 'companion',
-      status: 'beta', phase: 1,
+      id: 'ondemand',
+      cat: 'method',
+      icon: 'bulb',
+      module: 'companion',
+      status: 'beta',
+      phase: 1,
       zh: {
         t: '按需学习',
         d: '想到什么就问什么，学伴即时从你的卡片库里检索答案。',
@@ -362,14 +533,21 @@
       en: {
         t: 'On-Demand Learning',
         d: 'Ask whatever crosses your mind; the companion searches your decks instantly.',
-        plan: ['Natural-language search with fuzzy matching', 'Answers link back to the source card'],
+        plan: [
+          'Natural-language search with fuzzy matching',
+          'Answers link back to the source card',
+        ],
       },
     },
 
     /* ----------------------- philosophy & ecosystem --------------------- */
     {
-      id: 'lifelong', cat: 'eco', icon: 'map', module: null,
-      status: 'soon', phase: 3,
+      id: 'lifelong',
+      cat: 'eco',
+      icon: 'map',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: '终身成长型学习',
         d: '跨年度的成长档案，看到知识如何在岁月里复利。',
@@ -378,12 +556,20 @@
       en: {
         t: 'Lifelong Growth',
         d: 'A multi-year growth archive — watch knowledge compound.',
-        plan: ['An annual learning report', 'A long-range knowledge tree', '"On this day" card reunions'],
+        plan: [
+          'An annual learning report',
+          'A long-range knowledge tree',
+          '"On this day" card reunions',
+        ],
       },
     },
     {
-      id: 'informal', cat: 'eco', icon: 'edit', module: null,
-      status: 'soon', phase: 3,
+      id: 'informal',
+      cat: 'eco',
+      icon: 'edit',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: '非正式学习',
         d: '随手记下的笔记与心情，悄悄变成学习素材。',
@@ -392,21 +578,33 @@
       en: {
         t: 'Informal Learning',
         d: 'Casual notes and journal entries quietly become study material.',
-        plan: ['Cards mined from journal keywords', 'Clip and screenshot to card', 'An inspiration inbox'],
+        plan: [
+          'Cards mined from journal keywords',
+          'Clip and screenshot to card',
+          'An inspiration inbox',
+        ],
       },
     },
     {
-      id: 'cloud-school', cat: 'eco', icon: 'globe', module: null,
-      status: 'soon', phase: 3,
+      id: 'cloud-school',
+      cat: 'eco',
+      icon: 'globe',
+      module: null,
+      status: 'soon',
+      phase: 3,
       zh: {
         t: '云端学校 / 未来学习中心',
-        d: 'Luma 的终局形态：一个人人可建校、可上学的学习生态。',
+        d: 'BAIStudy 的终局形态：一个人人可建校、可上学的学习生态。',
         plan: ['个人学习中心主页', '自建"学校"与课程目录', '开放卡组市场'],
       },
       en: {
         t: 'Cloud School / Future Learning Center',
         d: 'The endgame: an ecosystem where anyone can run a school.',
-        plan: ['A personal learning-center home', 'Self-run schools and course catalogues', 'An open deck marketplace'],
+        plan: [
+          'A personal learning-center home',
+          'Self-run schools and course catalogues',
+          'An open deck marketplace',
+        ],
       },
     },
   ];

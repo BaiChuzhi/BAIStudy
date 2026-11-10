@@ -117,7 +117,7 @@ const PURPLE_PINK = [
 /* ------------------------------------------------------------------ */
 
 // Only genuine placeholders are banned. Product copy that happens to start
-// with "Welcome to" (the onboarding headline is "Welcome to Luma") is not
+// with "Welcome to" (the onboarding headline is "Welcome to BAIStudy") is not
 // a template and must not fail the build.
 const TEMPLATE_TEXT = [
   /lorem\s+ipsum/i,
@@ -166,7 +166,11 @@ function collectFiles(roots) {
   return { files: files.sort(), base };
 }
 
-const rel = (p, base) => path.relative(base || ROOT, p).split(path.sep).join('/');
+const rel = (p, base) =>
+  path
+    .relative(base || ROOT, p)
+    .split(path.sep)
+    .join('/');
 
 function findEmoji(line) {
   const hits = [];

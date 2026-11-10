@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Luma Study — Electron main process
+ * BAIStudy — Electron main process
  * ------------------------------------------------------------
  * Responsibilities:
  *  1. Frameless Win11-style window + custom window controls IPC
@@ -17,6 +17,9 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+// MySQL mirror (main/db). Optional by design: nothing in the renderer's read
+// path touches it, so an unreachable server only changes a status line.
+const db = require('./main/db');
 
 const isDev = process.argv.includes('--dev');
 let win = null;
@@ -88,7 +91,16 @@ const media = {
       }
       execFile(
         'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file],
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-WindowStyle',
+          'Hidden',
+          '-File',
+          file,
+        ],
         { windowsHide: true, timeout: 9000 },
         (err, stdout) => {
           if (err) {
@@ -96,17 +108,23 @@ const media = {
             console.log('[media] pause failed:', err.message);
             return resolve('UNAVAILABLE');
           }
-          const line = String(stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || '';
-          const status = ['PAUSED', 'IDLE', 'NOSESSION', 'UNAVAILABLE'].includes(line) ? line : 'UNAVAILABLE';
+          const line =
+            String(stdout || '')
+              .trim()
+              .split(/\r?\n/)
+              .filter(Boolean)
+              .pop() || '';
+          const status = ['PAUSED', 'IDLE', 'NOSESSION', 'UNAVAILABLE'].includes(line)
+            ? line
+            : 'UNAVAILABLE';
           if (status === 'UNAVAILABLE') this.broken = true;
           console.log('[media]', status);
           resolve(status);
-        }
+        },
       );
     });
   },
 };
-
 
 /* ------------------------------------------------------------------ */
 /* Persistence                                                         */
@@ -136,13 +154,55 @@ const media = {
 
 const DATA_FILE = 'luma-data.json';
 const BACKUP_COUNT = 4;
-const MAX_STORE_BYTES = 64 * 1024 * 1024;   // hard cap for a single save
+const MAX_STORE_BYTES = 64 * 1024 * 1024; // hard cap for a single save
 const SNAP_FILE = 'luma-data.snap.tmp';
 
 const dataFile = () => path.join(app.getPath('userData'), DATA_FILE);
 const backupFile = (n) => path.join(app.getPath('userData'), `luma-data.${n}.json`);
 const corruptFile = (hash) => path.join(app.getPath('userData'), `luma-data.corrupt-${hash}.json`);
 const snapFile = () => path.join(app.getPath('userData'), SNAP_FILE);
+
+/**
+ * One-time carry-over from the pre-rename profile.
+ *
+ * The rename to BAIStudy changes `app.getName()`, which changes `userData` from
+ * `%APPDATA%\Luma Study` to `%APPDATA%\BAIStudy`. Without this the user would
+ * open the app and find an empty save. Only the JSON save + its rotated
+ * backups are copied — never the Chromium profile (caches, GPU state), which
+ * is worthless and can be large.
+ *
+ * Runs before the window exists; every failure is non-fatal because a missing
+ * save is recoverable (the app seeds a fresh one) while a crash on startup is
+ * not.
+ *
+ * @returns {string[]} names copied (empty when there was nothing to do)
+ */
+function migrateLegacyProfile() {
+  const LEGACY = 'Luma Study';
+  try {
+    const from = path.join(app.getPath('appData'), LEGACY);
+    const to = app.getPath('userData');
+    // Only the real profile is migrated. e2e scripts point `userData` at a
+    // temp directory; carrying the user's save into those would leak real
+    // data (and their language/theme) into every test run.
+    const real = path.join(app.getPath('appData'), app.getName());
+    if (path.resolve(to) !== path.resolve(real)) return [];
+    if (path.resolve(from) === path.resolve(to)) return [];
+    if (!fs.existsSync(from) || fs.existsSync(path.join(to, DATA_FILE))) return [];
+    fs.mkdirSync(to, { recursive: true });
+    const copied = [];
+    for (const name of fs.readdirSync(from)) {
+      if (!/^luma-data(\.[1-9]|\.corrupt-[0-9a-f]{8})?\.json$/i.test(name)) continue;
+      fs.copyFileSync(path.join(from, name), path.join(to, name));
+      copied.push(name);
+    }
+    if (copied.length) console.log('[store] carried over legacy save:', copied.join(', '));
+    return copied;
+  } catch (err) {
+    console.warn('[store] legacy save not carried over:', err && err.message);
+    return [];
+  }
+}
 
 /**
  * Read + parse one file.
@@ -154,14 +214,19 @@ function readJsonFile(file) {
     st = fs.statSync(file);
   } catch (err) {
     return {
-      ok: false, data: null, raw: '',
-      error: String(err && err.message), code: String((err && err.code) || ''),
+      ok: false,
+      data: null,
+      raw: '',
+      error: String(err && err.message),
+      code: String((err && err.code) || ''),
     };
   }
   if (st.size > MAX_STORE_BYTES) {
     // a huge broken file must never be pulled into memory
     return {
-      ok: false, data: null, raw: '',
+      ok: false,
+      data: null,
+      raw: '',
       error: `file too large: ${st.size} bytes (limit ${MAX_STORE_BYTES})`,
       code: 'TOO_LARGE',
     };
@@ -171,8 +236,11 @@ function readJsonFile(file) {
     raw = fs.readFileSync(file, 'utf8');
   } catch (err) {
     return {
-      ok: false, data: null, raw: '',
-      error: String(err && err.message), code: String((err && err.code) || ''),
+      ok: false,
+      data: null,
+      raw: '',
+      error: String(err && err.message),
+      code: String((err && err.code) || ''),
     };
   }
   if (!raw.trim()) return { ok: false, data: null, raw, error: 'empty file', code: 'EPARSE' };
@@ -184,8 +252,11 @@ function readJsonFile(file) {
     return { ok: true, data: parsed, raw, error: '', code: '' };
   } catch (err) {
     return {
-      ok: false, data: null, raw,
-      error: 'invalid JSON: ' + String(err && err.message), code: 'EPARSE',
+      ok: false,
+      data: null,
+      raw,
+      error: 'invalid JSON: ' + String(err && err.message),
+      code: 'EPARSE',
     };
   }
 }
@@ -205,14 +276,24 @@ function writeAtomic(file, text) {
   try {
     fd = fs.openSync(tmp, 'w');
     fs.writeFileSync(fd, text, 'utf8');
-    fs.fsyncSync(fd);                 // the bytes are on the disk
+    fs.fsyncSync(fd); // the bytes are on the disk
     fs.closeSync(fd);
     fd = null;
-    fs.renameSync(tmp, file);         // the atomic commit point
+    fs.renameSync(tmp, file); // the atomic commit point
     return { ok: true, error: '' };
   } catch (err) {
-    if (fd !== null) { try { fs.closeSync(fd); } catch (_) { /* already gone */ } }
-    try { fs.unlinkSync(tmp); } catch (_) { /* nothing to clean up */ }
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch (_) {
+        /* already gone */
+      }
+    }
+    try {
+      fs.unlinkSync(tmp);
+    } catch (_) {
+      /* nothing to clean up */
+    }
     return { ok: false, error: String(err && err.message) };
   }
 }
@@ -439,16 +520,24 @@ function readStore() {
   if (res.ok) {
     damagedPrimary = '';
     return {
-      status: 'ok', data: res.data, error: '', path: file,
-      recoveredFrom: '', corruptPath: '',
+      status: 'ok',
+      data: res.data,
+      error: '',
+      path: file,
+      recoveredFrom: '',
+      corruptPath: '',
     };
   }
   if (res.code === 'ENOENT') {
     // first run, not damage: the renderer may use the factory seed
     damagedPrimary = '';
     return {
-      status: 'missing', data: null, error: '', path: file,
-      recoveredFrom: '', corruptPath: '',
+      status: 'missing',
+      data: null,
+      error: '',
+      path: file,
+      recoveredFrom: '',
+      corruptPath: '',
     };
   }
   damagedPrimary = res.raw ? contentHash(res.raw) : damagedPrimary;
@@ -482,24 +571,46 @@ function writeStore(data, options) {
   const file = dataFile();
   const force = Boolean(options && options.force);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return { ok: false, path: file, error: 'invalid payload: expected a JSON object', code: 'INVALID_PAYLOAD' };
+    return {
+      ok: false,
+      path: file,
+      error: 'invalid payload: expected a JSON object',
+      code: 'INVALID_PAYLOAD',
+    };
   }
   if (!Number.isInteger(data.version) || data.version < 1) {
-    return { ok: false, path: file, error: 'invalid payload: version must be an integer >= 1', code: 'INVALID_VERSION' };
+    return {
+      ok: false,
+      path: file,
+      error: 'invalid payload: version must be an integer >= 1',
+      code: 'INVALID_VERSION',
+    };
   }
   if (hasReservedKey(data, 0)) {
-    return { ok: false, path: file, error: 'invalid payload: reserved key in the document', code: 'INVALID_PAYLOAD' };
+    return {
+      ok: false,
+      path: file,
+      error: 'invalid payload: reserved key in the document',
+      code: 'INVALID_PAYLOAD',
+    };
   }
   let text = '';
   try {
     text = JSON.stringify(data, null, 2);
   } catch (err) {
-    return { ok: false, path: file, error: 'payload is not serialisable: ' + String(err && err.message), code: 'INVALID_PAYLOAD' };
+    return {
+      ok: false,
+      path: file,
+      error: 'payload is not serialisable: ' + String(err && err.message),
+      code: 'INVALID_PAYLOAD',
+    };
   }
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes > MAX_STORE_BYTES) {
     return {
-      ok: false, path: file, code: 'TOO_LARGE',
+      ok: false,
+      path: file,
+      code: 'TOO_LARGE',
       error: `payload too large: ${bytes} bytes (limit ${MAX_STORE_BYTES})`,
     };
   }
@@ -515,7 +626,9 @@ function writeStore(data, options) {
   let primary = null;
   try {
     primary = readJsonFile(file);
-  } catch (_) { primary = null; }
+  } catch (_) {
+    primary = null;
+  }
   if (primary && !primary.ok && primary.code !== 'ENOENT' && primary.raw) {
     // the damage is identified by its content hash, not by a string compare
     const hash = contentHash(primary.raw);
@@ -523,7 +636,9 @@ function writeStore(data, options) {
     // replaced by a save without an explicit "start over" (store:reset)
     if (damagedPrimary && hash === damagedPrimary && !force) {
       return {
-        ok: false, path: file, code: 'WRITE_BLOCKED',
+        ok: false,
+        path: file,
+        code: 'WRITE_BLOCKED',
         error: 'the save file is damaged and protected: restore a backup before writing again',
       };
     }
@@ -535,12 +650,14 @@ function writeStore(data, options) {
     const archived = archiveCorrupt(primary.raw);
     if (!archived) {
       return {
-        ok: false, path: file, code: 'ARCHIVE_FAILED',
+        ok: false,
+        path: file,
+        code: 'ARCHIVE_FAILED',
         error: 'the damaged save could not be archived, so it was not overwritten',
       };
     }
   } else {
-    damagedPrimary = '';   // the primary is healthy again
+    damagedPrimary = ''; // the primary is healthy again
     // ③ snapshot the previous good state — its bytes are already in hand
     if (primary && primary.ok) snapshotKnownGood(primary.raw);
   }
@@ -549,7 +666,11 @@ function writeStore(data, options) {
   //    rename, so a power cut cannot leave an empty save behind)
   const written = writeAtomic(file, text);
   if (!written.ok) {
-    try { fs.unlinkSync(snapFile()); } catch (_) { /* the primary is still good */ }
+    try {
+      fs.unlinkSync(snapFile());
+    } catch (_) {
+      /* the primary is still good */
+    }
     return { ok: false, path: file, error: written.error, code: 'WRITE_FAILED' };
   }
 
@@ -560,10 +681,17 @@ function writeStore(data, options) {
   const rotation = rotateBackups();
   const backupUsable = rotation.mirrorOk && fs.existsSync(backupFile(1));
   if (!rotation.ok) {
-    console.error('[store] save committed but the backup ring is not current:', rotation.problems.join('; '));
+    console.error(
+      '[store] save committed but the backup ring is not current:',
+      rotation.problems.join('; '),
+    );
   }
   return {
-    ok: true, path: file, bytes, error: '', code: '',
+    ok: true,
+    path: file,
+    bytes,
+    error: '',
+    code: '',
     backup: backupUsable ? backupFile(1) : '',
     backupWarning: rotation.ok ? '' : rotation.problems.join('; '),
   };
@@ -581,11 +709,16 @@ function listRecoverable() {
       const st = fs.statSync(file);
       if (!st.isFile()) return;
       out.push({
-        path: file, kind, index,
-        size: st.size, mtime: st.mtimeMs,
+        path: file,
+        kind,
+        index,
+        size: st.size,
+        mtime: st.mtimeMs,
         valid: readJsonFile(file).ok,
       });
-    } catch (_) { /* gone between the scan and the stat */ }
+    } catch (_) {
+      /* gone between the scan and the stat */
+    }
   };
   push(dataFile(), 'primary', 0);
   for (let n = 1; n <= BACKUP_COUNT; n += 1) push(backupFile(n), 'backup', n);
@@ -593,7 +726,9 @@ function listRecoverable() {
     fs.readdirSync(dir)
       .filter((name) => /^luma-data\.(corrupt|pre-restore)-[0-9a-f]{8}\.json$/.test(name))
       .forEach((name) => push(path.join(dir, name), 'corrupt', 0));
-  } catch (_) { /* no userData listing available */ }
+  } catch (_) {
+    /* no userData listing available */
+  }
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
@@ -608,9 +743,11 @@ function isRestorablePath(p) {
   const target = path.resolve(String(p || ''));
   if (path.dirname(target) !== dir) return false;
   const base = path.basename(target);
-  return /^luma-data\.[1-9]\.json$/.test(base) ||
+  return (
+    /^luma-data\.[1-9]\.json$/.test(base) ||
     /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base) ||
-    /^luma-data\.pre-restore-[0-9a-f]{8}\.json$/.test(base);
+    /^luma-data\.pre-restore-[0-9a-f]{8}\.json$/.test(base)
+  );
 }
 
 function restoreFrom(p) {
@@ -627,14 +764,15 @@ function restoreFrom(p) {
     const archived = archiveSnapshot(current.raw);
     if (!archived) {
       return {
-        ok: false, error: 'the current save could not be archived, so it was not replaced',
+        ok: false,
+        error: 'the current save could not be archived, so it was not replaced',
         code: 'ARCHIVE_FAILED',
       };
     }
   }
   const written = writeAtomic(file, candidate.raw);
   if (!written.ok) return { ok: false, error: written.error, code: 'WRITE_FAILED' };
-  damagedPrimary = '';   // the primary is healthy again
+  damagedPrimary = ''; // the primary is healthy again
   return { ok: true, path: file, restoredFrom: String(p) };
 }
 
@@ -651,7 +789,7 @@ function createWindow() {
     show: false,
     frame: false,
     backgroundColor: '#F7F7F5',
-    title: 'Luma Study',
+    title: 'BAIStudy',
     icon: path.join(__dirname, 'assets', 'img', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -678,7 +816,9 @@ function createWindow() {
   });
   win.on('minimize', () => {
     if (focus.active) {
-      setTimeout(() => { if (win && !win.isDestroyed()) win.restore(); }, 60);
+      setTimeout(() => {
+        if (win && !win.isDestroyed()) win.restore();
+      }, 60);
     }
   });
   win.on('blur', () => {
@@ -686,7 +826,9 @@ function createWindow() {
       setTimeout(() => focus.refocus(), 120);
     }
   });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => {
+    win = null;
+  });
 
   if (isDev) win.webContents.openDevTools({ mode: 'detach' });
 }
@@ -696,10 +838,22 @@ function createWindow() {
 /* ------------------------------------------------------------------ */
 
 const BLOCKED_SHORTCUTS = [
-  'Alt+Tab', 'Alt+F4', 'Alt+Esc', 'Alt+Space',
-  'Super', 'Super+D', 'Super+Tab', 'Super+E', 'Super+R', 'Super+S',
-  'Control+Esc', 'Control+W', 'Control+R', 'Control+Shift+I',
-  'F11', 'F12',
+  'Alt+Tab',
+  'Alt+F4',
+  'Alt+Esc',
+  'Alt+Space',
+  'Super',
+  'Super+D',
+  'Super+Tab',
+  'Super+E',
+  'Super+R',
+  'Super+S',
+  'Control+Esc',
+  'Control+W',
+  'Control+R',
+  'Control+Shift+I',
+  'F11',
+  'F12',
 ];
 
 const focus = {
@@ -736,7 +890,9 @@ const focus = {
     for (const acc of BLOCKED_SHORTCUTS) {
       try {
         if (globalShortcut.register(acc, () => {})) this.shortcuts.push(acc);
-      } catch (_) { /* not registrable on this machine */ }
+      } catch (_) {
+        /* not registrable on this machine */
+      }
     }
 
     // Keep the app in front: re-front on every tick
@@ -765,7 +921,8 @@ const focus = {
 
   tick() {
     const remaining = Math.max(0, this.endsAt - Date.now());
-    if (win && !win.isDestroyed()) win.webContents.send('focus:tick', { remaining, total: this.totalMs });
+    if (win && !win.isDestroyed())
+      win.webContents.send('focus:tick', { remaining, total: this.totalMs });
     if (remaining <= 0) this.finish();
   },
 
@@ -800,14 +957,20 @@ const focus = {
     this.watchdog = null;
     this.mediaTimer = null;
     for (const acc of this.shortcuts) {
-      try { globalShortcut.unregister(acc); } catch (_) {}
+      try {
+        globalShortcut.unregister(acc);
+      } catch (_) {}
     }
     this.shortcuts = [];
   },
 
   refocus() {
     if (!this.active || !win || win.isDestroyed()) return;
-    if (!win.isFocused()) { win.show(); win.focus(); win.moveTop(); }
+    if (!win.isFocused()) {
+      win.show();
+      win.focus();
+      win.moveTop();
+    }
   },
 
   killBlocked() {
@@ -846,21 +1009,34 @@ ipcMain.handle('store:restore', (_e, p) => restoreFrom(p));
 ipcMain.handle('store:reset', (_e, data) => writeStore(data, { force: true }));
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform }));
 
-ipcMain.on('win:minimize', () => { if (win && !win.isDestroyed()) win.minimize(); });
+ipcMain.on('win:minimize', () => {
+  if (win && !win.isDestroyed()) win.minimize();
+});
 ipcMain.on('win:maximize', () => {
   if (!win || win.isDestroyed()) return;
   win.isMaximized() ? win.unmaximize() : win.maximize();
 });
-ipcMain.on('win:close', () => { if (win && !win.isDestroyed()) win.close(); });
+ipcMain.on('win:close', () => {
+  if (win && !win.isDestroyed()) win.close();
+});
 ipcMain.handle('win:is-maximized', () => Boolean(win && !win.isDestroyed() && win.isMaximized()));
 
-ipcMain.handle('focus:start', (_e, payload) => focus.start(
-  payload && payload.minutes,
-  payload && payload.blockedApps,
-  payload && payload.options
-));
-ipcMain.handle('focus:give-up', () => { focus.abort(); return { ok: true }; });
-ipcMain.handle('focus:state', () => ({ active: focus.active, endsAt: focus.endsAt, total: focus.totalMs }));
+ipcMain.handle('focus:start', (_e, payload) =>
+  focus.start(
+    payload && payload.minutes,
+    payload && payload.blockedApps,
+    payload && payload.options,
+  ),
+);
+ipcMain.handle('focus:give-up', () => {
+  focus.abort();
+  return { ok: true };
+});
+ipcMain.handle('focus:state', () => ({
+  active: focus.active,
+  endsAt: focus.endsAt,
+  total: focus.totalMs,
+}));
 ipcMain.handle('media:probe', () => media.pauseOther());
 
 /**
@@ -873,7 +1049,9 @@ ipcMain.handle('file:save-png', async (_e, payload) => {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
     return { ok: false, error: 'bad payload' };
   }
-  const safe = String((payload && payload.name) || 'luma-image').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80);
+  const safe = String((payload && payload.name) || 'luma-image')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .slice(0, 80);
   const res = await dialog.showSaveDialog(win, {
     title: 'Save image',
     defaultPath: path.join(app.getPath('pictures'), safe + '.png'),
@@ -901,7 +1079,12 @@ ipcMain.handle('file:save-text', async (_e, payload) => {
   const res = await dialog.showSaveDialog(win, {
     title: 'Save file',
     defaultPath: path.join(app.getPath('pictures'), safe),
-    filters: [{ name: payload && payload.mime ? String(payload.mime) : 'Text', extensions: ['txt', 'md', 'csv', 'json'] }],
+    filters: [
+      {
+        name: payload && payload.mime ? String(payload.mime) : 'Text',
+        extensions: ['txt', 'md', 'csv', 'json'],
+      },
+    ],
   });
   if (res.canceled || !res.filePath) return { ok: false, canceled: true };
   try {
@@ -930,8 +1113,7 @@ function isShowablePath(p) {
   const target = path.resolve(String(p || ''));
   if (path.dirname(target) !== dir) return false;
   const base = path.basename(target);
-  return /^luma-data\.\d+\.json$/.test(base) ||
-    /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base);
+  return /^luma-data\.\d+\.json$/.test(base) || /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base);
 }
 
 ipcMain.handle('shell:show-item', (_e, p) => {
@@ -939,6 +1121,40 @@ ipcMain.handle('shell:show-item', (_e, p) => {
   shell.showItemInFolder(String(p));
   return { ok: true, path: String(p) };
 });
+
+/* ------------------------------------------------------------------ */
+/* MySQL mirror                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One wrapper for every database channel: the renderer only ever sees
+ * `{ ok: false, code, error }`, never a driver message or a stack. The code
+ * is the contract — 'AUTH_FAILED', 'UNREACHABLE', 'NO_DATABASE',
+ * 'SCHEMA_FAILED', 'NOT_CONFIGURED', 'NO_CRYPTO' — and the renderer turns it
+ * into a sentence in the user's language.
+ */
+function dbChannel(channel, fn) {
+  ipcMain.handle(channel, async (_e, ...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      const code = (err && err.code) || 'SYNC_FAILED';
+      const message = (err && err.message) || 'Database error.';
+      console.warn('[db]', channel, code, message);
+      return { ok: false, code, error: message };
+    }
+  });
+}
+
+dbChannel('db:status', () => db.status());
+dbChannel('db:test', (patch) => db.test(patch));
+dbChannel('db:save', (patch) => db.save(patch));
+dbChannel('db:repair', () => db.repair());
+dbChannel('db:pull', () => db.pull());
+dbChannel('db:forget', () => db.forget());
+dbChannel('db:sync', (data, meta) =>
+  db.push(data, Object.assign({ appVersion: app.getVersion() }, meta || {})),
+);
 
 /* ------------------------------------------------------------------ */
 /* Lifecycle                                                           */
@@ -959,7 +1175,8 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('com.luma.study');
+    if (process.platform === 'win32') app.setAppUserModelId('com.baistudy.app');
+    migrateLegacyProfile();
     Menu.setApplicationMenu(null);
     createWindow();
     app.on('activate', () => {
@@ -974,6 +1191,27 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => focus.cleanup());
+
+/**
+ * Close the pool before the process goes away. Capped at 1.5s: a wedged TCP
+ * connection must never leave the user with a window they cannot close.
+ */
+let dbClosing = false;
+let dbClosed = false;
+app.on('before-quit', (e) => {
+  if (dbClosed || dbClosing) return;
+  dbClosing = true;
+  if (typeof e.preventDefault !== 'function') return;
+  e.preventDefault();
+  Promise.race([
+    db.close().catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 1500)),
+  ]).finally(() => {
+    dbClosed = true;
+    dbClosing = false;
+    app.quit();
+  });
+});
 
 /**
  * The file layer, exported so test/e2e-storage.js can drive it directly
@@ -993,4 +1231,6 @@ module.exports = {
     MAX_STORE_BYTES,
     BACKUP_COUNT,
   },
+  /** The MySQL façade, so test/e2e-db.js can drive it without a window. */
+  db,
 };

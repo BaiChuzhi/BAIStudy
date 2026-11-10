@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# electron-builder — Luma Study packaging
+# electron-builder — BAIStudy packaging
 #
 # WHAT THIS DOES
 #   Bundles main.js + preload.js + renderer/ + assets/ into a Windows
@@ -22,8 +22,8 @@
 #     taskkill, so it is Windows-only by design.
 # ---------------------------------------------------------------------------
 
-appId: com.luma.study
-productName: Luma Study
+appId: com.baistudy.app
+productName: BAIStudy
 copyright: Copyright (c) 2026 BaiChuzhi (白初枝)
 
 directories:
@@ -83,7 +83,7 @@ nsis:
   # a console window flash on every launch.
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Luma Study
+  shortcutName: BAIStudy
 
   # NOTE: there is deliberately no `icon:` key here. Under `nsis:` the only
   # icon keys the schema accepts are installerIcon / installerHeaderIcon /
@@ -93,7 +93,7 @@ nsis:
   uninstallerIcon: assets/img/icon.ico
 
   # NEVER delete the user's learning data on uninstall. luma-data.json and
-  # its rotated backups live in %APPDATA%\Luma Study and belong to the user.
+  # its rotated backups live in %APPDATA%\BAIStudy and belong to the user.
   deleteAppDataOnUninstall: false
 
   installerLanguages:

@@ -83,12 +83,12 @@ test/e2e-modules.js:19   app.setPath('userData', mkdtempSync(...)); ← 太晚�
 ```
 
 `app.setPath('userData', ...)` 在 `require('../main.js')` **之后**执行，
-此时锁已经用**默认路径**（`%APPDATA%\Luma Study`）拿到了。
+此时锁已经用**默认路径**（`%APPDATA%\BAIStudy`）拿到了。
 所以现状是：**数据目录被隔离了，单实例锁没有**。
 
 后果：
 - CI 里**并行**跑 e2e → 后启动的直接 `app.quit()` → 报 `FAIL: no window`；
-- 开发者本机开着 Luma Study 时跑 e2e → 同样抢锁失败。
+- 开发者本机开着 BAIStudy 时跑 e2e → 同样抢锁失败。
 
 **修复位置（属于 QA 的 `test/**` 领域，运维侧不动）**：
 把 `app.setPath('userData', ...)` 提到 `require('../main.js')` **之前**，

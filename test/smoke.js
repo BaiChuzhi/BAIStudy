@@ -35,7 +35,11 @@ ipcMain.handle('store:restore', () => ({ ok: true }));
 ipcMain.handle('store:reset', () => ({ ok: true }));
 ipcMain.handle('app:info', () => ({ version: '1.0.0', platform: process.platform }));
 ipcMain.handle('win:is-maximized', () => false);
-ipcMain.handle('focus:start', (_e, p) => ({ ok: true, totalMs: (p.minutes || 30) * 60000, endsAt: Date.now() + 1800000 }));
+ipcMain.handle('focus:start', (_e, p) => ({
+  ok: true,
+  totalMs: (p.minutes || 30) * 60000,
+  endsAt: Date.now() + 1800000,
+}));
 ipcMain.handle('focus:give-up', () => ({ ok: true }));
 ipcMain.handle('focus:state', () => ({ active: false, endsAt: 0, total: 0 }));
 ipcMain.handle('media:probe', () => 'UNAVAILABLE');
@@ -59,7 +63,9 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (_e, level, message, line, source) => {
     if (level >= 2) errors.push(`[console] ${message} @${source}:${line}`);
   });
-  win.webContents.on('render-process-gone', (_e, d) => errors.push('renderer gone: ' + JSON.stringify(d)));
+  win.webContents.on('render-process-gone', (_e, d) =>
+    errors.push('renderer gone: ' + JSON.stringify(d)),
+  );
   win.webContents.on('preload-error', (_e, p, err) => errors.push('preload error: ' + err));
 
   await win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
@@ -70,7 +76,8 @@ app.whenReady().then(async () => {
     // repaint before capture makes the screenshot match the DOM
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +
-      "document.body.offsetHeight;r.removeProperty('--repaint');})()");
+        "document.body.offsetHeight;r.removeProperty('--repaint');})()",
+    );
     await win.webContents.capturePage(); // force a frame so pending layout/animations land
     await wait(280);
     const img = await win.webContents.capturePage();
@@ -95,7 +102,9 @@ app.whenReady().then(async () => {
   await run('04-review', "App.go('study', {mode:'review', deckId:'deck-en'})", 800);
   await run('05-review-back', "document.querySelector('#flashcard').click()", 600);
   await run('06-focus', "App.go('focus')");
-  await run('07-lock', `
+  await run(
+    '07-lock',
+    `
     (function(){
       const lock = document.getElementById('lock');
       lock.hidden = false;
@@ -106,32 +115,57 @@ app.whenReady().then(async () => {
       document.getElementById('lock-task').textContent = 'Chapter 4 · cell respiration';
       document.getElementById('lock-hint').textContent = 'Locked. Breathe.';
     })()
-  `, 900);
-  await run('08-play', `
+  `,
+    900,
+  );
+  await run(
+    '08-play',
+    `
     (function(){ document.getElementById('lock').hidden = true; document.body.classList.remove('is-locked'); App.go('play'); })()
-  `);
-  await run('09-play-map', "document.querySelector('[data-mode=\"campaign\"]').click(); null", 900);
-  await run('10-play-run', "document.querySelector('[data-level=\"w1-1\"]').click(); null", 2200);
+  `,
+  );
+  await run('09-play-map', 'document.querySelector(\'[data-mode="campaign"]\').click(); null', 900);
+  await run('10-play-run', 'document.querySelector(\'[data-level="w1-1"]\').click(); null', 2200);
   await run('10b-hub', "App.go('hub')", 900);
-  await run('10c-hub-roadmap', "document.querySelector('[data-entry=\"immersive\"]').click()", 900);
-  await run('10d-hub-filter', "window.UI.closeModal(); document.querySelector('#hub-cats [data-cat=\"method\"]').click()", 900);
+  await run('10c-hub-roadmap', 'document.querySelector(\'[data-entry="immersive"]\').click()', 900);
+  await run(
+    '10d-hub-filter',
+    'window.UI.closeModal(); document.querySelector(\'#hub-cats [data-cat="method"]\').click()',
+    900,
+  );
   await run('10e-micro', "App.go('micro')", 800);
   await run('10f-micro-run', "document.getElementById('micro-go').click(); null", 900);
   await run('10g-companion', "App.go('companion')", 800);
-  await run('10h-companion-ask', "var q=document.getElementById('comp-q'); q.value='contrast'; q.dispatchEvent(new Event('input')); null", 900);
+  await run(
+    '10h-companion-ask',
+    "var q=document.getElementById('comp-q'); q.value='contrast'; q.dispatchEvent(new Event('input')); null",
+    900,
+  );
   await run('11-stats', "App.go('stats')");
   await run('12-settings', "App.go('settings')");
-  await run('12b-settings-focus', "var m=document.getElementById('main'); m.style.scrollBehavior='auto'; m.scrollTop=640;", 800);
+  await run(
+    '12b-settings-focus',
+    "var m=document.getElementById('main'); m.style.scrollBehavior='auto'; m.scrollTop=640;",
+    800,
+  );
   await run('13-settings-zh', "App.setLanguage('zh'); App.go('settings')", 900);
   await run('14-home-zh', "App.go('home')", 800);
-  await run('15-dark-focus', "window.Store.data.settings.theme='dark'; App.applyTheme(); App.go('focus')", 900);
+  await run(
+    '15-dark-focus',
+    "window.Store.data.settings.theme='dark'; App.applyTheme(); App.go('focus')",
+    900,
+  );
   await run('16-dark-home', "App.go('home')", 900);
   await run('16b-dark-play-menu', "App.go('play')", 800);
-  await run('17-dark-play', `
+  await run(
+    '17-dark-play',
+    `
     document.querySelector('[data-mode="campaign"]').click();
     setTimeout(function () { document.querySelector('[data-level="w1-1"]').click(); }, 120);
     null
-  `, 2300);
+  `,
+    2300,
+  );
   await run('18-dark-hub', "App.go('hub')", 900);
   await run('18b-dark-lobby', "App.go('lobby')", 1400);
   await run('19-dark-micro', "App.go('micro'); document.getElementById('micro-go').click()", 900);
@@ -148,7 +182,7 @@ app.whenReady().then(async () => {
   await run('28-scenario', "App.go('scenario')", 800);
   await run('29-media', "App.go('media')", 800);
   await run('30-studio', "App.go('studio')", 800);
-  await run('31-studio-modes', "document.querySelector('[data-tab=\"modes\"]').click()", 800);
+  await run('31-studio-modes', 'document.querySelector(\'[data-tab="modes"]\').click()', 800);
   await run('32-import', "App.go('import')", 800);
   await run('33-lesson', "App.go('lesson')", 800);
   await run('34-live', "App.go('live')", 800);

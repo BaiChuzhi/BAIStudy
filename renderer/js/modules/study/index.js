@@ -16,10 +16,12 @@
   function nextLabel(card, grade) {
     if (grade === 'again') return '10m';
     if (grade === 'good') {
-      const d = card.interval > 0 ? Math.min(180, Math.round(card.interval * (card.ease || 2.5))) : 1;
+      const d =
+        card.interval > 0 ? Math.min(180, Math.round(card.interval * (card.ease || 2.5))) : 1;
       return d >= 1 ? `${d}d` : '<1d';
     }
-    const d = card.interval > 0 ? Math.min(365, Math.round(card.interval * ((card.ease || 2.5) + 0.8))) : 3;
+    const d =
+      card.interval > 0 ? Math.min(365, Math.round(card.interval * ((card.ease || 2.5) + 0.8))) : 3;
     return `${d}d`;
   }
 
@@ -34,12 +36,20 @@
         <button class="btn btn--primary btn--sm" id="add-card" style="height:38px">${icon('plus', 14)}</button>
       </div>
       <div class="mini-list" id="card-list" style="max-height:300px;overflow:auto">
-        ${deck.cards.length ? deck.cards.map((c) => `
+        ${
+          deck.cards.length
+            ? deck.cards
+                .map(
+                  (c) => `
           <div class="mini-row">
             <span class="mini-row__title" style="flex:1.1">${escapeHtml(c.front)}</span>
             <span class="mini-row__meta" style="flex:1;text-align:right">${escapeHtml(c.back)}</span>
             <button class="icon-btn" data-del-card="${c.id}" style="width:26px;height:26px">${icon('close', 13)}</button>
-          </div>`).join('') : `<div class="empty-state" style="padding:20px"><p>${t('common.empty')}</p></div>`}
+          </div>`,
+                )
+                .join('')
+            : `<div class="empty-state" style="padding:20px"><p>${t('common.empty')}</p></div>`
+        }
       </div>
     `;
 
@@ -49,7 +59,12 @@
       body: body(),
       actions: [
         { id: 'close', label: t('common.close'), variant: 'ghost' },
-        { id: 'review', label: t('study.review'), variant: 'primary', onClick: () => window.App.go('study', { mode: 'review', deckId: deck.id }) },
+        {
+          id: 'review',
+          label: t('study.review'),
+          variant: 'primary',
+          onClick: () => window.App.go('study', { mode: 'review', deckId: deck.id }),
+        },
       ],
     });
 
@@ -57,10 +72,20 @@
     const add = () => {
       const f = root.querySelector('#new-front');
       const b = root.querySelector('#new-back');
-      if (!f.value.trim() || !b.value.trim()) { (f.value.trim() ? b : f).focus(); return; }
+      if (!f.value.trim() || !b.value.trim()) {
+        (f.value.trim() ? b : f).focus();
+        return;
+      }
       deck.cards.unshift({
-        id: S.uid(), front: f.value.trim(), back: b.value.trim(),
-        ease: 2.5, interval: 0, dueAt: Date.now(), reps: 0, lapses: 0, lastReview: null,
+        id: S.uid(),
+        front: f.value.trim(),
+        back: b.value.trim(),
+        ease: 2.5,
+        interval: 0,
+        dueAt: Date.now(),
+        reps: 0,
+        lapses: 0,
+        lastReview: null,
       });
       S.save();
       window.UI.toast(t('toast.cardAdded'));
@@ -72,7 +97,9 @@
     const wire = () => {
       root.querySelector('#add-card').addEventListener('click', add);
       root.querySelectorAll('#new-front, #new-back').forEach((inp) => {
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') add();
+        });
       });
       root.querySelectorAll('[data-del-card]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -96,12 +123,18 @@
       actions: [
         { id: 'cancel', label: t('common.cancel'), variant: 'ghost' },
         {
-          id: 'create', label: t('common.add'), variant: 'primary', onClick: (close) => {
+          id: 'create',
+          label: t('common.add'),
+          variant: 'primary',
+          onClick: (close) => {
             const name = document.getElementById('deck-name').value.trim();
             if (!name) return true;
             const deck = {
-              id: S.uid(), title: name, color: COLORS[S.data.decks.length % COLORS.length],
-              createdAt: Date.now(), cards: [],
+              id: S.uid(),
+              title: name,
+              color: COLORS[S.data.decks.length % COLORS.length],
+              createdAt: Date.now(),
+              cards: [],
             };
             S.data.decks.unshift(deck);
             S.save();
@@ -136,10 +169,13 @@
           </div>
           <button class="btn btn--primary" data-act="new-deck">${icon('plus', 16)} ${t('study.newDeck')}</button>
         </div>
-        ${decks.length ? `<div class="deck-grid">
-          ${decks.map((d) => {
-            const due = S.dueCards(d).length;
-            return `
+        ${
+          decks.length
+            ? `<div class="deck-grid">
+          ${decks
+            .map((d) => {
+              const due = S.dueCards(d).length;
+              return `
             <div class="deck" data-deck="${d.id}">
               <div class="deck__top">
                 ${deckMark(d)}
@@ -155,17 +191,24 @@
                 <button class="btn btn--sm btn--primary" data-review="${d.id}">${due ? t('study.review') : t('study.studyAll')}</button>
               </div>
             </div>`;
-          }).join('')}
-        </div>` : `
+            })
+            .join('')}
+        </div>`
+            : `
         <div class="card"><div class="empty-state">
           <strong>${t('study.empty')}</strong>
           <button class="btn btn--primary" data-act="new-deck" style="margin-top:8px">${icon('plus', 16)} ${t('study.newDeck')}</button>
-        </div></div>`}
+        </div></div>`
+        }
       `;
 
-      el.querySelectorAll('[data-act="new-deck"]').forEach((b) => b.addEventListener('click', newDeckModal));
+      el.querySelectorAll('[data-act="new-deck"]').forEach((b) =>
+        b.addEventListener('click', newDeckModal),
+      );
       el.querySelectorAll('[data-review]').forEach((b) => {
-        b.addEventListener('click', () => window.App.go('study', { mode: 'review', deckId: b.dataset.review }));
+        b.addEventListener('click', () =>
+          window.App.go('study', { mode: 'review', deckId: b.dataset.review }),
+        );
       });
       el.querySelectorAll('[data-manage]').forEach((b) => {
         b.addEventListener('click', () => openDeckModal(S.deck(b.dataset.manage)));
@@ -174,7 +217,11 @@
         b.addEventListener('click', async (e) => {
           e.stopPropagation();
           const deck = S.deck(b.dataset.delDeck);
-          const ok = await window.UI.confirm(t('study.deleteDeck'), t('study.deleteDeckBody', { name: S.deckTitle(deck) }), t('common.delete'));
+          const ok = await window.UI.confirm(
+            t('study.deleteDeck'),
+            t('study.deleteDeckBody', { name: S.deckTitle(deck) }),
+            t('common.delete'),
+          );
           if (!ok) return;
           const i = S.data.decks.findIndex((d) => d.id === deck.id);
           if (i >= 0) S.data.decks.splice(i, 1);
@@ -197,7 +244,10 @@
   function renderReview(el, deckId) {
     const S = window.Store;
     const deck = S.deck(deckId);
-    if (!deck) { window.App.go('study'); return; }
+    if (!deck) {
+      window.App.go('study');
+      return;
+    }
 
     const due = S.dueCards(deck);
     const queue = (due.length ? due : deck.cards).map((c) => c.id);
@@ -269,10 +319,19 @@
             </div>
           </div>
         </div>`;
-        body.querySelector('[data-act="back"]').addEventListener('click', () => window.App.go('study'));
+        body
+          .querySelector('[data-act="back"]')
+          .addEventListener('click', () => window.App.go('study'));
         body.querySelector('[data-act="again"]').addEventListener('click', () => {
           const deck = S.deck(reviewState.deckId);
-          reviewState = { deckId: deck.id, queue: deck.cards.map((c) => c.id), index: 0, flipped: false, reviewed: 0, total: deck.cards.length };
+          reviewState = {
+            deckId: deck.id,
+            queue: deck.cards.map((c) => c.id),
+            index: 0,
+            flipped: false,
+            reviewed: 0,
+            total: deck.cards.length,
+          };
           paintReview(el);
         });
       }
@@ -339,7 +398,6 @@
     }
   }
 
-
   /* ------------------------------ manifest ------------------------------- */
   window.Luma.define({
     id: 'study',
@@ -352,7 +410,11 @@
     homeCard: true,
     capabilities: ['study'],
     badge: () => window.Store.dueTotal(),
-    mount(el, ctx) { view.render(el, ctx.params); },
-    unmount() { if (view.destroy) view.destroy(); },
+    mount(el, ctx) {
+      view.render(el, ctx.params);
+    },
+    unmount() {
+      if (view.destroy) view.destroy();
+    },
   });
 })();

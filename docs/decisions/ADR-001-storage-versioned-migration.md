@@ -10,7 +10,7 @@
 > 本文正文中的行号引用均指向**改造前**的代码（`main.js` 431 行版 / `store.js` 387 行版），作为历史证据保留。
 
 > 决策人：首席架构师（高见远）
-> 适用范围：Luma Study v2.0.0 · Electron 33.4.11 · Chromium 130 · Node 20.18.x
+> 适用范围：BAIStudy v2.0.0 · Electron 33.4.11 · Chromium 130 · Node 20.18.x
 > 实现方：后端专家（贝洛奇）· 测试方：QA 专家
 > 关联未决项：`docs/decisions/OPEN-DECISIONS.md` 第 6、7 行（`programs.js`/`curriculum.js` 的 version 形同虚设、`ensure()` 读时写副作用）—— 本 ADR 定稿，两项均转为 RESOLVED。
 
@@ -200,7 +200,7 @@ const CRITICAL_SHAPE = { decks: 'array', sessions: 'array', daily: 'object', not
    > **2026-11-07 13:5x 修订（采纳实现的按状态取色）**：初稿写的是"一律 `var(--clay)` 左边框"。实现改为**按状态取色**，本 ADR 采纳 —— 因为 `clay` 在本项目里是"**需要你做决定**"的暖色警示（重置按钮就在用它），给一条纯告知性的横幅用 clay 属于**误报**。
    > 约定：`danger`（损坏 / 读取失败）/ `info`（版本过新）用 `var(--clay)`；`warn`（已从备份恢复，纯告知）用 `var(--sand-deep)`。基础样式留 **3px `transparent`** 左边框，保证三种状态下图标都在同一列、不会因边框有无而左右跳。
    > **这条修订不触碰 P0 规则** —— P0 禁的是"紫色→粉色类**渐变**方案"，不是多 token 的状态配色；实现已核验 `.shell-banner` 块内**零 gradient**，颜色 100% 走 token。
-3. `renderer/js/app.js` 订阅 `Luma.bus` 的 `store:save-error` / `store:saved`，并根据 `Store.status` / `Store.recovery` 渲染**不可自动关闭**的横幅（损坏态）/ 可关闭的信息横幅（恢复态）；
+3. `renderer/js/app.js` 订阅 `BAIStudy.bus` 的 `store:save-error` / `store:saved`，并根据 `Store.status` / `Store.recovery` 渲染**不可自动关闭**的横幅（损坏态）/ 可关闭的信息横幅（恢复态）；
 4. `store.js` 用 `window.Luma.bus.emit('store:save-error', { error })` / `emit('store:saved', …)` 通知外壳——`domain → core` 是合法的向下依赖（`ARCHITECTURE.md` §2），且不碰 DOM；
 5. `i18n.js` 的 `en` 与 `zh` **同时**补齐键（可复用 `common.cancel` / `common.confirm` / `common.reset` / `common.close` / `common.save`）。
 
@@ -246,14 +246,14 @@ const CRITICAL_SHAPE = { decks: 'array', sessions: 'array', daily: 'object', not
 | "`store.js:129-143` migrateGame 是唯一真实迁移，是孤例" | 准确。**现已升级为完整的版本链 + 切片级 per-item 迁移** | **已闭合** |
 | "`main.js:350-368` file:save-png / `375-392` file:save-text 已做严格校验，风格可照抄" | 准确 | 准确 |
 | "`app.js:221-227` 模块级错误边界 / `kernel.js:55` bus 监听器隔离" | 准确 | 准确 |
-| — | **任务书与 `OPEN-DECISIONS.md` 第 3 行均未提及，但影响 P0 可回滚性**：13:03 前后，`D:\Astudy` 补齐了 `.git`、`package-lock.json`、`test/unit/`（含 `store.test.js`）、`test/e2e-storage.js`、`test/run-suite.js`、`test/guard-visual-rules.js`，并接入 eslint / prettier / husky / electron-builder | **与事实已不符，本行按最新状态更正。** 12:5x 核对时 `git log` 仍报 `branch 'main' does not have any commits yet`（仓库已初始化但尚无 commit）；**13:2x 起已有 5 个 commit**（CI 门禁 / lockfile / electron-builder / lint 规范 / 治理文件与 ADR 记录），**版本控制回滚点已建立** | **已闭合。** A1（备份环深度）当初从"建议项"升为"必须修"的理由（"没有 git 兜底时备份环是唯一退路"）已不成立——**现在备份环与 git 双重兜底**，A1 的修复从"必须"回落到"应该" |
+| — | **任务书与 `OPEN-DECISIONS.md` 第 3 行均未提及，但影响 P0 可回滚性**：13:03 前后，`D:\Astudy`（现址 `D:\BAIStudy`，目录已整体迁移，内容一致）补齐了 `.git`、`package-lock.json`、`test/unit/`（含 `store.test.js`）、`test/e2e-storage.js`、`test/run-suite.js`、`test/guard-visual-rules.js`，并接入 eslint / prettier / husky / electron-builder | **与事实已不符，本行按最新状态更正。** 12:5x 核对时 `git log` 仍报 `branch 'main' does not have any commits yet`（仓库已初始化但尚无 commit）；**13:2x 起已有 5 个 commit**（CI 门禁 / lockfile / electron-builder / lint 规范 / 治理文件与 ADR 记录），**版本控制回滚点已建立** | **已闭合。** A1（备份环深度）当初从"建议项"升为"必须修"的理由（"没有 git 兜底时备份环是唯一退路"）已不成立——**现在备份环与 git 双重兜底**，A1 的修复从"必须"回落到"应该" |
 
 ### 0.6 可执行验收：`test/storage-contract.js`
 
 本 ADR 的"端到端验证步骤"已落地为一个**可直接运行**的契约测试：
 
 ```bash
-cd D:/Astudy
+cd D:/BAIStudy
 node test/storage-contract.js       # 纯 Node，不需要 Electron；退出码 1 = 有红线未闭合
 ```
 
@@ -269,9 +269,9 @@ node test/storage-contract.js       # 纯 Node，不需要 Electron；退出码 
 
 ## Background
 
-Luma Study 的全部产品价值等于用户累积的卡片组与学习历史。这些数据目前只有一个落盘位置：
+BAIStudy 的全部产品价值等于用户累积的卡片组与学习历史。这些数据目前只有一个落盘位置：
 
-`%APPDATA%/Luma Study/luma-data.json`（单文件 JSON）
+`%APPDATA%/BAIStudy/luma-data.json`（单文件 JSON）
 
 本轮 P0 的任务书已核实四个缺陷。逐条复核代码后，确认成立，且比描述更严重的一处是：**损坏的语义在主进程边界上就已经被销毁**，渲染层在物理上不可能感知到它。
 
@@ -912,7 +912,7 @@ app.js（外壳）
      window.Luma.bus.on('store:saved', …)     → 撤下横幅
 ```
 
-**为什么走 `Luma.bus` 而不是回调**：bus 是 `kernel.js` 已有的跨模块通道，且 `kernel.js:55` 已经做了监听器隔离（一个监听器抛错不会影响其他监听器）。`domain/store.js` 通过 `window.Luma.bus.emit(...)` 通知——`domain` 依赖 `core` 是合法的向下依赖（`ARCHITECTURE.md` §2），而 `domain` 不碰 DOM 的约束也守住了（发事件不是碰 DOM）。
+**为什么走 `BAIStudy.bus` 而不是回调**：bus 是 `kernel.js` 已有的跨模块通道，且 `kernel.js:55` 已经做了监听器隔离（一个监听器抛错不会影响其他监听器）。`domain/store.js` 通过 `window.Luma.bus.emit(...)` 通知——`domain` 依赖 `core` 是合法的向下依赖（`ARCHITECTURE.md` §2），而 `domain` 不碰 DOM 的约束也守住了（发事件不是碰 DOM）。
 
 #### D4.2 store.js 对外新增的写状态接口
 
@@ -948,7 +948,7 @@ window.Store.onSaveState(cb) // (cb: (state, error) => void) => unsubscribe
 | `UI.modal({title, body, actions, wide})` | `ui.js:81-118` | 模态框；`actions: [{id, label, variant, onClick}]`，`onClick(close, host)` 返回 `true` 可阻止关闭 | **恢复决策**（损坏时选备份 / 重新开始） |
 | `UI.confirm(title, body, okLabel)` | `ui.js:120-135` | Promise\<boolean\> | 破坏性动作二次确认 |
 | `UI.icon(name, size)` | `ui.js:59-63` | 从 `ui.js:5-57` 的 SVG 图标表取路径 | 横幅与按钮图标 |
-| `Luma.bus.on/emit` | `kernel.js:41-58` | 事件总线，带监听器隔离 | **主通道**：store → app |
+| `BAIStudy.bus.on/emit` | `kernel.js:41-58` | 事件总线，带监听器隔离 | **主通道**：store → app |
 | `.empty-state` | `renderer/css/app.css:1797-1807` | 已有样式类 | 整页级错误面板 |
 
 **结论：保存失败不能只用 toast。**
@@ -1000,7 +1000,7 @@ window.Luma.bus.on('store:saved', () => hideBanner());
 |---|---|---|---|
 | `'corrupt'` | 种子数据正常渲染 + **不可关闭的横幅**（说明"存档损坏，已进入只读保护模式，你的原文件在 <path>，我们不会覆盖它"） | 禁止 | ① 从备份恢复（列出候选，带时间/大小）② 打开数据文件夹/查看损坏件路径 ③ **明确选择"重新开始"**（此时才归档 + 写入种子） |
 | `'recovered'` | 备份数据正常渲染 + **可关闭的信息横幅**（"已从 <时间> 的备份恢复"） | 允许（主文件已在加载时归档） | 正常使用 |
-| `'future'` | 种子数据渲染 + 横幅"此数据由更新版本创建，请升级 Luma 后再打开" | 禁止 | 升级应用 |
+| `'future'` | 种子数据渲染 + 横幅"此数据由更新版本创建，请升级 BAIStudy 后再打开" | 禁止 | 升级应用 |
 
 **为什么不"直接报错停止启动"**：
 
@@ -1489,7 +1489,7 @@ ipcMain.handle('shell:open-user-data', () => { shell.openPath(app.getPath('userD
 按顺序执行，全部通过才算本 ADR 落地：
 
 ```bash
-cd D:/Astudy
+cd D:/BAIStudy
 
 # 1. 静态检查：本轮不得引入任何新依赖
 node -e "const p=require('./package.json'); if(Object.keys(p.dependencies||{}).length) { console.error('FAIL: new runtime dependency'); process.exit(1);} console.log('OK: zero runtime deps');"
@@ -1516,7 +1516,7 @@ npm run test:ui && npm run test:focus && npm run test:features && npm run test:m
 # 期望：全部退出码 0，且每个脚本末尾 "--- console errors ---" 段落为 none
 
 # 4. 数据安全人工验收（对应 T42/T43/T44）
-#    4a. 备份一份真实的 %APPDATA%/Luma Study/luma-data.json
+#    4a. 备份一份真实的 %APPDATA%/BAIStudy/luma-data.json
 #    4b. 破坏它 → 启动 → 确认横幅、确认磁盘文件未被改写、确认出现 .corrupt-* 归档
 #    4c. 从备份恢复 → 确认数据回来 → 确认可以正常保存
 #    4d. 用记事本独占打开数据文件 → 在应用内保存 → 确认出现持久化横幅
@@ -1550,7 +1550,7 @@ npm run test:ui && npm run test:focus && npm run test:features && npm run test:m
 7. **当** 迁移链存在缺口或某个迁移使受保护集合变小时，**系统应当** 抛错并进入 `loadState==='error'`，且保持磁盘文件不变。
 8. **当** 同一个迁移被重复执行时，**系统应当** 产生完全相同的结果。
 9. **当** 迁移成功且文档版本发生变化时，**系统应当** 在首次渲染后立即回写，使磁盘收敛到新版本，且回写前的原文件保留在 `.bak1`。
-10. **当** 写入失败时，**系统应当** 通过 `Luma.bus` 发出 `store:save-error`，并让一个**不自动消失**的指示器出现在外壳上。
+10. **当** 写入失败时，**系统应当** 通过 `BAIStudy.bus` 发出 `store:save-error`，并让一个**不自动消失**的指示器出现在外壳上。
 11. **当** 写入失败发生时，**用户应当** 能在不重启应用的情况下重试，且成功后指示器消失。
 12. **当** 载荷不是普通对象、缺少整数 `version`、含 `__proto__`/`constructor`/`prototype`、或超过 64 MiB 时，**系统应当** 拒绝写入并返回结构化的 `{ok:false, code}`。
 13. **当** `store:restore` 收到 userData 目录之外或不符合命名规则的路径时，**系统应当** 拒绝操作且不写任何文件。

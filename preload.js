@@ -62,6 +62,24 @@ contextBridge.exposeInMainWorld('luma', {
     saveText: (payload) => ipcRenderer.invoke('file:save-text', payload),
   },
 
+  /**
+   * The optional MySQL mirror.
+   *
+   * The renderer never sees a password back: `status()` and `save()` answer
+   * with `hasPassword` rather than the credential, and the password travels
+   * one way only, inside `save()`. The main process is the only place that
+   * talks to the server.
+   */
+  db: {
+    status: () => ipcRenderer.invoke('db:status'),
+    test: (patch) => ipcRenderer.invoke('db:test', patch),
+    save: (patch) => ipcRenderer.invoke('db:save', patch),
+    repair: () => ipcRenderer.invoke('db:repair'),
+    sync: (data, meta) => ipcRenderer.invoke('db:sync', data, meta),
+    pull: () => ipcRenderer.invoke('db:pull'),
+    forget: () => ipcRenderer.invoke('db:forget'),
+  },
+
   win: {
     minimize: () => ipcRenderer.send('win:minimize'),
     maximize: () => ipcRenderer.send('win:maximize'),

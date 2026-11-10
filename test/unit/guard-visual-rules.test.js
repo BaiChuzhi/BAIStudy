@@ -50,7 +50,7 @@ const GARDEN = 'renderer/js/modules/garden/index.js';
 
 test('the guard passes a tree with no violations', () => {
   const r = runGuard({
-    'renderer/js/app.js': "const title = 'Luma Study';\nconst welcome = 'Welcome to Luma';\n",
+    'renderer/js/app.js': "const title = 'BAIStudy';\nconst welcome = 'Welcome to BAIStudy';\n",
   });
 
   assert.strictEqual(r.code, 0, `the guard should pass a clean tree:\n${r.stdout}${r.stderr}`);
@@ -149,13 +149,13 @@ test('the guard blocks AI template placeholder copy', () => {
 
 test('the guard allows real product copy that merely starts with "Welcome to"', () => {
   const r = runGuard({
-    'renderer/index.html': '<h1>Welcome to Luma</h1>\n',
+    'renderer/index.html': '<h1>Welcome to BAIStudy</h1>\n',
   });
 
   assert.strictEqual(
     r.code,
     0,
-    `"Welcome to Luma" is the product's own headline, not a template placeholder:\n${r.stdout}${r.stderr}`,
+    `"Welcome to BAIStudy" is the product's own headline, not a template placeholder:\n${r.stdout}${r.stderr}`,
   );
 });
 

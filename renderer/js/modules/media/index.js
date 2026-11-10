@@ -17,12 +17,12 @@
   const esc = window.Luma.esc;
 
   const SPEEDS = [0.8, 1, 1.2];
-  const SLIDE_MS = 2400;   // fallback; Studio owns the real value
+  const SLIDE_MS = 2400; // fallback; Studio owns the real value
 
   const st = {
-    phase: 'setup',     // setup | play | done
+    phase: 'setup', // setup | play | done
     deckId: 'all',
-    mode: 'podcast',    // podcast | slides
+    mode: 'podcast', // podcast | slides
     index: 0,
     cards: [],
     playing: false,
@@ -33,16 +33,24 @@
     lastMinutes: 0,
   };
 
-  const hasSpeech = () => typeof window.speechSynthesis !== 'undefined'
-    && typeof window.SpeechSynthesisUtterance !== 'undefined';
+  const hasSpeech = () =>
+    typeof window.speechSynthesis !== 'undefined' &&
+    typeof window.SpeechSynthesisUtterance !== 'undefined';
 
   function clearTimer() {
-    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+    if (st.timer) {
+      clearTimeout(st.timer);
+      st.timer = null;
+    }
   }
 
   function stopSpeech() {
     if (hasSpeech()) {
-      try { window.speechSynthesis.cancel(); } catch (e) { /* engine gone */ }
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {
+        /* engine gone */
+      }
     }
   }
 
@@ -69,9 +77,10 @@
   }
 
   function poolFor(deckId) {
-    const decks = deckId === 'all'
-      ? window.Store.data.decks
-      : window.Store.data.decks.filter((d) => d.id === deckId);
+    const decks =
+      deckId === 'all'
+        ? window.Store.data.decks
+        : window.Store.data.decks.filter((d) => d.id === deckId);
     return window.Quiz.poolFrom(decks);
   }
 
@@ -112,16 +121,22 @@
               <span class="setup-row__label">${t('media.deck')}</span>
               <div class="chips" id="media-deck">
                 <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('media.allDecks')}</button>
-                ${S.data.decks.map((d) => `
-                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`).join('')}
+                ${S.data.decks
+                  .map(
+                    (d) => `
+                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
+                  )
+                  .join('')}
               </div>
             </div>
 
             <div class="setup-row">
               <span class="setup-row__label">${t('media.speed')}</span>
               <div class="chips" id="media-speed">
-                ${SPEEDS.map((s) => `
-                  <button class="chip ${Number(window.Prefs.mod('media', 'speed')) === s ? 'is-active' : ''}" data-speed="${s}">${s}×</button>`).join('')}
+                ${SPEEDS.map(
+                  (s) => `
+                  <button class="chip ${Number(window.Prefs.mod('media', 'speed')) === s ? 'is-active' : ''}" data-speed="${s}">${s}×</button>`,
+                ).join('')}
               </div>
             </div>
 
@@ -169,10 +184,18 @@
 
     el.querySelector('#media-start').onclick = () => {
       const cards = window.Quiz.shuffle(poolFor(st.deckId).slice());
-      if (!cards.length) { window.UI.toast(t('media.empty')); return; }
+      if (!cards.length) {
+        window.UI.toast(t('media.empty'));
+        return;
+      }
       Object.assign(st, {
-        cards, index: 0, phase: 'play', playing: true, showBack: false,
-        activeSince: Date.now(), listenedMs: 0,
+        cards,
+        index: 0,
+        phase: 'play',
+        playing: true,
+        showBack: false,
+        activeSince: Date.now(),
+        listenedMs: 0,
       });
       if (!hasSpeech() && st.mode === 'podcast') {
         window.UI.toast(t('media.unsupported'));
@@ -204,13 +227,17 @@
       n.classList.toggle('is-now', Number(n.dataset.i) === st.index);
     });
     const playBtn = el.querySelector('#media-toggle');
-    if (playBtn) playBtn.innerHTML = st.playing ? `${icon('pause', 15)} ${t('media.pause')}` : `${icon('play', 15)} ${t('media.resume')}`;
+    if (playBtn)
+      playBtn.innerHTML = st.playing
+        ? `${icon('pause', 15)} ${t('media.pause')}`
+        : `${icon('play', 15)} ${t('media.resume')}`;
   }
 
   function playView(el) {
-    const deckTitle = st.deckId === 'all'
-      ? t('media.allDecks')
-      : esc(window.Store.deckTitle(window.Store.deck(st.deckId)) || '');
+    const deckTitle =
+      st.deckId === 'all'
+        ? t('media.allDecks')
+        : esc(window.Store.deckTitle(window.Store.deck(st.deckId)) || '');
 
     el.innerHTML = `
       <section class="media media--play">
@@ -236,12 +263,16 @@
               <span class="card__hint">${t('media.speed')} ${Number(window.Prefs.mod('media', 'speed')) || 1}×</span>
             </div>
             <div class="media-lines">
-              ${st.cards.map((c, i) => `
+              ${st.cards
+                .map(
+                  (c, i) => `
                 <button class="media-line ${i === st.index ? 'is-now' : ''}" data-i="${i}">
                   <span class="media-line__n">${i + 1}</span>
                   <span class="media-line__front">${esc(c.front)}</span>
                   <span class="media-line__back">${esc(c.back)}</span>
-                </button>`).join('')}
+                </button>`,
+                )
+                .join('')}
             </div>
           </div>
         </div>
@@ -277,7 +308,10 @@
     if (!st.playing) return;
 
     const card = st.cards[st.index];
-    if (!card) { end(el); return; }
+    if (!card) {
+      end(el);
+      return;
+    }
 
     if (st.mode === 'podcast' && hasSpeech()) {
       const rate = Number(window.Prefs.mod('media', 'speed')) || 1;
@@ -295,9 +329,17 @@
           if (!st.playing) return;
           st.timer = setTimeout(() => go(el, st.index + 1), 700);
         };
-        try { window.speechSynthesis.speak(u2); } catch (e) { st.timer = setTimeout(() => go(el, st.index + 1), 1200); }
+        try {
+          window.speechSynthesis.speak(u2);
+        } catch (e) {
+          st.timer = setTimeout(() => go(el, st.index + 1), 1200);
+        }
       };
-      try { window.speechSynthesis.speak(u1); } catch (e) { st.timer = setTimeout(() => go(el, st.index + 1), 1500); }
+      try {
+        window.speechSynthesis.speak(u1);
+      } catch (e) {
+        st.timer = setTimeout(() => go(el, st.index + 1), 1500);
+      }
       return;
     }
 
@@ -313,7 +355,10 @@
 
   function go(el, index) {
     if (index < 0) index = 0;
-    if (index >= st.cards.length) { end(el); return; }
+    if (index >= st.cards.length) {
+      end(el);
+      return;
+    }
     st.index = index;
     step(el);
   }
@@ -362,7 +407,10 @@
         </div>
       </section>`;
 
-    el.querySelector('#media-again').onclick = () => { st.phase = 'setup'; render(el); };
+    el.querySelector('#media-again').onclick = () => {
+      st.phase = 'setup';
+      render(el);
+    };
     el.querySelector('#media-study').onclick = () => window.App.go('study');
   }
 
@@ -414,7 +462,10 @@
     unmount() {
       clearTimer();
       stopSpeech();
-      if (st.playing) { st.playing = false; commitListened(); }
+      if (st.playing) {
+        st.playing = false;
+        commitListened();
+      }
       document.removeEventListener('keydown', keyHandler);
       st.phase = 'setup';
     },

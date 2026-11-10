@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * fix-mascot.js — rebuild mascot-luma.png with a real alpha channel.
+ * fix-mascot.js — rebuild mascot-sprout.png with a real alpha channel.
  *
  * Why this exists: the first pass used nativeImage.toBitmap() (BGRA on Windows)
  * and fed it back through createFromBitmap() (which reads RGBA), so the alpha we
@@ -230,9 +230,9 @@ img = trim(keyWhite(img, 242, 30), 30);
 const big = resize(img, 512);
 const small = resize(img, 96);
 
-fs.writeFileSync(path.join(IMG, 'mascot-luma.png'), encodePNG(big));
-fs.writeFileSync(path.join(IMG, 'mascot-luma-96.png'), encodePNG(small));
+fs.writeFileSync(path.join(IMG, 'mascot-sprout.png'), encodePNG(big));
+fs.writeFileSync(path.join(IMG, 'mascot-sprout-96.png'), encodePNG(small));
 
-const z1 = alphaStats(big, 'mascot-luma.png');
-alphaStats(small, 'mascot-luma-96.png');
+const z1 = alphaStats(big, 'mascot-sprout.png');
+alphaStats(small, 'mascot-sprout-96.png');
 console.log(z1 > 0.1 ? 'OK: alpha channel present' : 'FAIL: still opaque');

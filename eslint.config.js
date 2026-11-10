@@ -6,7 +6,7 @@
  * ---------------------------------------------------------------------------
  * BASELINE STRATEGY (read this before adding a rule)
  * ---------------------------------------------------------------------------
- * Luma Study is ~18k lines of hand-written JS that predates this config. It is
+ * BAIStudy is ~18k lines of hand-written JS that predates this config. It is
  * already internally consistent (2-space indent, camelCase, single quotes,
  * a JSDoc block at the top of every file) — the problem was never messy
  * style, it was the absence of a machine that keeps it that way.

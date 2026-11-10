@@ -21,40 +21,59 @@
   const esc = window.Luma.esc;
   const C = window.Curriculum;
 
-  const SEGMENT_MS = 8000;   // fallback; Studio owns the real pacing
+  const SEGMENT_MS = 8000; // fallback; Studio owns the real pacing
 
   const st = {
-    phase: 'setup',       // setup | live | done
+    phase: 'setup', // setup | live | done
     deckId: 'all',
     segments: [],
     idx: 0,
     timer: null,
     startedAt: 0,
     elapsed: 0,
-    stage: 'opening',     // opening | teach | poll | qa | closing
+    stage: 'opening', // opening | teach | poll | qa | closing
     transcript: [],
     poll: null,
     qa: [],
     summary: null,
-    writing: 0,           // whiteboard reveal progress 0..1
+    writing: 0, // whiteboard reveal progress 0..1
     raf: null,
   };
 
   function clearTimer() {
-    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
-    if (st.raf) { cancelAnimationFrame(st.raf); st.raf = null; }
+    if (st.timer) {
+      clearTimeout(st.timer);
+      st.timer = null;
+    }
+    if (st.raf) {
+      cancelAnimationFrame(st.raf);
+      st.raf = null;
+    }
   }
 
   /* ------------------------------- teacher -------------------------------- */
 
   /** The host is rule based: it can only speak about cards it can find. */
   function replyTo(question) {
-    const q = String(question || '').trim().toLowerCase();
+    const q = String(question || '')
+      .trim()
+      .toLowerCase();
     if (!q) return t('live.teacherIdle');
     const pool = window.Quiz.poolFrom(window.Store.data.decks);
-    const hit = pool.find((c) => c.front.toLowerCase().includes(q) || String(c.back || '').toLowerCase().includes(q));
+    const hit = pool.find(
+      (c) =>
+        c.front.toLowerCase().includes(q) ||
+        String(c.back || '')
+          .toLowerCase()
+          .includes(q),
+    );
     if (hit) return t('live.teacherAbout', { w: hit.front, m: hit.back });
-    const near = pool.find((c) => c.back.toLowerCase().split(/[,，;；]/).some((part) => part.trim() && q.includes(part.trim())));
+    const near = pool.find((c) =>
+      c.back
+        .toLowerCase()
+        .split(/[,，;；]/)
+        .some((part) => part.trim() && q.includes(part.trim())),
+    );
     if (near) return t('live.teacherAbout', { w: near.front, m: near.back });
     return t('live.teacherUnknown');
   }
@@ -75,14 +94,25 @@
     const H = canvas.height;
 
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#fff';
+    ctx.fillStyle =
+      getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#fff';
     ctx.fillRect(0, 0, W, H);
 
     // faint grid, like a real board
     ctx.strokeStyle = 'rgba(120,130,125,0.10)';
     ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = 0; y < H; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    for (let x = 0; x < W; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 28) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
 
     ctx.fillStyle = '#9aa39d';
     ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
@@ -115,7 +145,6 @@
   }
 
   function animateWrite() {
-    const seg = st.segments[st.idx];
     const dur = 900;
     const t0 = performance.now();
     const step = () => {
@@ -146,12 +175,14 @@
 
   function startSession() {
     const S = window.Store;
-    const decks = st.deckId === 'all'
-      ? S.data.decks
-      : S.data.decks.filter((d) => d.id === st.deckId);
+    const decks =
+      st.deckId === 'all' ? S.data.decks : S.data.decks.filter((d) => d.id === st.deckId);
     const pool = window.Quiz.poolFrom(decks);
     st.segments = pool.slice(0, 10).map((c) => ({ cardId: c.id, front: c.front, back: c.back }));
-    if (!st.segments.length) { window.UI.toast(t('live.noCards')); return; }
+    if (!st.segments.length) {
+      window.UI.toast(t('live.noCards'));
+      return;
+    }
 
     st.phase = 'live';
     st.idx = 0;
@@ -176,18 +207,24 @@
     if (seg) push('teacher', `${seg.front} — ${seg.back}`);
     render();
     animateWrite();
-    st.timer = setTimeout(() => {
-      st.idx += 1;
-      if (st.idx >= st.segments.length) beginPoll();
-      else beginTeach();
-    }, Number(window.Prefs.mod('live', 'segmentMs')) || SEGMENT_MS);
+    st.timer = setTimeout(
+      () => {
+        st.idx += 1;
+        if (st.idx >= st.segments.length) beginPoll();
+        else beginTeach();
+      },
+      Number(window.Prefs.mod('live', 'segmentMs')) || SEGMENT_MS,
+    );
   }
 
   function beginPoll() {
     st.stage = 'poll';
     const pool = window.Quiz.poolFrom(window.Store.data.decks);
     const round = window.Quiz.buildRound(pool, { options: 3 });
-    if (!round) { beginQa(); return; }
+    if (!round) {
+      beginQa();
+      return;
+    }
     st.poll = {
       q: round.answer.front,
       choices: window.Quiz.shuffle(round.choices.map((c) => c.back)),
@@ -210,7 +247,10 @@
     const answered = st.poll && st.poll.picked ? 1 : 0;
     const right = st.poll && st.poll.picked === st.poll.answer ? 1 : 0;
     st.summary = {
-      topic: st.deckId === 'all' ? t('live.allDecks') : (window.Store.deckTitle(window.Store.deck(st.deckId)) || ''),
+      topic:
+        st.deckId === 'all'
+          ? t('live.allDecks')
+          : window.Store.deckTitle(window.Store.deck(st.deckId)) || '',
       segments: st.segments.length,
       minutes: Math.max(1, Math.round((Date.now() - st.startedAt) / 60000)),
       pollRight: right,
@@ -237,8 +277,12 @@
             <span class="setup-row__label">${t('live.topic')}</span>
             <div class="chips" id="live-deck">
               <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('live.allDecks')}</button>
-              ${S.data.decks.map((d) => `
-                <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`).join('')}
+              ${S.data.decks
+                .map(
+                  (d) => `
+                <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
+                )
+                .join('')}
             </div>
           </div>
           <button class="btn btn--primary btn--block" id="live-start" style="margin-top:6px">
@@ -255,13 +299,23 @@
             <li>${t('live.agenda3')}</li>
             <li>${t('live.agenda4')}</li>
           </ol>
-          ${C.sessions.list().length ? `
+          ${
+            C.sessions.list().length
+              ? `
             <div class="card__hint" style="margin:14px 0 6px">${t('live.pastSessions')}</div>
-            ${C.sessions.list().slice(0, 4).map((s) => `
+            ${C.sessions
+              .list()
+              .slice(0, 4)
+              .map(
+                (s) => `
               <div class="live-history">
                 <span>${esc(s.topic || '')}</span>
                 <span class="card__hint">${window.UI.fmtDate(new Date(s.startedAt), { month: 'short', day: 'numeric' })} · ${s.segments} ${t('live.words')}</span>
-              </div>`).join('')}` : ''}
+              </div>`,
+              )
+              .join('')}`
+              : ''
+          }
         </div>
       </div>`;
   }
@@ -284,33 +338,53 @@
 
           <canvas class="live-board" id="live-board" width="760" height="330"></canvas>
 
-          ${st.stage === 'poll' && st.poll ? `
+          ${
+            st.stage === 'poll' && st.poll
+              ? `
             <div class="live-poll">
               <div class="live-poll__q">${t('live.pollQ', { q: st.poll.q })}</div>
               <div class="live-poll__choices">
-                ${st.poll.choices.map((c) => `
+                ${st.poll.choices
+                  .map(
+                    (c) => `
                   <button class="live-poll__choice ${st.poll.picked === c ? (c === st.poll.answer ? 'is-right' : 'is-wrong') : ''}"
-                    data-pick="${esc(c)}">${esc(c)}</button>`).join('')}
+                    data-pick="${esc(c)}">${esc(c)}</button>`,
+                  )
+                  .join('')}
               </div>
               ${st.poll.picked ? `<p class="card__hint">${st.poll.picked === st.poll.answer ? t('live.pollRight') : t('live.pollWrong', { a: st.poll.answer })}</p>` : ''}
               ${st.poll.picked ? `<button class="btn btn--primary btn--sm" id="live-to-qa">${t('live.toQa')}</button>` : ''}
-            </div>` : ''}
+            </div>`
+              : ''
+          }
 
-          ${st.stage === 'qa' ? `
+          ${
+            st.stage === 'qa'
+              ? `
             <div class="live-qa">
               <div class="live-qa__list">
-                ${st.qa.length ? st.qa.map((q) => `
+                ${
+                  st.qa.length
+                    ? st.qa
+                        .map(
+                          (q) => `
                   <div class="live-qa__row">
                     <span class="live-qa__q">${esc(q.q)}</span>
                     <span class="live-qa__a">${esc(q.a)}</span>
-                  </div>`).join('') : `<p class="card__hint">${t('live.qaEmpty')}</p>`}
+                  </div>`,
+                        )
+                        .join('')
+                    : `<p class="card__hint">${t('live.qaEmpty')}</p>`
+                }
               </div>
               <div class="live-qa__add">
                 <input class="input" id="live-question" maxlength="120" placeholder="${t('live.qaHint')}" />
                 <button class="btn btn--soft btn--sm" id="live-ask">${t('live.ask')}</button>
               </div>
               <button class="btn btn--primary btn--sm" id="live-close">${t('live.closeClass')}</button>
-            </div>` : ''}
+            </div>`
+              : ''
+          }
         </div>
 
         <aside class="card live-side">
@@ -319,22 +393,28 @@
             <span class="card__hint">${AGENDA[stage] ? t(AGENDA[stage].label) : ''}</span>
           </div>
           <ol class="live-agenda">
-            ${AGENDA.map((a, i) => `
+            ${AGENDA.map(
+              (a, i) => `
               <li class="live-agenda__item ${i === stage ? 'is-now' : i < stage ? 'is-past' : ''}">
                 <span class="live-agenda__dot">${i < stage ? icon('check', 11) : i + 1}</span>
                 <span>${t(a.label)}</span>
-              </li>`).join('')}
+              </li>`,
+            ).join('')}
           </ol>
 
           <div class="card__head" style="margin-top:16px">
             <span class="card__title">${t('live.transcript')}</span>
           </div>
           <div class="live-transcript" id="live-transcript">
-            ${st.transcript.map((line) => `
+            ${st.transcript
+              .map(
+                (line) => `
               <div class="live-line ${line.role === 'you' ? 'is-you' : 'is-teacher'}">
                 <span class="live-line__who">${line.role === 'you' ? t('live.you') : t('live.teacher')}</span>
                 <span class="live-line__text">${esc(line.text)}</span>
-              </div>`).join('')}
+              </div>`,
+              )
+              .join('')}
           </div>
         </aside>
       </div>`;
@@ -405,7 +485,9 @@
       b.onclick = () => {
         if (!st.poll || st.poll.picked) return;
         st.poll.picked = b.dataset.pick;
-        const card = window.Quiz.poolFrom(window.Store.data.decks).find((c) => c.front === st.poll.q);
+        const card = window.Quiz.poolFrom(window.Store.data.decks).find(
+          (c) => c.front === st.poll.q,
+        );
         if (card && st.poll.picked === st.poll.answer) window.SRS.grade(card, 'good');
         render();
       };
@@ -432,7 +514,10 @@
       };
       ask.onclick = askFn;
       const input = el.querySelector('#live-question');
-      if (input) input.onkeydown = (e) => { if (e.key === 'Enter') askFn(); };
+      if (input)
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') askFn();
+        };
     }
 
     const close = el.querySelector('#live-close');
@@ -482,6 +567,8 @@
       st.summary = null;
       render();
     },
-    unmount() { clearTimer(); },
+    unmount() {
+      clearTimer();
+    },
   });
 })();

@@ -21,15 +21,15 @@
   const DAY = 86400000;
 
   const DEFAULTS = {
-    credentials: [],   // { id, deckId, deckName, mastery, issuedAt, code }
-    bootcamp: null,    // { deckId, days, targetMin, startDay, startedAt, checkins, closedAt }
+    credentials: [], // { id, deckId, deckName, mastery, issuedAt, code }
+    bootcamp: null, // { deckId, days, targetMin, startDay, startedAt, checkins, closedAt }
     challenge: { runs: [], badges: [] },
-    projects: [],      // { id, title, brief, milestones: [], retro, createdAt }
-    skills: [],        // { id, name, deckId, target, createdAt }
-    flipped: [],       // { id, deckId, day, previewed, questions, status, createdAt }
-    blended: null,     // { day, deckId, blocks: [{ id, kind, minutes, done }] }
+    projects: [], // { id, title, brief, milestones: [], retro, createdAt }
+    skills: [], // { id, name, deckId, target, createdAt }
+    flipped: [], // { id, deckId, day, previewed, questions, status, createdAt }
+    blended: null, // { day, deckId, blocks: [{ id, kind, minutes, done }] }
     media: { listened: {}, lastDeck: '' },
-    scenario: [],      // { id, sceneId, deckId, accuracy, total, at }
+    scenario: [], // { id, sceneId, deckId, accuracy, total, at }
   };
 
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -77,7 +77,7 @@
   }
 
   function migrateFlipPack(pack, index) {
-    const src = (pack && typeof pack === 'object' && !Array.isArray(pack)) ? pack : {};
+    const src = pack && typeof pack === 'object' && !Array.isArray(pack) ? pack : {};
     const out = Object.assign({}, FLIP_PACK, src);
     out.cardIds = Array.isArray(src.cardIds) ? src.cardIds.slice() : [];
     out.known = Array.isArray(src.known) ? src.known.slice() : [];
@@ -99,10 +99,10 @@
    * own — the top level version decides whether this runs at all.
    */
   function migrate(p) {
-    const src = (p && typeof p === 'object' && !Array.isArray(p)) ? p : {};
+    const src = p && typeof p === 'object' && !Array.isArray(p) ? p : {};
     const out = Object.assign({}, src);
     out.flipped = (Array.isArray(src.flipped) ? src.flipped : []).map(migrateFlipPack);
-    delete out.version;   // the top level version is the only truth
+    delete out.version; // the top level version is the only truth
     return out;
   }
 
@@ -149,12 +149,10 @@
   /** ISO-8601 week key, e.g. 2026-W45 — the unit the weekly challenge resets on. */
   function weekKey(ts) {
     const d = new Date(startOfDay(ts));
-    const day = (d.getDay() + 6) % 7;        // Monday = 0
-    d.setDate(d.getDate() - day + 3);         // Thursday decides the year
+    const day = (d.getDay() + 6) % 7; // Monday = 0
+    d.setDate(d.getDate() - day + 3); // Thursday decides the year
     const firstThu = new Date(d.getFullYear(), 0, 4);
-    const week = 1 + Math.round(
-      ((d - firstThu) / DAY - 3 + ((firstThu.getDay() + 6) % 7)) / 7
-    );
+    const week = 1 + Math.round(((d - firstThu) / DAY - 3 + ((firstThu.getDay() + 6) % 7)) / 7);
     return `${d.getFullYear()}-W${String(week).padStart(2, '0')}`;
   }
 
@@ -168,16 +166,27 @@
   /* ------------------------------ credentials ----------------------------- */
 
   const credentials = {
-    list() { return ensure().credentials.slice().sort((a, b) => b.issuedAt - a.issuedAt); },
-    has(deckId) { return ensure().credentials.some((c) => c.deckId === deckId); },
-    find(deckId) { return ensure().credentials.find((c) => c.deckId === deckId) || null; },
+    list() {
+      return ensure()
+        .credentials.slice()
+        .sort((a, b) => b.issuedAt - a.issuedAt);
+    },
+    has(deckId) {
+      return ensure().credentials.some((c) => c.deckId === deckId);
+    },
+    find(deckId) {
+      return ensure().credentials.find((c) => c.deckId === deckId) || null;
+    },
 
     /** Issue once per deck; re-issuing returns the existing certificate. */
     issue(deckId, deckName, mastery) {
       const p = ensure();
       const existing = p.credentials.find((c) => c.deckId === deckId);
       if (existing) {
-        if (mastery > existing.mastery) { existing.mastery = mastery; save(); }
+        if (mastery > existing.mastery) {
+          existing.mastery = mastery;
+          save();
+        }
         return existing;
       }
       const cert = {
@@ -186,7 +195,7 @@
         deckName,
         mastery: Math.round(mastery),
         issuedAt: Date.now(),
-        code: 'LUMA-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+        code: 'BAI-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
       };
       p.credentials.unshift(cert);
       save();
@@ -196,14 +205,19 @@
     remove(id) {
       const p = ensure();
       const i = p.credentials.findIndex((c) => c.id === id);
-      if (i >= 0) { p.credentials.splice(i, 1); save(); }
+      if (i >= 0) {
+        p.credentials.splice(i, 1);
+        save();
+      }
     },
   };
 
   /* -------------------------------- bootcamp ------------------------------ */
 
   const bootcamp = {
-    get() { return ensure().bootcamp; },
+    get() {
+      return ensure().bootcamp;
+    },
 
     start(config) {
       const p = ensure();
@@ -303,10 +317,10 @@
   /* -------------------------------- challenge ----------------------------- */
 
   const CHALLENGE_BADGES = [
-    { id: 'first', at: 1, icon: 'flag' },     // first run
-    { id: 'steady', at: 5, icon: 'target' },  // five runs
-    { id: 'sharp', at: 85, icon: 'star' },    // 85%+ accuracy
-    { id: 'perfect', at: 100, icon: 'crown' },// 100% accuracy
+    { id: 'first', at: 1, icon: 'flag' }, // first run
+    { id: 'steady', at: 5, icon: 'target' }, // five runs
+    { id: 'sharp', at: 85, icon: 'star' }, // 85%+ accuracy
+    { id: 'perfect', at: 100, icon: 'crown' }, // 100% accuracy
   ];
 
   const challenge = {
@@ -327,7 +341,9 @@
         runs: runs.length,
         best: runs.reduce((m, r) => Math.max(m, r.score || 0), 0),
         accuracy: runs.length
-          ? Math.round(runs.reduce((s, r) => s + (r.correct / Math.max(1, r.total)), 0) / runs.length * 100)
+          ? Math.round(
+              (runs.reduce((s, r) => s + r.correct / Math.max(1, r.total), 0) / runs.length) * 100,
+            )
           : 0,
       };
     },
@@ -344,7 +360,8 @@
       };
       p.challenge.runs.unshift(row);
       if (p.challenge.runs.length > 60) p.challenge.runs.length = 60;
-      if (run.badges) p.challenge.badges = Array.from(new Set(p.challenge.badges.concat(run.badges)));
+      if (run.badges)
+        p.challenge.badges = Array.from(new Set(p.challenge.badges.concat(run.badges)));
       save();
       return row;
     },
@@ -358,10 +375,14 @@
         : 0;
       return CHALLENGE_BADGES.map((b) => ({
         ...b,
-        earned: b.id === 'first' ? runs.length >= 1
-          : b.id === 'steady' ? runs.length >= 5
-            : b.id === 'sharp' ? acc >= 85
-              : acc === 100,
+        earned:
+          b.id === 'first'
+            ? runs.length >= 1
+            : b.id === 'steady'
+              ? runs.length >= 5
+              : b.id === 'sharp'
+                ? acc >= 85
+                : acc === 100,
       }));
     },
   };
@@ -369,8 +390,12 @@
   /* -------------------------------- projects ------------------------------ */
 
   const projects = {
-    list() { return ensure().projects; },
-    get(id) { return ensure().projects.find((p) => p.id === id) || null; },
+    list() {
+      return ensure().projects;
+    },
+    get(id) {
+      return ensure().projects.find((p) => p.id === id) || null;
+    },
 
     add({ title, brief, deckId }) {
       const p = ensure();
@@ -391,13 +416,22 @@
     remove(id) {
       const p = ensure();
       const i = p.projects.findIndex((x) => x.id === id);
-      if (i >= 0) { p.projects.splice(i, 1); save(); }
+      if (i >= 0) {
+        p.projects.splice(i, 1);
+        save();
+      }
     },
 
     addMilestone(projectId, { title, deckId }) {
       const project = projects.get(projectId);
       if (!project) return null;
-      const m = { id: uid(), title: title || 'Milestone', deckId: deckId || '', done: false, doneAt: 0 };
+      const m = {
+        id: uid(),
+        title: title || 'Milestone',
+        deckId: deckId || '',
+        done: false,
+        doneAt: 0,
+      };
       project.milestones.push(m);
       save();
       return m;
@@ -449,7 +483,9 @@
   const skills = {
     levels: LEVELS,
 
-    list() { return ensure().skills; },
+    list() {
+      return ensure().skills;
+    },
 
     add({ name, deckId, target }) {
       const p = ensure();
@@ -468,7 +504,10 @@
     remove(id) {
       const p = ensure();
       const i = p.skills.findIndex((s) => s.id === id);
-      if (i >= 0) { p.skills.splice(i, 1); save(); }
+      if (i >= 0) {
+        p.skills.splice(i, 1);
+        save();
+      }
     },
 
     /** A skill's mastery is the mastery of the deck it is mapped to. */
@@ -495,8 +534,14 @@
   /* ------------------------------ flipped packs --------------------------- */
 
   const flipped = {
-    list() { return ensure().flipped.slice().sort((a, b) => b.createdAt - a.createdAt); },
-    get(id) { return ensure().flipped.find((p) => p.id === id) || null; },
+    list() {
+      return ensure()
+        .flipped.slice()
+        .sort((a, b) => b.createdAt - a.createdAt);
+    },
+    get(id) {
+      return ensure().flipped.find((p) => p.id === id) || null;
+    },
 
     /**
      * A pack snapshots the card ids it was built from, so the class session
@@ -550,7 +595,9 @@
     addQuestion(id, text) {
       const pack = flipped.get(id);
       if (!pack) return null;
-      const q = String(text || '').trim().slice(0, 160);
+      const q = String(text || '')
+        .trim()
+        .slice(0, 160);
       if (!q || pack.questions.includes(q)) return pack;
       pack.questions.push(q);
       if (pack.questions.length > 5) pack.questions.shift();
@@ -584,9 +631,10 @@
     build(deckId, opts) {
       const p = ensure();
       const o = opts || {};
-      const decks = deckId && deckId !== 'all'
-        ? window.Store.data.decks.filter((d) => d.id === deckId)
-        : window.Store.data.decks;
+      const decks =
+        deckId && deckId !== 'all'
+          ? window.Store.data.decks.filter((d) => d.id === deckId)
+          : window.Store.data.decks;
       const due = decks.reduce((n, d) => n + window.Store.dueCards(d).length, 0);
       const blocks = [];
       // rounds=0 means "size it from the workload"; anything else is a user choice
@@ -597,7 +645,12 @@
         blocks.push({ id: uid(), kind: 'review', minutes: reviewMin, done: false });
         blocks.push({ id: uid(), kind: 'focus', minutes: focusMin, done: false });
       }
-      p.blended = { day: window.Store.dayKey(), deckId: deckId || 'all', blocks, createdAt: Date.now() };
+      p.blended = {
+        day: window.Store.dayKey(),
+        deckId: deckId || 'all',
+        blocks,
+        createdAt: Date.now(),
+      };
       save();
       return p.blended;
     },
@@ -636,8 +689,13 @@
   const media = {
     // speed now lives in Prefs (`settings.modules.media`) so the Studio page
     // and the player share one source of truth; only listening time is here
-    get state() { return ensure().media; },
-    setLastDeck(id) { ensure().media.lastDeck = id; save(); },
+    get state() {
+      return ensure().media;
+    },
+    setLastDeck(id) {
+      ensure().media.lastDeck = id;
+      save();
+    },
     addListened(minutes) {
       const key = window.Store.dayKey();
       const m = ensure().media;
@@ -657,7 +715,11 @@
   /* ------------------------------- scenarios ------------------------------ */
 
   const scenario = {
-    runs() { return ensure().scenario.slice().sort((a, b) => b.at - a.at); },
+    runs() {
+      return ensure()
+        .scenario.slice()
+        .sort((a, b) => b.at - a.at);
+    },
 
     record({ sceneId, deckId, correct, total }) {
       const p = ensure();
@@ -677,12 +739,15 @@
     },
 
     best(sceneId) {
-      return scenario.runs()
+      return scenario
+        .runs()
         .filter((r) => !sceneId || r.sceneId === sceneId)
         .reduce((m, r) => Math.max(m, r.accuracy), 0);
     },
 
-    played(sceneId) { return scenario.runs().some((r) => r.sceneId === sceneId); },
+    played(sceneId) {
+      return scenario.runs().some((r) => r.sceneId === sceneId);
+    },
 
     clear() {
       const p = ensure();
@@ -692,8 +757,19 @@
   };
 
   window.Programs = {
-    ensure, migrate, weekKey, dayDiff,
-    credentials, bootcamp, challenge, projects, skills, flipped, blended, media, scenario,
+    ensure,
+    migrate,
+    weekKey,
+    dayDiff,
+    credentials,
+    bootcamp,
+    challenge,
+    projects,
+    skills,
+    flipped,
+    blended,
+    media,
+    scenario,
     defaults: () => clone(DEFAULTS),
   };
 })();

@@ -1,9 +1,9 @@
-# Testing — Luma Study
+# Testing — BAIStudy
 
 How this project is tested, how to run each layer, how to add a test, and —
 just as importantly — **what is not covered**.
 
-Luma Study is a Windows desktop app with no build step: the renderer is
+BAIStudy is a Windows desktop app with no build step: the renderer is
 plain `<script>` tags and every domain module is an IIFE that publishes
 itself on `window`. The test setup follows from that: there is no
 bundler to lean on, so the tests load the source the same way the browser
@@ -127,9 +127,9 @@ profile **directories recursively** — not two filenames:
 
 - `%APPDATA%\Electron\` — where `electron test/<file>.js` lands when
   nothing redirects userData. Nothing legitimate writes here (the
-  packaged app uses `%APPDATA%\Luma Study`), so **every byte and mtime**
+  packaged app uses `%APPDATA%\BAIStudy`), so **every byte and mtime**
   in this tree is compared.
-- `%APPDATA%\Luma Study\` — the real user's save and Chromium profile.
+- `%APPDATA%\BAIStudy\` — the real user's save and Chromium profile.
   User-data files (`luma-data*`, i.e. the live save, the backup ring,
   damage archives and pre-restore snapshots) are hashed with sha256 and
   compared byte for byte. Every other path — including `Cache`,
@@ -362,7 +362,7 @@ a known hole in it, and it is registered here rather than left implicit.
 ### The shared-profile guard tolerates Chromium cache churn
 
 The guard in §3 watches both profile trees recursively, but it does **not**
-compare the bytes of non-user-data files under `%APPDATA%\Luma Study`. The
+compare the bytes of non-user-data files under `%APPDATA%\BAIStudy`. The
 user may have the real app open while the e2e suites run; its Chromium
 legitimately rewrites `Cache` / `GPUCache` blobs and their mtimes on its
 own. Hashing those would make the guard red on every run and, worse,

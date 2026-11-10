@@ -22,7 +22,7 @@
   const BADGE_ICON = { first: 'flag', steady: 'target', sharp: 'star', perfect: 'crown' };
 
   const st = {
-    phase: 'intro',     // intro | run | done
+    phase: 'intro', // intro | run | done
     deckId: 'all',
     queue: [],
     index: 0,
@@ -43,16 +43,23 @@
   let answerTimer = null;
 
   function clearTimers() {
-    if (st.ticker) { clearInterval(st.ticker); st.ticker = null; }
-    if (answerTimer) { clearTimeout(answerTimer); answerTimer = null; }
+    if (st.ticker) {
+      clearInterval(st.ticker);
+      st.ticker = null;
+    }
+    if (answerTimer) {
+      clearTimeout(answerTimer);
+      answerTimer = null;
+    }
   }
 
   /* -------------------------------- pools -------------------------------- */
 
   function poolFor() {
-    const decks = st.deckId === 'all'
-      ? window.Store.data.decks
-      : window.Store.data.decks.filter((d) => d.id === st.deckId);
+    const decks =
+      st.deckId === 'all'
+        ? window.Store.data.decks
+        : window.Store.data.decks.filter((d) => d.id === st.deckId);
     return window.Quiz.poolFrom(decks);
   }
 
@@ -107,10 +114,14 @@
               <span class="setup-row__label">${t('chal.deck')}</span>
               <div class="chips" id="chal-deck">
                 <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('chal.allDecks')}</button>
-                ${S.data.decks.map((d) => `
+                ${S.data.decks
+                  .map(
+                    (d) => `
                   <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">
                     ${esc(S.deckTitle(d))}
-                  </button>`).join('')}
+                  </button>`,
+                  )
+                  .join('')}
               </div>
             </div>
 
@@ -126,15 +137,26 @@
                 <span class="card__title">${t('chal.weekBoard')}</span>
                 <span class="card__hint">${t('chal.weekRuns', { n: runs.length })}</span>
               </div>
-              ${runs.length ? `
+              ${
+                runs.length
+                  ? `
                 <div class="board">
-                  ${runs.slice().sort((a, b) => b.score - a.score).slice(0, 5).map((r, i) => `
+                  ${runs
+                    .slice()
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 5)
+                    .map(
+                      (r, i) => `
                     <div class="board__row ${i === 0 ? 'is-top' : ''}">
                       <span class="board__rank">${i + 1}</span>
                       <span class="board__score">${r.score}</span>
                       <span class="board__meta">${Math.round((r.correct / Math.max(1, r.total)) * 100)}% · ${window.UI.fmtTime(r.at)}</span>
-                    </div>`).join('')}
-                </div>` : `<div class="empty-state" style="padding:18px 8px"><p>${t('chal.weekEmpty')}</p></div>`}
+                    </div>`,
+                    )
+                    .join('')}
+                </div>`
+                  : `<div class="empty-state" style="padding:18px 8px"><p>${t('chal.weekEmpty')}</p></div>`
+              }
             </div>
 
             <div class="card">
@@ -143,11 +165,15 @@
                 <span class="card__hint">${all.runs} ${t('chal.runs')} · ${all.accuracy}%</span>
               </div>
               <div class="badges">
-                ${badges.map((b) => `
+                ${badges
+                  .map(
+                    (b) => `
                   <div class="badge ${b.earned ? 'is-earned' : ''}" title="${t('chal.badge_' + b.id)}">
                     <span class="badge__ic">${icon(BADGE_ICON[b.id], 18)}</span>
                     <span class="badge__label">${t('chal.badge_' + b.id)}</span>
-                  </div>`).join('')}
+                  </div>`,
+                  )
+                  .join('')}
               </div>
             </div>
           </div>
@@ -166,10 +192,22 @@
       st.length = Number(window.Prefs.mod('challenge', 'length')) || LENGTH;
       st.seconds = Number(window.Prefs.mod('challenge', 'seconds')) || SECONDS;
       const queue = buildQueue();
-      if (!queue.length) { window.UI.toast(t('chal.notEnough')); return; }
+      if (!queue.length) {
+        window.UI.toast(t('chal.notEnough'));
+        return;
+      }
       Object.assign(st, {
-        phase: 'run', queue, index: 0, correct: 0, score: 0, combo: 0, bestCombo: 0,
-        remaining: st.seconds, endsAt: Date.now() + st.seconds * 1000, locked: false, result: null,
+        phase: 'run',
+        queue,
+        index: 0,
+        correct: 0,
+        score: 0,
+        combo: 0,
+        bestCombo: 0,
+        remaining: st.seconds,
+        endsAt: Date.now() + st.seconds * 1000,
+        locked: false,
+        result: null,
       });
       render(el);
       st.ticker = setInterval(tick, 100);
@@ -215,7 +253,10 @@
 
   function askNext(el) {
     if (st.phase !== 'run') return;
-    if (st.index >= st.queue.length || st.remaining <= 0) { finish(el); return; }
+    if (st.index >= st.queue.length || st.remaining <= 0) {
+      finish(el);
+      return;
+    }
 
     const round = st.queue[st.index];
     st.askedAt = Date.now();
@@ -231,11 +272,15 @@
     feedback.className = 'chal-card__feedback';
     el.querySelector('#chal-card').classList.remove('is-right', 'is-wrong');
 
-    choices.innerHTML = round.choices.map((c, i) => `
+    choices.innerHTML = round.choices
+      .map(
+        (c, i) => `
       <button class="chal-choice" data-choice="${c.id}">
         <kbd>${i + 1}</kbd>
         <span>${esc(c.back)}</span>
-      </button>`).join('');
+      </button>`,
+      )
+      .join('');
 
     choices.onclick = (e) => {
       const b = e.target.closest('[data-choice]');
@@ -300,9 +345,15 @@
 
     // badges are derived from the run history, so "new" means "was not earned
     // before this run was written"
-    const before = window.Programs.challenge.badges().filter((b) => b.earned).map((b) => b.id);
+    const before = window.Programs.challenge
+      .badges()
+      .filter((b) => b.earned)
+      .map((b) => b.id);
     window.Programs.challenge.record({ score: st.score, correct: st.correct, total });
-    const after = window.Programs.challenge.badges().filter((b) => b.earned).map((b) => b.id);
+    const after = window.Programs.challenge
+      .badges()
+      .filter((b) => b.earned)
+      .map((b) => b.id);
     const fresh = after.filter((id) => !before.includes(id));
 
     const best = window.Programs.challenge.best();
@@ -338,11 +389,15 @@
             </div>
           </div>
 
-          ${r.fresh.length ? `
+          ${
+            r.fresh.length
+              ? `
             <div class="chal-done__badges">
               <span class="card__hint">${t('chal.earned')}</span>
               ${r.fresh.map((id) => `<span class="pill is-live">${icon(BADGE_ICON[id], 13)} ${t('chal.badge_' + id)}</span>`).join('')}
-            </div>` : ''}
+            </div>`
+              : ''
+          }
 
           <p class="card__hint">${t('chal.badgeCount', { n: badges.filter((b) => b.earned).length, total: badges.length })}</p>
 
@@ -367,7 +422,10 @@
     if (st.phase !== 'run') return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea') return;
-    if (e.key === 'Escape') { finish(document.getElementById('view')); return; }
+    if (e.key === 'Escape') {
+      finish(document.getElementById('view'));
+      return;
+    }
     const n = Number(e.key);
     if (!n) return;
     const btn = document.querySelectorAll('.chal-choice')[n - 1];
@@ -375,8 +433,15 @@
   }
 
   function render(el) {
-    if (st.phase === 'run') { runView(el); askNext(el); return; }
-    if (st.phase === 'done') { doneView(el); return; }
+    if (st.phase === 'run') {
+      runView(el);
+      askNext(el);
+      return;
+    }
+    if (st.phase === 'done') {
+      doneView(el);
+      return;
+    }
     introView(el);
   }
 

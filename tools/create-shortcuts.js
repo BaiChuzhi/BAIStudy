@@ -7,15 +7,15 @@
  * Run: npx electron tools/create-shortcuts.js
  *
  * ---------------------------------------------------------------------------
- * WHY THIS NO LONGER POINTS AT "Start Luma Study.bat"
+ * WHY THIS NO LONGER POINTS AT "Start BAIStudy.bat"
  * ---------------------------------------------------------------------------
  * A .lnk whose target is a batch file always goes through cmd.exe, so the user
  * saw a black console window flash on every launch (and it stayed open if the
  * app crashed). This script now resolves the target in priority order:
  *
- *   1. release/win-unpacked/Luma Study.exe  — the packaged build
+ *   1. release/win-unpacked/BAIStudy.exe  — the packaged build
  *   2. node_modules/electron/dist/electron.exe — the dev runtime
- *   3. Start Luma Study.bat                 — last-resort fallback
+ *   3. Start BAIStudy.bat                 — last-resort fallback
  *
  * Both electron.exe and the packaged exe are GUI-subsystem executables, so no
  * console window is created at all.
@@ -34,7 +34,7 @@ const icon = path.join(appRoot, 'assets', 'img', 'icon.ico');
  * @returns {{target: string, args: string, kind: string}}
  */
 function resolveTarget() {
-  const packaged = path.join(appRoot, 'release', 'win-unpacked', 'Luma Study.exe');
+  const packaged = path.join(appRoot, 'release', 'win-unpacked', 'BAIStudy.exe');
   if (fs.existsSync(packaged)) {
     return { target: packaged, args: '', kind: 'packaged' };
   }
@@ -46,7 +46,7 @@ function resolveTarget() {
     return { target: runtime, args: `"${appRoot}"`, kind: 'dev' };
   }
 
-  return { target: path.join(appRoot, 'Start Luma Study.bat'), args: '', kind: 'fallback' };
+  return { target: path.join(appRoot, 'Start BAIStudy.bat'), args: '', kind: 'fallback' };
 }
 
 app.whenReady().then(() => {
@@ -67,19 +67,26 @@ app.whenReady().then(() => {
     target,
     args,
     cwd: appRoot,
-    description: 'Luma Study - simple learning, happy learning',
+    description: 'BAIStudy - simple learning, happy learning',
     icon,
     iconIndex: 0,
   };
 
-  const targets = [
-    path.join(os.homedir(), 'Desktop', 'Luma Study.lnk'),
-  ];
+  const targets = [path.join(os.homedir(), 'Desktop', 'BAIStudy.lnk')];
   try {
-    targets.push(path.join(app.getPath('programs'), 'Luma Study.lnk'));
+    targets.push(path.join(app.getPath('programs'), 'BAIStudy.lnk'));
   } catch (err) {
     if (process.env.APPDATA) {
-      targets.push(path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Luma Study.lnk'));
+      targets.push(
+        path.join(
+          process.env.APPDATA,
+          'Microsoft',
+          'Windows',
+          'Start Menu',
+          'Programs',
+          'BAIStudy.lnk',
+        ),
+      );
     }
   }
 

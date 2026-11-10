@@ -54,7 +54,7 @@
 
 ---
 
-## 3. 吉祥物 · Luma（芽灵）
+## 3. 吉祥物 · BAIStudy（芽灵）
 - **形态**：圆润种子形身体（`#EFE6D9`）+ 顶部一片微卷嫩叶（`#7C8B7E`）。**无手脚、无嘴、无衣物、无头发**。唯一拟人元素 = 两枚极小墨点眼（`#1C1D20`，直径 ≤ 体宽 6%）。
 - 用光：左上柔光，右下极浅接地阴影；纸艺哑光，无高光点。
 - 用途与尺寸：结算面板/引导气泡 160–220px 位图；HUD、提示小标 24–32px 用**同构造的 SVG 简化版**（更锐利、可换色、可做呼吸动画）。
@@ -73,7 +73,7 @@
 | 3 | `bg-world-3.png` | 世界 3 · 5 关背景 | 1536×938 | PNG/WEBP | 否 | **复用** `level-3.png`（备选 P3） | 改名复制；WEBP q88 |
 | 4 | `bg-boss-canopy.png` | Boss 关场景 | 1536×938 | PNG/WEBP | 否 | **P4**（必生成） | cropBottom 86 → 检查中央 55% 无杂物 → WEBP q90 |
 | 5 | `bg-world-map.png` | 世界地图/关卡选择背景 | 1536×938 | PNG/WEBP | 否 | **P5**（必生成） | cropBottom 86 → 路径区域降对比 → WEBP q90 |
-| 6 | `mascot-luma.png` | 吉祥物（结算/引导） | 1536×938→trim→512×512 | PNG-24 | **是** | **P6**（必生成） | cropBottom 86 → `keyWhite` 去背 → `trim(30)` → 缩到 512 与 96 两版 |
+| 6 | `mascot-sprout.png` | 吉祥物（结算/引导） | 1536×938→trim→512×512 | PNG-24 | **是** | **P6**（必生成） | cropBottom 86 → `keyWhite` 去背 → `trim(30)` → 缩到 512 与 96 两版 |
 | 7 | `bg-world-1-grove.png` | 可选：世界 1 第 4–5 关变体（藤蔓更密） | 1536×938 | PNG/WEBP | 否 | **P7**（可选） | cropBottom 86 → WEBP q88 |
 | 8 | `bg-world-3-dawn.png` | 可选：世界 3 通关/无尽模式"日出"变体 | 1536×938 | PNG/WEBP | 否 | **P8**（可选） | cropBottom 86 → WEBP q88 |
 
@@ -96,7 +96,7 @@ Extremely minimal flat paper-cut landscape illustration, wide 3:2 landscape. A n
 ```
 Extremely minimal flat paper-cut panorama illustration, wide 3:2 landscape, for a level select screen. A soft garden valley seen from slightly above, with three gently blended zones flowing from left to right: a pale sage green meadow zone #E8EDE5 and #7C8B7E on the left, a warm sand dune zone #EFE6D9 and #D9B79A in the middle, a cool deep teal night zone #7A929C and #2F4650 on the right, blended with long soft gradients rather than hard borders. One pale winding path in #EFE6D9 curves from the bottom left corner to the upper right corner. A few small abstract rounded plot shapes and single leaf marks along the path. No buildings, no signs, no structures, no characters. Composition rule: the central horizontal band from 35% to 76% of the height contains only smooth gradient and the softest part of the path, with no detailed elements, no sharp edges and no small shapes. Layered matte paper shapes, subtle paper fibre grain, no outlines. Muted low saturation, serene, airy, generous negative space.
 ```
-**P6 · 吉祥物 Luma**（纯白底，后续去背）
+**P6 · 吉祥物 BAIStudy**（纯白底，后续去背）
 ```
 A single cute but restrained mascot character in flat paper-cut vector style, centered on a plain pure white background with nothing else in the frame. The character is a small rounded seed-shaped body in warm cream #EFE6D9 with a matte paper texture and a soft sage green #7C8B7E single curled sprout leaf growing from the top. Two tiny ink black dot eyes only, each no wider than six percent of the body width, placed simply on the upper part of the body. No mouth, no arms, no legs, no clothes, no hair, no accessories, no facial expression beyond the two dots. Soft studio light from the upper left, a very subtle flat shadow directly beneath the body, floating with no ground. Full body, small in the frame with generous even margin on all sides, 3:2 landscape canvas. Very simple silhouette, readable at small size, no outlines, no glossy highlights, no gradient meshes, no 3D shading.
 ```
@@ -174,7 +174,7 @@ Extremely minimal flat paper-cut landscape illustration, wide 3:2 landscape. Lay
 
 ## 10. 命名与管线约定
 
-- 命名：`bg-world-{1|2|3}.png`、`bg-boss-canopy.png`、`bg-world-map.png`、`mascot-luma.png`；小写-kebab，前缀`bg-`/`mascot-`；不出现空格与中文。
+- 命名：`bg-world-{1|2|3}.png`、`bg-boss-canopy.png`、`bg-world-map.png`、`mascot-sprout.png`；小写-kebab，前缀`bg-`/`mascot-`；不出现空格与中文。
 - 所有生成图放 `assets/img/` 原名，跑 `node tools/prepare-assets.js` 产出台身；吉祥物在该脚本 plan 中追加 `op: (img) => trim(keyWhite(img), 30)` 且 `cropBottom: 86`（**先裁底再去背**，避免水印进入 bbox）。
 - 格式：背景优先 WEBP q88–90（渐变→保留 PNG 也行，但要过 pngquant；单张目标 ≤ 220KB）。吉祥物 PNG-24 + alpha，512 与 96 两版。
 - 现有 `play.js` 的 `LEVELS` 数组需按世界扩展背景路径，`game-bg` 用 `background-position: center 62%`–`70%` 微调构图（Boss 取 62% 多留天空）。
@@ -187,5 +187,5 @@ Extremely minimal flat paper-cut landscape illustration, wide 3:2 landscape. Lay
 2. 每世界 5 关共用同一张背景，靠 CSS `background-position-y` 位移 + 遮罩色 + SVG 前景装饰做关卡差异，**不逐关出图**。
 3. 舞台宽度按 994px 估算（侧栏 228px + 窗口 1280）。安全带结论在 900–1200px 内有效。
 4. 世界 3 复用 `level-3.png` 时，它本身是"深色主题友好"的图，浅色主题下偏暗属预期（夜色关），不额外提亮。
-5. 吉祥物命名为 **Luma**，与产品名同源；如产品方另有命名，仅改文件名，不影响构图。
+5. 吉祥物命名为 **BAIStudy**，与产品名同源；如产品方另有命名，仅改文件名，不影响构图。
 6. 道具图标的 4 种语义（冻结/净化/提示/护心）按字面实现，若玩法语义调整，图标语义随之改，形状语言不变。

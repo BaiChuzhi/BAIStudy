@@ -34,32 +34,42 @@
       return [c + Math.cos(a) * r * ratio, c + Math.sin(a) * r * ratio];
     };
 
-    const rings = [0.25, 0.5, 0.75, 1].map((k) => {
-      const pts = skills.map((_, i) => point(i, k).join(',')).join(' ');
-      return `<polygon points="${pts}" fill="none" stroke="var(--line)" stroke-width="1" />`;
-    }).join('');
+    const rings = [0.25, 0.5, 0.75, 1]
+      .map((k) => {
+        const pts = skills.map((_, i) => point(i, k).join(',')).join(' ');
+        return `<polygon points="${pts}" fill="none" stroke="var(--line)" stroke-width="1" />`;
+      })
+      .join('');
 
-    const axes = skills.map((_, i) => {
-      const [x, y] = point(i, 1);
-      return `<line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="var(--line)" stroke-width="1" />`;
-    }).join('');
+    const axes = skills
+      .map((_, i) => {
+        const [x, y] = point(i, 1);
+        return `<line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="var(--line)" stroke-width="1" />`;
+      })
+      .join('');
 
-    const shape = skills.map((s, i) => {
-      const v = Math.max(0.04, Math.min(1, window.Programs.skills.mastery(s) / 100));
-      return point(i, v).join(',');
-    }).join(' ');
+    const shape = skills
+      .map((s, i) => {
+        const v = Math.max(0.04, Math.min(1, window.Programs.skills.mastery(s) / 100));
+        return point(i, v).join(',');
+      })
+      .join(' ');
 
-    const dots = skills.map((s, i) => {
-      const v = Math.max(0.04, Math.min(1, window.Programs.skills.mastery(s) / 100));
-      const [x, y] = point(i, v);
-      return `<circle cx="${x}" cy="${y}" r="2.6" fill="var(--sage-deep)" />`;
-    }).join('');
+    const dots = skills
+      .map((s, i) => {
+        const v = Math.max(0.04, Math.min(1, window.Programs.skills.mastery(s) / 100));
+        const [x, y] = point(i, v);
+        return `<circle cx="${x}" cy="${y}" r="2.6" fill="var(--sage-deep)" />`;
+      })
+      .join('');
 
-    const labels = skills.map((s, i) => {
-      const [x, y] = point(i, 1.16);
-      const name = s.name.length > 9 ? s.name.slice(0, 8) + '…' : s.name;
-      return `<text x="${x}" y="${y}" font-size="9.5" fill="var(--ink-3)" text-anchor="middle" dominant-baseline="middle">${esc(name)}</text>`;
-    }).join('');
+    const labels = skills
+      .map((s, i) => {
+        const [x, y] = point(i, 1.16);
+        const name = s.name.length > 9 ? s.name.slice(0, 8) + '…' : s.name;
+        return `<text x="${x}" y="${y}" font-size="9.5" fill="var(--ink-3)" text-anchor="middle" dominant-baseline="middle">${esc(name)}</text>`;
+      })
+      .join('');
 
     return `
       <svg class="comp-radar" viewBox="0 0 ${size} ${size}" role="img">
@@ -126,18 +136,22 @@
               <span class="card__title">${t('cpt.graph')}</span>
               <span class="card__hint">${t('cpt.competentCount', { n: competent, total: list.length })}</span>
             </div>
-            ${list.length >= 3
-              ? `<div class="comp-graph">${radar(list)}</div>`
-              : list.length
-                ? `<div class="comp-bars">${list.map((s) => {
-                  const m = P.mastery(s);
-                  return `<div class="comp-bar">
+            ${
+              list.length >= 3
+                ? `<div class="comp-graph">${radar(list)}</div>`
+                : list.length
+                  ? `<div class="comp-bars">${list
+                      .map((s) => {
+                        const m = P.mastery(s);
+                        return `<div class="comp-bar">
                       <span class="comp-bar__label">${esc(s.name)}</span>
                       <div class="mastery-track"><div class="mastery-fill" style="width:${m}%"></div></div>
                       <span class="comp-bar__pct">${m}%</span>
                     </div>`;
-                }).join('')}</div>`
-                : `<div class="empty-state" style="padding:34px 8px"><strong>${t('cpt.empty')}</strong><p>${t('cpt.emptyHint')}</p></div>`}
+                      })
+                      .join('')}</div>`
+                  : `<div class="empty-state" style="padding:34px 8px"><strong>${t('cpt.empty')}</strong><p>${t('cpt.emptyHint')}</p></div>`
+            }
 
             <div class="comp-legend">
               ${levels.map((l) => `<span><i style="--l:${l.level}"></i>${levelLabel(l)} · ${l.at}%+</span>`).join('')}
@@ -180,16 +194,21 @@
             <span class="card__title">${t('cpt.skills')}</span>
             <span class="card__hint">${t('cpt.skillsHint')}</span>
           </div>
-          ${list.length
-            ? `<div class="comp-list">${list.map(skillRow).join('')}</div>`
-            : `<div class="empty-state" style="padding:26px 8px"><p>${t('cpt.emptyList')}</p></div>`}
+          ${
+            list.length
+              ? `<div class="comp-list">${list.map(skillRow).join('')}</div>`
+              : `<div class="empty-state" style="padding:26px 8px"><p>${t('cpt.emptyList')}</p></div>`
+          }
         </div>
       </section>`;
 
     const targetInput = el.querySelector('#comp-target');
     el.querySelectorAll('[data-step]').forEach((b) => {
       b.onclick = () => {
-        st.target = Math.min(100, Math.max(20, Number(targetInput.value || 80) + Number(b.dataset.step)));
+        st.target = Math.min(
+          100,
+          Math.max(20, Number(targetInput.value || 80) + Number(b.dataset.step)),
+        );
         targetInput.value = st.target;
       };
     });
@@ -201,8 +220,14 @@
     el.querySelector('#comp-add').onclick = () => {
       const name = el.querySelector('#comp-name').value.trim();
       const deckId = el.querySelector('#comp-deck').value;
-      if (!name) { window.UI.toast(t('cpt.nameRequired')); return; }
-      if (!deckId) { window.UI.toast(t('cpt.deckRequired')); return; }
+      if (!name) {
+        window.UI.toast(t('cpt.nameRequired'));
+        return;
+      }
+      if (!deckId) {
+        window.UI.toast(t('cpt.deckRequired'));
+        return;
+      }
       window.Programs.skills.add({ name, deckId, target: st.target });
       window.UI.toast(t('cpt.added'));
       render(el);

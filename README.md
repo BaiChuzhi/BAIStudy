@@ -1,4 +1,4 @@
-# Luma Study
+# BAIStudy
 
 > 一株会发光的幼苗。简单学习，快乐学习。
 
@@ -6,11 +6,11 @@
 今天能用的直接跑，没做的以「规划中 + 路线图」的形式显式占位，并标明属于哪个阶段、下一步做什么。
 
 - 界面全量中英双语，**默认英文**，设置页切换并长期保留
-- 数据只存在本地，无账号、无联网依赖
+- 数据默认只存在本地：无账号、无强制联网；可选接入自己的 MySQL 做镜像备份（设置 → 数据）
 - **16 项可用 · 3 项内测 · 8 项规划**；25 个功能模块
 - `e2e-modules` 32 + `e2e-programs` 42 + `e2e-studio` 27 + `e2e-modes` 49 + `e2e-game` 36 + `e2e-storage` 77 条断言全绿，存储层契约 112/112、领域层单测 110/110，`smoke` 0 console error
 
-安装位置：`D:\Astudy`
+安装位置：`D:\BAIStudy`
 
 ![品牌](assets/brand/png/lockup.png)
 
@@ -20,22 +20,25 @@
 
 | 入口 | 说明 |
 | --- | --- |
-| **桌面「Luma Study」快捷方式** | 双击即启动，带应用图标（开始菜单里也有一个） |
-| `D:\Astudy\Start Luma Study.bat` | 双击启动；找不到运行时会自动执行一次 `npm install` |
-| `D:\Astudy\Start Luma Study (debug).bat` | 带控制台，启动失败时用这个看报错 |
+| **桌面「BAIStudy」快捷方式** | 双击即启动，带应用图标（开始菜单里也有一个） |
+| `D:\BAIStudy\Start BAIStudy.bat` | 双击启动；找不到运行时会自动执行一次 `npm install` |
+| `D:\BAIStudy\Start BAIStudy (debug).bat` | 带控制台，启动失败时用这个看报错 |
 
 启动器做三件事：切到应用目录、清掉 `ELECTRON_RUN_AS_NODE`（某些 IDE 会注入，会让 Electron 变成纯 Node 而启动失败）、
 用 `node_modules\electron\dist\electron.exe` 直接拉起应用。**单实例**：重复双击只会把已打开的窗口提到前台。
+
+> 两个 `.bat` 都用 `%~dp0` 定位自身，**项目搬到任意目录都不用改脚本**（当前在 `D:\BAIStudy`，原 `D:\Astudy` 已废弃）；
+> 但桌面与开始菜单里的快捷方式存的是绝对路径，目录一搬就要右键 → 属性 → 目标 重指一次。
 
 > 因为单实例只做「提到前台」而不重新加载，**改完代码要先关掉旧窗口再双击**，
 > 否则看到的还是上次那份渲染结果。命令行参数会原样透传，方便挂调试器：
 >
 > ```bash
-> "Start Luma Study.bat" --remote-debugging-port=9222
+> "Start BAIStudy.bat" --remote-debugging-port=9222
 > ```
 
 ```bash
-cd /d D:\Astudy
+cd /d D:\BAIStudy
 unset ELECTRON_RUN_AS_NODE   # Git Bash；CMD 里用 set ELECTRON_RUN_AS_NODE=
 npm start
 ```
@@ -191,23 +194,40 @@ renderer/js/
 
 ## 品牌
 
-艺术字标与 App 图标由**图像生成**产出，经纯 Node 管线去水印、抠底、归一化后导出 9 档尺寸与 `.ico`。
+App 图标与字标由**图像生成**产出（藏青砖 + 金色幼苗 / 几何字标 "BAIStudy"），
+经纯 Node 管线去角标、抠白底、归一化后导出 9 档尺寸与 `.ico`。
 
 | 元素 | 尺寸 | 用在哪 |
 | --- | --- | --- |
 | `assets/brand/png/icon-16/24/32/48/64/128/256/512/1024.png` | 16²–1024² | 标题栏、侧边栏、欢迎页、关于页 |
 | `assets/img/icon.ico` | 16–256（PNG in ICO） | 窗口 / 任务栏 / 快捷方式 |
-| `assets/brand/png/lockup.png` | 1260×625 | 横版：README、宽版头图 |
-| `assets/brand/png/lockup-stacked.png` | 720×603 | 竖版：欢迎卡片、Hub 页头 |
+| `assets/brand/png/lockup.png` | 963×273 | 字标：README、文档头图 |
+| `assets/brand/png/lockup-stacked.png` | 720×508 | 竖版：欢迎卡片、Hub 页头 |
 
-主色：Beacon Mint `#3BFF97` → Lagoon `#4FCDD1` → Sky `#5CA4FC`，主体 Sprout Teal `#028C6E`，
-点缀 Sun Coral `#FF895B`。深色主题下字标需要提亮（已内置 CSS）。
+主色：Tile Navy `#0E1A2F` → `#1A2B45`（图标砖），Seedling Gold `#D4AF37`（幼苗，唯一强调色），
+字标深藏青 `#1B2438`。深色主题下字标需要提亮（已内置 CSS）。
 
-规范、最小尺寸、禁止事项、重新生成：**[docs/BRAND.md](docs/BRAND.md)**
+规范、最小尺寸、禁止事项、重新生成与提示词：**[docs/BRAND.md](docs/BRAND.md)**
 
 ```bash
 node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 Electron）
 ```
+
+### 命名约定（改名的边界在哪）
+
+项目原名 **Luma Study**，与同名项目冲突，2026-11 起对外统一为 **BAIStudy**。改动范围：
+
+| 改了 | 没改（有意保留） |
+| --- | --- |
+| 窗口标题、侧边栏、引导页、i18n 全部文案 | 内核命名空间 `window.Luma`（25 个模块的注册契约） |
+| `package.json` name `baistudy` / productName / appId `com.baistudy.app` | IPC 桥 `window.luma`（`preload.js` + 契约文档） |
+| 安装包产物 `baistudy-<ver>-Setup.exe`、快捷方式名 | 存档文件名 `luma-data.json`（**重命名等于让用户丢档**） |
+| 用户数据目录 `%APPDATA%\BAIStudy` | localStorage 键 `luma.study.v1`（浏览器模式的兜底） |
+| MySQL 库 / 表 / 账号前缀 `bai_*` | |
+
+内部标识不动是刻意的：它们是数据格式与模块契约的一部分，改名只会制造迁移风险，
+对"和别人重名"这件事没有任何帮助。旧目录 `%APPDATA%\Luma Study` 里的存档会在
+首次启动时自动搬到新目录（只搬 JSON 存档，不搬 Chromium 缓存），见"数据"一节。
 
 ---
 
@@ -282,6 +302,7 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 ```
 main.js                     主进程：窗口、持久化、专注锁定、媒体暂停、单实例
+main/db/                    可选 MySQL 镜像：连接池 / 配置(DPAPI) / 迁移 / 同步
 preload.js                  contextBridge 暴露的 window.luma API
 renderer/
   index.html                应用外壳 + 脚本装配顺序
@@ -304,7 +325,7 @@ assets/lobby/               大厅素材：bg_lobby / card_frame / btn_frame / m
 assets/brand/png/           图标 9 档 + 横版/竖版组合
 assets/img/                 插画、关卡背景、icon.ico、生成原图（_brand/）
 tools/lib/png.js            PNG 编解码与像素操作（唯一实现）
-tools/build-brand.js        品牌导出：去水印/抠底/多尺寸/ICO
+tools/build-brand.js        品牌导出：去角标/抠底/多尺寸/ICO
 tools/prepare-assets.js     插画去水印
 docs/                       ARCHITECTURE.md · BRAND.md
 test/                       smoke + 7 个 e2e
@@ -314,9 +335,52 @@ test/                       smoke + 7 个 e2e
 
 ## 数据
 
-- 桌面端：`%APPDATA%/Luma Study/luma-data.json`（先写 `.tmp` 再 rename，原子写入）
+- 桌面端：`%APPDATA%/BAIStudy/luma-data.json`（先写 `.tmp` 再 rename，原子写入）
 - 浏览器直开 `renderer/index.html` 时退化为 `localStorage`
 - 设置页可导出完整 JSON 备份；「清空所有数据」保留语言偏好
+
+### 改名带来的存档迁移
+
+应用名从 `Luma Study` 变成 `BAIStudy` 后，Electron 的 `userData` 目录也跟着变。
+首次启动时会执行一次搬迁（`main.js` → `migrateLegacyProfile()`）：
+
+- 起点 `%APPDATA%\Luma Study`，终点 `%APPDATA%\BAIStudy`；
+- **只搬** `luma-data.json` 与 `.1/.2/.3` 轮转备份；Chromium 缓存、GPU 状态一律不搬；
+- 新目录里已经有存档就跳过，绝不覆盖；
+- 任何异常只打日志、不阻断启动——存档丢了还能重新导入，应用起不来就什么也做不了。
+
+---
+
+## MySQL 镜像（可选）
+
+本地 JSON 永远是主存储。MySQL 是**可选镜像**：开关在「设置 → 数据」，
+连不上只会显示一行状态，不影响任何学习功能。
+
+| 能力 | 说明 |
+| --- | --- |
+| 测试连接 | 先无库连接探活，再按库名连一次，把「密码错 / 服务没起 / 库不存在」分开报 |
+| 保存并建表 | 配置写入 `db-config.json`，密码经 Electron `safeStorage`（DPAPI）加密，然后按序跑迁移 |
+| 立即同步 | 整份存档在一个事务里 delete+insert，孤儿自动消失；内容没变直接跳过 |
+| 从数据库恢复 | 取最近一份快照，二次点击确认后写回本地存档 |
+
+结构（库 `bai_study`，表前缀 `bai_`）：`bai_devices` `bai_snapshots` `bai_sync_runs`
+`bai_decks` `bai_cards` `bai_focus_sessions` `bai_daily` `bai_schema_migrations`。
+只把值得在 Navicat 里直接查的东西拆成表，其余整份 JSON 进 `bai_snapshots`，恢复时无损。
+
+首次建库（用管理员账号跑一次，之后应用用低权限账号即可）：
+
+```sql
+CREATE DATABASE IF NOT EXISTS bai_study CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'bai'@'localhost' IDENTIFIED BY '换成你的密码';
+GRANT ALL PRIVILEGES ON bai_study.* TO 'bai'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+跑一次端到端连通测试（会另建 `bai_test` 库，不碰正式数据）：
+
+```bash
+BAI_DB_USER=root BAI_DB_PASSWORD=*** npm run test:db
+```
 
 ---
 
@@ -346,7 +410,7 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 
 `npm run test:e2e` 会给每个套件套一层**共享 profile 指纹守护**：跑之前对
 `%APPDATA%` 下两个共享 profile 做整棵目录树的递归指纹，跑完再比一次。
-严格的 `Electron` profile 逐字节比对；真实 `Luma Study` profile 的用户数据逐字节、
+严格的 `Electron` profile 逐字节比对；真实 `BAIStudy` profile 的用户数据逐字节、
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
@@ -366,7 +430,7 @@ features 14/14，`e2e` 全套 10/10 通过（每个套件的共享 profile 守�
 
 | 脚本 | 处理 |
 | --- | --- |
-| `node tools/build-brand.js` | 去水印（平面拟合回填）、去伪透明棋盘格、去碎屑、归一化、导出 9 档 + ICO + 组合 |
+| `node tools/build-brand.js` | 去角标、抠白底、去碎屑、归一化、导出 9 档 + ICO + 横竖组合 |
 | `node tools/prepare-assets.js` | 裁掉生成器右下角水印（hero / welcome / 三张关卡） |
 
 两套脚本共用 `tools/lib/png.js`，所以 PNG 编解码在这个仓库里只有一份实现。

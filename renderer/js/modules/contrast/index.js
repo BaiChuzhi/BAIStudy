@@ -18,10 +18,10 @@
   const C = window.Curriculum;
 
   const st = {
-    phase: 'setup',      // setup | run | done
+    phase: 'setup', // setup | run | done
     deckId: 'all',
-    pair: null,          // { a: card, b: card, assigns: {meaningId: front} }
-    selected: null,      // meaning side the learner clicked
+    pair: null, // { a: card, b: card, assigns: {meaningId: front} }
+    selected: null, // meaning side the learner clicked
     done: false,
     index: 0,
     total: 6,
@@ -33,19 +33,26 @@
 
   /** Similarity by shared tokens in the two meanings. */
   function similarity(a, b) {
-    const tok = (s) => String(s || '').toLowerCase().split(/[\s,，;；、/·]+/).filter((x) => x.length > 1);
+    const tok = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .split(/[\s,，;；、/·]+/)
+        .filter((x) => x.length > 1);
     const A = new Set(tok(a));
     const B = new Set(tok(b));
     if (!A.size || !B.size) return 0;
     let shared = 0;
-    A.forEach((x) => { if (B.has(x)) shared += 1; });
+    A.forEach((x) => {
+      if (B.has(x)) shared += 1;
+    });
     return shared / Math.min(A.size, B.size);
   }
 
   function buildPairs(deckId) {
-    const decks = deckId === 'all'
-      ? window.Store.data.decks
-      : window.Store.data.decks.filter((d) => d.id === deckId);
+    const decks =
+      deckId === 'all'
+        ? window.Store.data.decks
+        : window.Store.data.decks.filter((d) => d.id === deckId);
     const cards = window.Quiz.poolFrom(decks).filter((c) => c.front && c.back);
     if (cards.length < 2) return [];
 
@@ -59,11 +66,16 @@
     }
     scored.sort((x, y) => y.sim - x.sim);
     const picked = scored.slice(0, 12);
-    const rest = window.Quiz.shuffle(cards.slice()).slice(0, Math.max(0, st.total * 2 - picked.length * 2));
-    for (let i = 0; i < rest.length - 1; i += 2) picked.push({ a: rest[i], b: rest[i + 1], sim: 0 });
+    const rest = window.Quiz.shuffle(cards.slice()).slice(
+      0,
+      Math.max(0, st.total * 2 - picked.length * 2),
+    );
+    for (let i = 0; i < rest.length - 1; i += 2)
+      picked.push({ a: rest[i], b: rest[i + 1], sim: 0 });
 
     return window.Quiz.shuffle(picked.slice(0, st.total)).map((p) => ({
-      a: p.a, b: p.b,
+      a: p.a,
+      b: p.b,
       assigns: {},
       answer: { [p.a.id]: p.a.front, [p.b.id]: p.b.front },
     }));
@@ -71,7 +83,10 @@
 
   function start() {
     st.pairs = buildPairs(st.deckId);
-    if (!st.pairs.length) { window.UI.toast(t('con.noPairs')); return; }
+    if (!st.pairs.length) {
+      window.UI.toast(t('con.noPairs'));
+      return;
+    }
     st.pair = st.pairs[0];
     st.selected = null;
     st.done = false;
@@ -83,7 +98,7 @@
 
   function chooseWord(word) {
     if (st.done || !st.selected) return;
-    if (st.pair.assigns[st.selected]) return;   // that side already has a word
+    if (st.pair.assigns[st.selected]) return; // that side already has a word
     st.pair.assigns[st.selected] = word;
     st.selected = null;
     const both = Object.keys(st.pair.answer).length;
@@ -132,15 +147,23 @@
             <span class="setup-row__label">${t('con.deck')}</span>
             <div class="chips" id="con-deck">
               <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('con.allDecks')}</button>
-              ${S.data.decks.map((d) => `
-                <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`).join('')}
+              ${S.data.decks
+                .map(
+                  (d) => `
+                <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
+                )
+                .join('')}
             </div>
           </div>
           <div class="setup-row">
             <span class="setup-row__label">${t('con.rounds')}</span>
             <div class="seg" id="con-rounds">
-              ${[4, 6, 10].map((n) => `
-                <button class="seg__btn ${st.total === n ? 'is-active' : ''}" data-rounds="${n}">${n}</button>`).join('')}
+              ${[4, 6, 10]
+                .map(
+                  (n) => `
+                <button class="seg__btn ${st.total === n ? 'is-active' : ''}" data-rounds="${n}">${n}</button>`,
+                )
+                .join('')}
             </div>
           </div>
           <button class="btn btn--primary btn--block" id="con-start">${icon('layers', 15)} ${t('con.start')}</button>
@@ -152,12 +175,21 @@
             <span class="card__title">${t('con.bookTitle')}</span>
             <span class="card__hint">${book.length}</span>
           </div>
-          ${book.length ? book.slice(0, 8).map((p) => `
+          ${
+            book.length
+              ? book
+                  .slice(0, 8)
+                  .map(
+                    (p) => `
             <div class="con-book__row">
               <span>${esc(p.a)} <i>↔</i> ${esc(p.b)}</span>
               <span class="card__hint">${p.hits}×</span>
               <button class="icon-btn" data-drop="${p.id}">${icon('close', 12)}</button>
-            </div>`).join('') : `<p class="card__hint">${t('con.bookEmpty')}</p>`}
+            </div>`,
+                  )
+                  .join('')
+              : `<p class="card__hint">${t('con.bookEmpty')}</p>`
+          }
         </div>
       </div>`;
   }
@@ -179,31 +211,41 @@
           <div class="con-board__hint">${t('con.instruction')}</div>
 
           <div class="con-board__grid">
-            ${meanings.map((m) => {
-              const assigned = p.assigns[m.id];
-              const right = st.done && assigned === m.front;
-              const wrong = st.done && assigned && assigned !== m.front;
-              return `
+            ${meanings
+              .map((m) => {
+                const assigned = p.assigns[m.id];
+                const right = st.done && assigned === m.front;
+                const wrong = st.done && assigned && assigned !== m.front;
+                return `
                 <button class="con-side ${st.selected === m.id ? 'is-selected' : ''} ${assigned ? 'is-used' : ''} ${right ? 'is-right' : ''} ${wrong ? 'is-wrong' : ''}"
                   data-meaning="${m.id}" ${st.done || assigned ? 'disabled' : ''}>
                   <span class="con-side__label">${t('con.meaning')}</span>
                   <span class="con-side__text">${esc(m.back)}</span>
                   <span class="con-side__slot">${assigned ? esc(assigned) : t('con.emptySlot')}</span>
                 </button>`;
-            }).join('')}
+              })
+              .join('')}
           </div>
 
           <div class="con-words">
-            ${words.map((w) => `
+            ${words
+              .map(
+                (w) => `
               <button class="con-word ${Object.values(p.assigns).includes(w) ? 'is-used' : ''}" data-word="${esc(w)}"
-                ${st.done || Object.values(p.assigns).includes(w) ? 'disabled' : ''}>${esc(w)}</button>`).join('')}
+                ${st.done || Object.values(p.assigns).includes(w) ? 'disabled' : ''}>${esc(w)}</button>`,
+              )
+              .join('')}
           </div>
 
-          ${st.done ? `
+          ${
+            st.done
+              ? `
             <div class="con-verdict ${st.correct > 0 && Object.keys(p.assigns).every((k) => p.assigns[k] === p.answer[k]) ? 'is-right' : 'is-wrong'}">
-              ${Object.keys(p.assigns).every((k) => p.assigns[k] === p.answer[k])
-                ? t('con.pairRight')
-                : t('con.pairWrong')}
+              ${
+                Object.keys(p.assigns).every((k) => p.assigns[k] === p.answer[k])
+                  ? t('con.pairRight')
+                  : t('con.pairWrong')
+              }
             </div>
             <div class="con-contrast">
               <div class="con-contrast__row">
@@ -213,7 +255,9 @@
                 <strong>${esc(p.b.front)}</strong><span>${esc(p.b.back)}</span>
               </div>
             </div>
-            <button class="btn btn--primary btn--block" id="con-next">${t('con.next')}</button>` : ''}
+            <button class="btn btn--primary btn--block" id="con-next">${t('con.next')}</button>`
+              : ''
+          }
         </div>
       </div>`;
   }
@@ -270,7 +314,9 @@
           const b = e.target.closest('[data-rounds]');
           if (!b) return;
           st.total = Number(b.dataset.rounds);
-          rounds.querySelectorAll('.seg__btn').forEach((x) => x.classList.toggle('is-active', x === b));
+          rounds
+            .querySelectorAll('.seg__btn')
+            .forEach((x) => x.classList.toggle('is-active', x === b));
         };
       }
       const startBtn = el.querySelector('#con-start');
@@ -298,14 +344,26 @@
       const next = el.querySelector('#con-next');
       if (next) next.onclick = nextPair;
       const quit = el.querySelector('#con-quit');
-      if (quit) quit.onclick = () => { st.phase = 'done'; render(); };
+      if (quit)
+        quit.onclick = () => {
+          st.phase = 'done';
+          render();
+        };
       return;
     }
 
     const again = el.querySelector('#con-again');
-    if (again) again.onclick = () => { st.phase = 'setup'; render(); };
+    if (again)
+      again.onclick = () => {
+        st.phase = 'setup';
+        render();
+      };
     const book = el.querySelector('#con-book');
-    if (book) book.onclick = () => { st.phase = 'setup'; render(); };
+    if (book)
+      book.onclick = () => {
+        st.phase = 'setup';
+        render();
+      };
   }
 
   window.Luma.define({

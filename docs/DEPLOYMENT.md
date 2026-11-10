@@ -1,4 +1,4 @@
-# 部署与分发 · Luma Study
+# 部署与分发 · BAIStudy
 
 > 面向**要把这个应用交到用户手上**的人。
 > 日常开发只需要 [`CONTRIBUTING.md`](../CONTRIBUTING.md)。
@@ -23,14 +23,14 @@
 ```bash
 npm ci                 # 必须用 ci，不要用 install
 npm run pack           # 免安装目录 -> release/win-unpacked/
-npm run dist           # NSIS 安装包  -> release/luma-study-<version>-Setup.exe
+npm run dist           # NSIS 安装包  -> release/baistudy-<version>-Setup.exe
 ```
 
 | 产物 | 路径 | 实测大小（v2.0.0） |
 | --- | --- | --- |
 | 免安装目录 | `release/win-unpacked/` | 284 MB（含完整 Electron 运行时） |
-| NSIS 安装包 | `release/luma-study-2.0.0-Setup.exe` | **98.26 MB** |
-| 增量更新块图 | `release/luma-study-2.0.0-Setup.exe.blockmap` | 0.10 MB |
+| NSIS 安装包 | `release/baistudy-2.1.0-Setup.exe` | **98.26 MB** |
+| 增量更新块图 | `release/baistudy-2.1.0-Setup.exe.blockmap` | 0.10 MB |
 
 > blockmap 是 electron-builder 为**将来**做差分更新生成的。
 > 本轮没有自动更新通道，它暂时只是产物的一部分（见第 6 节）。
@@ -94,13 +94,13 @@ CI 里把这两个目录做 cache，可以把每个 job 从 ~6 分钟压到 ~1 �
 
 ### 4.1 手工分发
 
-把 `release/luma-study-<version>-Setup.exe` 发给用户即可。
+把 `release/baistudy-<version>-Setup.exe` 发给用户即可。
 
 ### 4.2 GitHub Releases（推荐）
 
 ```bash
-gh release create v2.0.0 release/luma-study-2.0.0-Setup.exe \
-  --title "Luma Study 2.0.0" \
+gh release create v2.0.0 release/baistudy-2.1.0-Setup.exe \
+  --title "BAIStudy 2.0.0" \
   --notes-file CHANGELOG.md
 ```
 
@@ -171,10 +171,10 @@ installation token，它只对 App 已安装的仓库有效。新建的私有仓
 | --- | --- | --- |
 | **应用版本** | 装回上一个版本的 Setup.exe | 旧版本读同一个 `luma-data.json`，数据不丢（存档结构变更见 ADR-001） |
 | **代码** | `git revert` 或 `git checkout <上一个 tag>` 后重新构建 | 有 git 就能回滚——这就是本轮建立版本控制的意义 |
-| **用户数据** | 从 `%APPDATA%/Luma Study/luma-data.1.json`（上一代替代副本）恢复 | 主进程每次成功保存都轮转一份，共 3 代 |
+| **用户数据** | 从 `%APPDATA%/BAIStudy/luma-data.1.json`（上一代替代副本）恢复 | 主进程每次成功保存都轮转一份，共 3 代 |
 
 **用户数据与安装目录是分离的**：卸载重装、换安装路径、跨版本回滚，
-都不会动 `%APPDATA%/Luma Study/`。
+都不会动 `%APPDATA%/BAIStudy/`。
 
 ---
 
@@ -196,7 +196,7 @@ installation token，它只对 App 已安装的仓库有效。新建的私有仓
 
   ```bash
   # Windows
-  certutil -hashfile release\luma-study-2.0.0-Setup.exe SHA256
+  certutil -hashfile release\baistudy-2.1.0-Setup.exe SHA256
   ```
 
 - 提供**免安装目录**（`release/win-unpacked/`）的 zip，
@@ -205,7 +205,7 @@ installation token，它只对 App 已安装的仓库有效。新建的私有仓
 ### 5.2 根治办法（长期）
 
 采购 **OV（Organization Validation）代码签名证书**（约 ¥2000–5000/年），
-用 `signtool` 对 `Setup.exe` 与 `Luma Study.exe` 签名，
+用 `signtool` 对 `Setup.exe` 与 `BAIStudy.exe` 签名，
 并在 `electron-builder.yml` 里配置：
 
 ```yaml
@@ -270,7 +270,7 @@ macOS / Linux 上锁机功能会降级，**没有做适配，也不打算做**�
 - [ ] `npm run test:guard && npm run test:unit` → 通过
 - [ ] `npm run test:e2e` → 全套通过且"shared profiles untouched"
 - [ ] `npm run pack` → `release/win-unpacked/` 生成
-- [ ] 手工启动 `release/win-unpacked/Luma Study.exe` → 窗口正常、图标正确
+- [ ] 手工启动 `release/win-unpacked/BAIStudy.exe` → 窗口正常、图标正确
 - [ ] `npm run dist` → 安装包生成
 - [ ] 校验和已记录（`certutil -hashfile ... SHA256`）
 - [ ] CHANGELOG 已更新

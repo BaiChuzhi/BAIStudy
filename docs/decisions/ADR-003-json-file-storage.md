@@ -10,14 +10,14 @@
 
 ## 1. 背景
 
-Luma Study 的数据规模由用户行为决定：
+BAIStudy 的数据规模由用户行为决定：
 
 - 卡片组：每个用户几十到几百张卡；
 - 学习记录：每次复习产生一条记录（一个学期的重度使用可达数万条）；
 - 专注记录：每次专注一个片段（每天 1–5 条）；
 - 偏好设置：几十个键值对。
 
-桌面端数据落在 `%APPDATA%/Luma Study/luma-data.json`，主进程原子写入（先写 `.tmp`
+桌面端数据落在 `%APPDATA%/BAIStudy/luma-data.json`，主进程原子写入（先写 `.tmp`
 再 `rename`）。渲染层通过 IPC 与主进程通信，浏览器直开时降级到 `localStorage`。
 
 问题：**要不要换成 SQLite？** 这是桌面应用最常见的架构分叉点，值得一次说清楚。
@@ -165,7 +165,7 @@ README 明确写："数据只存在本地，无账号、无联网依赖"，并�
 ## 5. 参考
 
 - 实测数据点：2026-11-07 于 Electron 33.4.11 上确认 `luma-data.json` 路径为
-  `%APPDATA%/Luma Study/luma-data.json`，写入路径为原子替换（写 `.tmp` 后 `rename`）
+  `%APPDATA%/BAIStudy/luma-data.json`，写入路径为原子替换（写 `.tmp` 后 `rename`）
 - 存储演进与版本化迁移：[`docs/decisions/ADR-001-storage-versioned-migration.md`](./ADR-001-storage-versioned-migration.md)
 - 装配方式：[`docs/decisions/ADR-002-native-js-no-build-step.md`](./ADR-002-native-js-no-build-step.md)
 - 未决决策登记册：[`docs/decisions/OPEN-DECISIONS.md`](./OPEN-DECISIONS.md)

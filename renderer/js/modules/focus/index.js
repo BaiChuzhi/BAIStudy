@@ -72,7 +72,10 @@
           if (!holdStart) return;
           const pct = Math.min(100, ((performance.now() - holdStart) / 3000) * 100);
           fill.style.width = pct + '%';
-          if (pct >= 100) { stop(true); return; }
+          if (pct >= 100) {
+            stop(true);
+            return;
+          }
           raf = requestAnimationFrame(step);
         };
         raf = requestAnimationFrame(step);
@@ -111,7 +114,11 @@
             this.paint();
           }
         }, 500);
-        try { document.documentElement.requestFullscreen(); } catch (e) { /* ignore */ }
+        try {
+          document.documentElement.requestFullscreen();
+        } catch (e) {
+          /* ignore */
+        }
       }
 
       this.active = true;
@@ -120,7 +127,8 @@
       document.getElementById('lock-task').textContent = this.task;
       const meta = document.getElementById('lock-meta');
       if (meta) {
-        meta.textContent = window.Store.data.settings.pauseMedia === false ? t('focus.mediaOff') : '';
+        meta.textContent =
+          window.Store.data.settings.pauseMedia === false ? t('focus.mediaOff') : '';
       }
       this.paint();
       return true;
@@ -149,7 +157,7 @@
       timeEl.textContent = window.UI.fmtClock(this.remaining / 1000);
       const ratio = this.total ? Math.max(0, Math.min(1, this.remaining / this.total)) : 0;
       prog.style.strokeDashoffset = `${C * (1 - ratio)}`;
-      document.title = `${window.UI.fmtClock(this.remaining / 1000)} · Luma`;
+      document.title = `${window.UI.fmtClock(this.remaining / 1000)} · BAIStudy`;
     },
 
     hide() {
@@ -158,9 +166,13 @@
       clearInterval(this.fallbackTimer);
       document.getElementById('lock').hidden = true;
       document.body.classList.remove('is-locked');
-      document.title = 'Luma Study';
+      document.title = 'BAIStudy';
       if (!window.luma) {
-        try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ignore */ }
+        try {
+          if (document.fullscreenElement) document.exitFullscreen();
+        } catch (e) {
+          /* ignore */
+        }
       }
     },
 
@@ -178,8 +190,18 @@
             ${task ? `<p style="color:var(--ink-2)">${window.Luma.esc(task)}</p>` : ''}
           </div>`,
         actions: [
-          { id: 'home', label: t('nav.home'), variant: 'soft', onClick: () => window.App.go('home') },
-          { id: 'ok', label: t('common.done'), variant: 'primary', onClick: () => window.App.go('focus') },
+          {
+            id: 'home',
+            label: t('nav.home'),
+            variant: 'soft',
+            onClick: () => window.App.go('home'),
+          },
+          {
+            id: 'ok',
+            label: t('common.done'),
+            variant: 'primary',
+            onClick: () => window.App.go('focus'),
+          },
         ],
       });
       window.App.refreshChrome();
@@ -208,9 +230,10 @@
       const S = window.Store;
       // other modules may ask for a specific length (bootcamp asks for the
       // minutes still missing from today's target)
-      const wanted = params && Number(params.minutes) > 0
-        ? Number(params.minutes)
-        : (S.data.settings.focusMinutes || 30);
+      const wanted =
+        params && Number(params.minutes) > 0
+          ? Number(params.minutes)
+          : S.data.settings.focusMinutes || 30;
       const mins = Math.max(1, Math.min(MAX_MINUTES, Math.round(wanted)));
       const blocked = S.data.settings.blockApps || [];
       const sessions = S.data.sessions.slice(0, 4);
@@ -249,10 +272,12 @@
             </div>
 
             <div class="duration-row" id="durations">
-              ${DURATIONS.map((d) => `
+              ${DURATIONS.map(
+                (d) => `
                 <button class="chip ${d === mins ? 'is-active' : ''}" data-min="${d}">
                   ${d}${d === 30 ? ` · ${t('focus.recommended')}` : ''}
-                </button>`).join('')}
+                </button>`,
+              ).join('')}
             </div>
             <p class="card__hint" style="margin-top:-8px">${t('focus.customLength')}</p>
 
@@ -282,10 +307,12 @@
                 <span class="card__hint">${t('common.optional')}</span>
               </div>
               <div class="app-chips" id="app-chips">
-                ${APPS.map((a) => `
+                ${APPS.map(
+                  (a) => `
                   <button class="app-chip ${blocked.includes(a.id) ? 'is-on' : ''}" data-app="${a.id}">
                     ${icon('check', 12, 'app-chip__tick')} ${a.label}
-                  </button>`).join('')}
+                  </button>`,
+                ).join('')}
               </div>
               <p class="card__hint" style="margin-top:10px">${t('focus.blockHint')}</p>
             </div>
@@ -295,15 +322,23 @@
                 <span class="card__title">${t('focus.recent')}</span>
                 <span class="card__hint">${window.UI.fmtMinutes(S.focusMinutesTotal())} ${t('common.min')}</span>
               </div>
-              ${sessions.length ? sessions.map((s) => `
+              ${
+                sessions.length
+                  ? sessions
+                      .map(
+                        (s) => `
                 <div class="session-row">
                   <span class="session-row__time">${window.UI.fmtTime(s.endedAt)}</span>
                   <div class="session-row__body">
                     <div class="session-row__note">${window.Luma.esc(s.note || t('focus.title'))}</div>
                     <div class="session-row__min">${s.minutes} ${t('common.min')}${s.completed ? '' : ' · ' + t('focus.abortedTitle')}</div>
                   </div>
-                </div>`).join('') : `
-                <div class="empty-state" style="padding:22px 8px"><p>${t('focus.noSessions')}</p></div>`}
+                </div>`,
+                      )
+                      .join('')
+                  : `
+                <div class="empty-state" style="padding:22px 8px"><p>${t('focus.noSessions')}</p></div>`
+              }
             </div>
           </div>
         </div>
@@ -314,7 +349,9 @@
         const v = Math.max(1, Math.min(MAX_MINUTES, Math.round(Number(value)) || 30));
         minuteInput.value = String(v);
         el.querySelector('#setup-time').textContent = window.UI.fmtClock(v * 60);
-        el.querySelectorAll('[data-min]').forEach((x) => x.classList.toggle('is-active', Number(x.dataset.min) === v));
+        el.querySelectorAll('[data-min]').forEach((x) =>
+          x.classList.toggle('is-active', Number(x.dataset.min) === v),
+        );
         S.data.settings.focusMinutes = v;
         S.save();
         return v;
@@ -322,10 +359,15 @@
       minuteInput.addEventListener('change', () => paintMinutes(minuteInput.value));
       minuteInput.addEventListener('blur', () => paintMinutes(minuteInput.value));
       minuteInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { paintMinutes(minuteInput.value); minuteInput.blur(); }
+        if (e.key === 'Enter') {
+          paintMinutes(minuteInput.value);
+          minuteInput.blur();
+        }
       });
       el.querySelectorAll('[data-step]').forEach((b) => {
-        b.addEventListener('click', () => paintMinutes((Number(minuteInput.value) || 30) + Number(b.dataset.step)));
+        b.addEventListener('click', () =>
+          paintMinutes((Number(minuteInput.value) || 30) + Number(b.dataset.step)),
+        );
       });
       el.querySelectorAll('[data-min]').forEach((b) => {
         b.addEventListener('click', () => paintMinutes(Number(b.dataset.min)));
@@ -336,14 +378,18 @@
           const id = b.dataset.app;
           const list = S.data.settings.blockApps || (S.data.settings.blockApps = []);
           const i = list.indexOf(id);
-          if (i >= 0) list.splice(i, 1); else list.push(id);
+          if (i >= 0) list.splice(i, 1);
+          else list.push(id);
           b.classList.toggle('is-on');
           S.save();
         });
       });
 
       const start = async () => {
-        const minutes = Math.max(1, Math.min(MAX_MINUTES, Math.round(Number(minuteInput.value)) || mins));
+        const minutes = Math.max(
+          1,
+          Math.min(MAX_MINUTES, Math.round(Number(minuteInput.value)) || mins),
+        );
         const task = el.querySelector('#focus-task').value.trim();
         const btn = el.querySelector('#start-focus');
         btn.disabled = true;
@@ -352,7 +398,9 @@
         if (ok) document.getElementById('lock-hint').textContent = t('focus.lockedNote');
       };
       el.querySelector('#start-focus').addEventListener('click', start);
-      el.querySelector('#focus-task').addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
+      el.querySelector('#focus-task').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') start();
+      });
 
       if (params && params.start) {
         setTimeout(start, 180);
@@ -370,6 +418,8 @@
     status: 'live',
     phase: 1,
     homeCard: true,
-    mount(el, ctx) { view.render(el, ctx.params); },
+    mount(el, ctx) {
+      view.render(el, ctx.params);
+    },
   });
 })();

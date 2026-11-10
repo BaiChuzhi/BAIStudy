@@ -79,7 +79,9 @@
   }
 
   function norm(s) {
-    return String(s == null ? '' : s).trim().toLowerCase();
+    return String(s == null ? '' : s)
+      .trim()
+      .toLowerCase();
   }
 
   /** Merge every deck into one playable pool (frozen snapshot). */

@@ -30,20 +30,29 @@
     videoUrl: '',
     videoName: '',
     videoEl: null,
-    checkpoint: null,      // { q, choices, answer, picked }
+    checkpoint: null, // { q, choices, answer, picked }
     showNote: '',
   };
 
   function clearTimer() {
-    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+    if (st.timer) {
+      clearTimeout(st.timer);
+      st.timer = null;
+    }
   }
 
-  function lesson() { return st.lessonId ? C.courses.lesson(st.lessonId) : null; }
+  function lesson() {
+    return st.lessonId ? C.courses.lesson(st.lessonId) : null;
+  }
 
   function stepsOf(l) {
     if (!l) return [];
     if (l.steps && l.steps.length) return l.steps;
-    if (l.body) return l.body.split(/\n{2,}/).filter(Boolean).map((b) => b.replace(/[*#`]/g, '').trim());
+    if (l.body)
+      return l.body
+        .split(/\n{2,}/)
+        .filter(Boolean)
+        .map((b) => b.replace(/[*#`]/g, '').trim());
     return [];
   }
 
@@ -74,13 +83,15 @@
     const course = C.courses.create({
       title: `${S.deckTitle(deck)} · demo`,
       source: 'deck',
-      lessons: [{
-        title: S.deckTitle(deck),
-        body: '',
-        steps,
-        checkpoints,
-        progress: 0,
-      }],
+      lessons: [
+        {
+          title: S.deckTitle(deck),
+          body: '',
+          steps,
+          checkpoints,
+          progress: 0,
+        },
+      ],
     });
     return course;
   }
@@ -110,7 +121,11 @@
     if (!l) return;
     const steps = stepsOf(l);
     const next = st.step + delta;
-    if (next < 0) { st.step = 0; paint(); return; }
+    if (next < 0) {
+      st.step = 0;
+      paint();
+      return;
+    }
     if (next >= steps.length) {
       st.step = steps.length - 1;
       st.playing = false;
@@ -147,7 +162,8 @@
 
   function toggle() {
     st.playing = !st.playing;
-    if (st.playing) schedule(); else clearTimer();
+    if (st.playing) schedule();
+    else clearTimer();
     paint();
   }
 
@@ -157,7 +173,6 @@
     const el = document.getElementById('view');
     if (!el) return;
     const l = lesson();
-    const courses = C.courses.list();
     const lessons = C.courses.lessons();
     const steps = l ? stepsOf(l) : [];
     const step = steps[st.step];
@@ -172,10 +187,14 @@
             <h1>${l ? esc(l.title) : t('lesson.title')}</h1>
             <div class="sub">${l ? `${esc(l.courseTitle || '')} · ${t('lesson.chapter', { n: st.step + 1, total: steps.length })}` : t('lesson.subtitle')}</div>
           </div>
-          ${l ? `<div class="boot-pills">
+          ${
+            l
+              ? `<div class="boot-pills">
             <span class="chip" style="height:34px">${icon('image', 15)} ${pct}%</span>
             <button class="linkbtn" id="lesson-build">${t('lesson.buildDemo')}</button>
-          </div>` : ''}
+          </div>`
+              : ''
+          }
         </div>
 
         <div class="lesson-grid">
@@ -184,24 +203,37 @@
               <span class="card__title">${t('lesson.library')}</span>
               <span class="card__hint">${lessons.length}</span>
             </div>
-            ${lessons.length ? lessons.map((x) => `
+            ${
+              lessons.length
+                ? lessons
+                    .map(
+                      (x) => `
               <button class="lesson-item ${x.id === st.lessonId ? 'is-active' : ''}" data-lesson="${x.id}">
                 <span class="lesson-item__title">${esc(x.title)}</span>
                 <span class="lesson-item__meta">${esc(x.courseTitle || '')} · ${(x.steps || []).length} ${t('lesson.chapters')}</span>
                 <span class="lesson-item__bar"><i style="width:${x.progress || 0}%"></i></span>
-              </button>`).join('')
-              : `<p class="card__hint" style="padding:10px 2px">${t('lesson.noLessons')}</p>`}
+              </button>`,
+                    )
+                    .join('')
+                : `<p class="card__hint" style="padding:10px 2px">${t('lesson.noLessons')}</p>`
+            }
           </aside>
 
           <div class="card lesson-stage">
-            ${l ? `
+            ${
+              l
+                ? `
               <div class="lesson-stage__frame">
-                ${st.videoUrl ? `<video class="lesson-video" id="lesson-video" src="${st.videoUrl}" controls></video>` : `
+                ${
+                  st.videoUrl
+                    ? `<video class="lesson-video" id="lesson-video" src="${st.videoUrl}" controls></video>`
+                    : `
                   <div class="lesson-slide">
                     <div class="lesson-slide__tag">${t('lesson.chapter', { n: st.step + 1, total: steps.length })}</div>
                     <div class="lesson-slide__title">${esc(step && step.title ? step.title : '')}</div>
                     <div class="lesson-slide__body">${esc(step && step.body ? step.body : '')}</div>
-                  </div>`}
+                  </div>`
+                }
               </div>
 
               <div class="lesson-timeline" id="lesson-timeline">
@@ -233,24 +265,36 @@
                   <input class="input" id="lesson-note" maxlength="200" placeholder="${t('lesson.noteHint', { n: st.step + 1 })}" />
                   <button class="btn btn--soft btn--sm" id="lesson-note-add">${icon('plus', 13)} ${t('common.add')}</button>
                 </div>
-                ${notes.length ? notes.map((n) => `
+                ${
+                  notes.length
+                    ? notes
+                        .map(
+                          (n) => `
                   <div class="lesson-note">
                     <button class="lesson-note__at" data-jump="${n.at}">${t('lesson.at', { n: n.at + 1 })}</button>
                     <span class="lesson-note__text">${esc(n.text)}</span>
                     <button class="icon-btn" data-note-del="${n.id}">${icon('close', 12)}</button>
-                  </div>`).join('') : `<p class="card__hint">${t('lesson.noNotes')}</p>`}
-              </div>` : `
+                  </div>`,
+                        )
+                        .join('')
+                    : `<p class="card__hint">${t('lesson.noNotes')}</p>`
+                }
+              </div>`
+                : `
               <div class="empty-state" style="padding:52px 12px">
                 <strong>${t('lesson.empty')}</strong>
                 <p>${t('lesson.emptyHint')}</p>
                 <button class="btn btn--soft btn--sm" id="lesson-build-empty" style="margin-top:10px">
                   ${icon('sparkle', 13)} ${t('lesson.buildDemo')}
                 </button>
-              </div>`}
+              </div>`
+            }
           </div>
         </div>
 
-        ${st.checkpoint ? `
+        ${
+          st.checkpoint
+            ? `
           <div class="lesson-checkpoint">
             <div class="card__head">
               <span class="card__title">${t('lesson.checkpoint')}</span>
@@ -258,15 +302,21 @@
             </div>
             <div class="lesson-checkpoint__q">${esc(st.checkpoint.q)}</div>
             <div class="lesson-choices">
-              ${st.checkpoint.choices.map((c) => `
+              ${st.checkpoint.choices
+                .map(
+                  (c) => `
                 <button class="lesson-choice ${st.checkpoint.picked === c ? (c === st.checkpoint.answer ? 'is-right' : 'is-wrong') : ''}"
-                  data-pick="${esc(c)}">${esc(c)}</button>`).join('')}
+                  data-pick="${esc(c)}">${esc(c)}</button>`,
+                )
+                .join('')}
             </div>
             ${st.checkpoint.picked ? `<p class="card__hint">${st.checkpoint.picked === st.checkpoint.answer ? t('lesson.cpRight') : t('lesson.cpWrong', { a: st.checkpoint.answer })}</p>` : ''}
             <button class="btn btn--primary" id="lesson-cp-continue" ${st.checkpoint.picked ? '' : 'disabled'}>
               ${t('lesson.continue')}
             </button>
-          </div>` : ''}
+          </div>`
+            : ''
+        }
       </section>`;
 
     bind();
@@ -318,7 +368,10 @@
     if (build) {
       build.onclick = () => {
         const deckId = pickDeckId();
-        if (!deckId) { window.UI.toast(t('lesson.noDeck')); return; }
+        if (!deckId) {
+          window.UI.toast(t('lesson.noDeck'));
+          return;
+        }
         const course = buildDemo(deckId);
         if (!course) return;
         st.lessonId = course.lessons[0].id;
@@ -398,7 +451,11 @@
     unmount() {
       clearTimer();
       st.playing = false;
-      if (st.videoUrl) { URL.revokeObjectURL(st.videoUrl); st.videoUrl = ''; st.videoName = ''; }
+      if (st.videoUrl) {
+        URL.revokeObjectURL(st.videoUrl);
+        st.videoUrl = '';
+        st.videoName = '';
+      }
     },
   });
 })();

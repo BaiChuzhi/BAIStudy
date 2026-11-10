@@ -42,18 +42,24 @@
               <span class="setup-row__label">${t('boot.deck')}</span>
               <div class="chips" id="boot-deck">
                 <button class="chip ${setup.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('boot.allDecks')}</button>
-                ${decks.map((d) => `
+                ${decks
+                  .map(
+                    (d) => `
                   <button class="chip ${setup.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">
                     ${esc(S.deckTitle(d))}
-                  </button>`).join('')}
+                  </button>`,
+                  )
+                  .join('')}
               </div>
             </div>
 
             <div class="setup-row">
               <span class="setup-row__label">${t('boot.length')}</span>
               <div class="seg" id="boot-days">
-                ${DAY_CHOICES.map((n) => `
-                  <button class="seg__btn ${setup.days === n ? 'is-active' : ''}" data-days="${n}">${t('boot.days', { n })}</button>`).join('')}
+                ${DAY_CHOICES.map(
+                  (n) => `
+                  <button class="seg__btn ${setup.days === n ? 'is-active' : ''}" data-days="${n}">${t('boot.days', { n })}</button>`,
+                ).join('')}
               </div>
             </div>
 
@@ -137,9 +143,8 @@
     const S = window.Store;
     const plan = P.plan();
     const cfg = plan.config;
-    const deckTitle = cfg.deckId === 'all'
-      ? t('boot.allDecks')
-      : esc(S.deckTitle(S.deck(cfg.deckId)) || '');
+    const deckTitle =
+      cfg.deckId === 'all' ? t('boot.allDecks') : esc(S.deckTitle(S.deck(cfg.deckId)) || '');
     const streak = P.streak();
     const today = plan.today;
     const live = plan.todayLive.focusMin;
@@ -282,7 +287,9 @@
     status: 'live',
     phase: 2,
     capabilities: ['bootcamp'],
-    mount(el) { render(el); },
+    mount(el) {
+      render(el);
+    },
     unmount() {},
   });
 })();

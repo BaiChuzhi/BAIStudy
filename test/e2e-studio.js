@@ -26,7 +26,6 @@ const { makeWaitFor } = require('./helpers/wait.js');
 
 require('../main.js');
 
-
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -41,7 +40,11 @@ function check(name, pass, extra) {
 
 app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0];
-  if (!win) { console.log('FAIL  no window'); app.exit(1); return; }
+  if (!win) {
+    console.log('FAIL  no window');
+    app.exit(1);
+    return;
+  }
 
   win.webContents.on('console-message', (_e, level, message) => {
     if (level >= 2) errors.push(String(message));
@@ -49,25 +52,32 @@ app.whenReady().then(async () => {
   win.show();
   win.focus();
 
-  const act = (code) => win.webContents.executeJavaScript(
-    `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`
-  );
-  const read = (expr) => win.webContents.executeJavaScript(
-    `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`
-  );
-  const click = (sel) => act(`var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`);
+  const act = (code) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`,
+    );
+  const read = (expr) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`,
+    );
+  const click = (sel) =>
+    act(
+      `var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`,
+    );
   // one shared, diagnostic wait — see helpers/wait.js
   const waitFor = makeWaitFor(read, wait, { defaultMs: 3000 });
   const shot = async (name) => {
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +
-      "document.body.offsetHeight;r.removeProperty('--repaint');})()");
+        "document.body.offsetHeight;r.removeProperty('--repaint');})()",
+    );
     await win.webContents.capturePage();
     await wait(240);
     fs.writeFileSync(path.join(OUT, name + '.png'), (await win.webContents.capturePage()).toPNG());
     console.log('shot:', name);
   };
-  const cssVar = (name) => read(`getComputedStyle(document.documentElement).getPropertyValue('${name}').trim()`);
+  const cssVar = (name) =>
+    read(`getComputedStyle(document.documentElement).getPropertyValue('${name}').trim()`);
 
   try {
     await wait(1800);
@@ -85,13 +95,20 @@ app.whenReady().then(async () => {
       hasStudio: !!window.Luma.get('studio'),
     })`);
     check('studio is registered', reg.hasStudio);
-    check('nav now has nine entries ending with studio',
-      reg.nav.length === 9 && reg.nav[reg.nav.length - 1] === 'studio', reg.nav.join(','));
+    check(
+      'nav now has ten entries ending with studio',
+      reg.nav.length === 10 && reg.nav[reg.nav.length - 1] === 'studio',
+      reg.nav.join(','),
+    );
 
     await act(`App.go('studio')`);
     await wait(600);
-    check('studio opens on the Look tab',
-      await read(`document.querySelectorAll('[data-ap="bg"]').length === 7 && !!document.getElementById('studio-tabs')`));
+    check(
+      'studio opens on the Look tab',
+      await read(
+        `document.querySelectorAll('[data-ap="bg"]').length === 7 && !!document.getElementById('studio-tabs')`,
+      ),
+    );
     await shot('st-01-look');
 
     /* ---------------------------- 2. background ---------------------------- */
@@ -105,10 +122,16 @@ app.whenReady().then(async () => {
       stored: window.Store.data.settings.appearance.bg,
       surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
     })`);
-    check('background switches to the sand preset',
-      sand.attr === 'sand' && sand.bg === '#f8f1e5', `${sand.attr} ${sand.bg}`);
-    check('surface is re-derived for the new background',
-      sand.surface !== 'rgb(255, 255, 255)' && sand.surface !== '#ffffff', sand.surface);
+    check(
+      'background switches to the sand preset',
+      sand.attr === 'sand' && sand.bg === '#f8f1e5',
+      `${sand.attr} ${sand.bg}`,
+    );
+    check(
+      'surface is re-derived for the new background',
+      sand.surface !== 'rgb(255, 255, 255)' && sand.surface !== '#ffffff',
+      sand.surface,
+    );
     check('the choice is persisted', sand.stored === 'sand', sand.stored);
 
     /* ------------------------------ 3. accent ------------------------------ */
@@ -124,15 +147,31 @@ app.whenReady().then(async () => {
         return b ? getComputedStyle(b).backgroundColor : '';
       })(),
     })`);
-    check('accent changes the token', accent.accent.toLowerCase() === '#b98a72' && accent.accent !== before.accent, accent.accent);
-    check('progress tone follows the accent', accent.sage.toLowerCase() === '#ae816a' || accent.sage !== before.accent, accent.sage);
-    check('primary buttons repaint with it', accent.btn !== 'rgb(28, 29, 32)' && accent.btn !== '', accent.btn);
+    check(
+      'accent changes the token',
+      accent.accent.toLowerCase() === '#b98a72' && accent.accent !== before.accent,
+      accent.accent,
+    );
+    check(
+      'progress tone follows the accent',
+      accent.sage.toLowerCase() === '#ae816a' || accent.sage !== before.accent,
+      accent.sage,
+    );
+    check(
+      'primary buttons repaint with it',
+      accent.btn !== 'rgb(28, 29, 32)' && accent.btn !== '',
+      accent.btn,
+    );
 
     /* --------------------------- 4. shape & motion ------------------------- */
 
     await click('[data-ap="radius"][data-val="round"]');
     await wait(300);
-    check('radius preset rewrites the corner tokens', (await cssVar('--r-lg')) === '26px', await cssVar('--r-lg'));
+    check(
+      'radius preset rewrites the corner tokens',
+      (await cssVar('--r-lg')) === '26px',
+      await cssVar('--r-lg'),
+    );
 
     await click('[data-ap="density"][data-val="compact"]');
     await wait(400);
@@ -140,11 +179,18 @@ app.whenReady().then(async () => {
       attr: document.documentElement.getAttribute('data-density'),
       pad: (function () { var c = document.querySelector('.studio .card'); return c ? getComputedStyle(c).paddingTop : ''; })(),
     })`);
-    check('compact density tightens cards', density.attr === 'compact' && parseFloat(density.pad) <= 14, density.pad);
+    check(
+      'compact density tightens cards',
+      density.attr === 'compact' && parseFloat(density.pad) <= 14,
+      density.pad,
+    );
 
     await click('[data-ap="motion"][data-val="reduced"]');
     await wait(300);
-    check('motion can be reduced', await read(`document.documentElement.getAttribute('data-motion') === 'reduced'`));
+    check(
+      'motion can be reduced',
+      await read(`document.documentElement.getAttribute('data-motion') === 'reduced'`),
+    );
     await shot('st-02-look-changed');
 
     /* ------------------------------ 5. dark -------------------------------- */
@@ -166,37 +212,53 @@ app.whenReady().then(async () => {
 
     await click('[data-tab="modes"]');
     await wait(500);
-    check('every learning mode has a card',
-      await read(`document.querySelectorAll('.studio-module').length === 10`));
+    check(
+      'every learning mode has a card',
+      await read(`document.querySelectorAll('.studio-module').length === 10`),
+    );
 
     await click('[data-pref="micro"][data-key="length"][data-val="10"]');
     await wait(400);
-    check('micro default length is stored',
-      await read(`window.Store.data.settings.modules.micro.length === 10`));
+    check(
+      'micro default length is stored',
+      await read(`window.Store.data.settings.modules.micro.length === 10`),
+    );
 
     await click('[data-pref="challenge"][data-key="length"][data-val="5"]');
     await wait(300);
     await click('[data-pref="challenge"][data-key="seconds"][data-val="60"]');
     await wait(300);
     const chalCfg = await read(`JSON.stringify(window.Store.data.settings.modules.challenge)`);
-    check('challenge length and timer are stored', /"length":5/.test(chalCfg) && /"seconds":60/.test(chalCfg), chalCfg);
+    check(
+      'challenge length and timer are stored',
+      /"length":5/.test(chalCfg) && /"seconds":60/.test(chalCfg),
+      chalCfg,
+    );
     await shot('st-04-modes');
 
     // the modules must actually read them
     await act(`App.go('micro')`);
     await wait(600);
-    check('micro starts on the configured length',
-      await read(`(document.querySelector('#micro-len .chip.is-active') || {}).textContent.trim().indexOf('10') === 0`));
+    check(
+      'micro starts on the configured length',
+      await read(
+        `(document.querySelector('#micro-len .chip.is-active') || {}).textContent.trim().indexOf('10') === 0`,
+      ),
+    );
 
     await act(`App.go('challenge')`);
     await wait(500);
     await click('#chal-start');
     await wait(600);
-    check('challenge runs the configured question count',
+    check(
+      'challenge runs the configured question count',
       await read(`(document.querySelector('.chal-hud .pill') || {}).textContent.trim() === '1/5'`),
-      await read(`(document.querySelector('.chal-hud .pill') || {}).textContent`));
-    check('challenge uses the configured timer',
-      await read(`Number((document.getElementById('chal-clock') || {}).textContent) <= 60`));
+      await read(`(document.querySelector('.chal-hud .pill') || {}).textContent`),
+    );
+    check(
+      'challenge uses the configured timer',
+      await read(`Number((document.getElementById('chal-clock') || {}).textContent) <= 60`),
+    );
     await act(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
     await wait(400);
 
@@ -208,9 +270,13 @@ app.whenReady().then(async () => {
     await wait(300);
     await act(`App.go('credential')`);
     await wait(500);
-    check('certificate threshold follows the preference',
-      await read(`((document.querySelector('.page-head .chip') || {}).textContent || '').indexOf('80') >= 0`),
-      await read(`(document.querySelector('.page-head .chip') || {}).textContent`));
+    check(
+      'certificate threshold follows the preference',
+      await read(
+        `((document.querySelector('.page-head .chip') || {}).textContent || '').indexOf('80') >= 0`,
+      ),
+      await read(`(document.querySelector('.page-head .chip') || {}).textContent`),
+    );
 
     /* ------------------------------- 7. scenes ----------------------------- */
 
@@ -218,7 +284,10 @@ app.whenReady().then(async () => {
     await wait(400);
     await click('[data-tab="scenes"]');
     await wait(400);
-    check('four presets are offered', await read(`document.querySelectorAll('[data-scene-apply]').length === 4`));
+    check(
+      'four presets are offered',
+      await read(`document.querySelectorAll('[data-scene-apply]').length === 4`),
+    );
     await click('[data-scene-apply="mist"]');
     await wait(500);
     const scene = await read(`({
@@ -227,9 +296,14 @@ app.whenReady().then(async () => {
       radius: window.Store.data.settings.appearance.radius,
       density: window.Store.data.settings.appearance.density,
     })`);
-    check('a preset applies background, accent, corners and density together',
-      scene.bg === 'mist' && scene.accent === 'sky' && scene.radius === 'crisp' && scene.density === 'compact',
-      JSON.stringify(scene));
+    check(
+      'a preset applies background, accent, corners and density together',
+      scene.bg === 'mist' &&
+        scene.accent === 'sky' &&
+        scene.radius === 'crisp' &&
+        scene.density === 'compact',
+      JSON.stringify(scene),
+    );
     await shot('st-05-scenes');
 
     /* ------------------------------- 8. reset ------------------------------ */
@@ -243,28 +317,39 @@ app.whenReady().then(async () => {
       accent: window.Store.data.settings.appearance.accent,
       radius: window.Store.data.settings.appearance.radius,
     })`);
-    check('reset look restores the factory appearance',
-      reset.bg === 'paper' && reset.accent === 'sage' && reset.radius === 'soft', JSON.stringify(reset));
-    check('per-mode prefs survive a look reset',
-      await read(`window.Store.data.settings.modules.micro.length === 10`));
+    check(
+      'reset look restores the factory appearance',
+      reset.bg === 'paper' && reset.accent === 'sage' && reset.radius === 'soft',
+      JSON.stringify(reset),
+    );
+    check(
+      'per-mode prefs survive a look reset',
+      await read(`window.Store.data.settings.modules.micro.length === 10`),
+    );
 
     /* -------------------------- 9. zh + lifecycle -------------------------- */
 
     await act(`App.setLanguage('zh'); App.go('studio')`);
     await wait(700);
-    check('studio is translated',
+    check(
+      'studio is translated',
       await read(`(document.querySelector('.page-head h1') || {}).textContent === '把它变成你的'`),
-      await read(`(document.querySelector('.page-head h1') || {}).textContent`));
+      await read(`(document.querySelector('.page-head h1') || {}).textContent`),
+    );
     await shot('st-06-zh');
     await act(`App.setLanguage('en')`);
 
     await act(`App.go('home'); App.go('studio'); App.go('home')`);
     await wait(600);
-    check('leaving and returning keeps the home view mounted',
-      await read(`!!document.querySelector('.hero')`));
+    check(
+      'leaving and returning keeps the home view mounted',
+      await read(`!!document.querySelector('.hero')`),
+    );
 
     const allPass = results.every((r) => r.pass);
-    console.log(`\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`);
+    console.log(
+      `\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`,
+    );
     console.log('--- console errors ---');
     console.log(errors.length ? errors.join('\n') : 'none');
     console.log('RESULT: ' + (allPass && !errors.length ? 'OK' : 'FAILED'));

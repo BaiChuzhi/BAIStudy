@@ -23,13 +23,29 @@
 
   const hex = (h) => {
     let s = String(h || '').replace('#', '');
-    if (s.length === 3) s = s.split('').map((c) => c + c).join('');
-    return [parseInt(s.slice(0, 2), 16) || 0, parseInt(s.slice(2, 4), 16) || 0, parseInt(s.slice(4, 6), 16) || 0];
+    if (s.length === 3)
+      s = s
+        .split('')
+        .map((c) => c + c)
+        .join('');
+    return [
+      parseInt(s.slice(0, 2), 16) || 0,
+      parseInt(s.slice(2, 4), 16) || 0,
+      parseInt(s.slice(4, 6), 16) || 0,
+    ];
   };
-  const toHex = (rgb) => '#' + rgb
-    .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+  const toHex = (rgb) =>
+    '#' +
+    rgb
+      .map((v) =>
+        Math.max(0, Math.min(255, Math.round(v)))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
   const mix = (a, b, t) => {
-    const A = hex(a); const B = hex(b);
+    const A = hex(a);
+    const B = hex(b);
     return toHex(A.map((v, i) => v + (B[i] - v) * t));
   };
   const luminance = (h) => {
@@ -64,14 +80,38 @@
   };
 
   const APPEARANCE_SCHEMA = [
-    { key: 'theme', type: 'choice', def: 'light', options: ['light', 'dark', 'system'], label: 'ap.theme' },
+    {
+      key: 'theme',
+      type: 'choice',
+      def: 'light',
+      options: ['light', 'dark', 'system'],
+      label: 'ap.theme',
+    },
     { key: 'bg', type: 'bg', def: 'paper', label: 'ap.bg' },
     { key: 'bgCustom', type: 'color', def: '#f4f1ea', label: 'ap.bgCustom' },
     { key: 'accent', type: 'accent', def: 'sage', label: 'ap.accent' },
     { key: 'accentCustom', type: 'color', def: '#6f8172', label: 'ap.accentCustom' },
-    { key: 'radius', type: 'choice', def: 'soft', options: ['soft', 'round', 'crisp'], label: 'ap.radius' },
-    { key: 'density', type: 'choice', def: 'comfortable', options: ['comfortable', 'compact'], label: 'ap.density' },
-    { key: 'motion', type: 'choice', def: 'full', options: ['full', 'reduced'], label: 'ap.motion' },
+    {
+      key: 'radius',
+      type: 'choice',
+      def: 'soft',
+      options: ['soft', 'round', 'crisp'],
+      label: 'ap.radius',
+    },
+    {
+      key: 'density',
+      type: 'choice',
+      def: 'comfortable',
+      options: ['comfortable', 'compact'],
+      label: 'ap.density',
+    },
+    {
+      key: 'motion',
+      type: 'choice',
+      def: 'full',
+      options: ['full', 'reduced'],
+      label: 'ap.motion',
+    },
   ];
 
   /* ---------------------------- module prefs ------------------------------ */
@@ -84,72 +124,173 @@
    */
   const MODULES = {
     micro: {
-      icon: 'timer', label: 'module.micro',
+      icon: 'timer',
+      label: 'module.micro',
       items: [
-        { key: 'length', type: 'choice', def: 5, options: [3, 5, 10], unit: 'min', label: 'pref.micro.length' },
+        {
+          key: 'length',
+          type: 'choice',
+          def: 5,
+          options: [3, 5, 10],
+          unit: 'min',
+          label: 'pref.micro.length',
+        },
         { key: 'choices', type: 'choice', def: 2, options: [2, 3, 4], label: 'pref.micro.choices' },
       ],
     },
     challenge: {
-      icon: 'target', label: 'module.challenge',
+      icon: 'target',
+      label: 'module.challenge',
       items: [
         { key: 'length', type: 'choice', def: 10, options: [5, 10, 15], label: 'pref.chal.length' },
-        { key: 'seconds', type: 'choice', def: 90, options: [60, 90, 120], label: 'pref.chal.seconds' },
+        {
+          key: 'seconds',
+          type: 'choice',
+          def: 90,
+          options: [60, 90, 120],
+          label: 'pref.chal.seconds',
+        },
         { key: 'choices', type: 'choice', def: 3, options: [3, 4], label: 'pref.chal.choices' },
         { key: 'bonus', type: 'toggle', def: true, label: 'pref.chal.bonus' },
       ],
     },
     bootcamp: {
-      icon: 'flag', label: 'module.bootcamp',
+      icon: 'flag',
+      label: 'module.bootcamp',
       items: [
         { key: 'days', type: 'choice', def: 7, options: [7, 14, 30], label: 'pref.boot.days' },
-        { key: 'target', type: 'number', def: 20, min: 10, max: 120, step: 5, unit: 'min', label: 'pref.boot.target' },
+        {
+          key: 'target',
+          type: 'number',
+          def: 20,
+          min: 10,
+          max: 120,
+          step: 5,
+          unit: 'min',
+          label: 'pref.boot.target',
+        },
       ],
     },
     blended: {
-      icon: 'layers', label: 'module.blended',
+      icon: 'layers',
+      label: 'module.blended',
       items: [
-        { key: 'focus', type: 'number', def: 25, min: 10, max: 60, step: 5, unit: 'min', label: 'pref.blend.focus' },
-        { key: 'rounds', type: 'choice', def: 0, options: [0, 1, 2, 3], label: 'pref.blend.rounds' },
+        {
+          key: 'focus',
+          type: 'number',
+          def: 25,
+          min: 10,
+          max: 60,
+          step: 5,
+          unit: 'min',
+          label: 'pref.blend.focus',
+        },
+        {
+          key: 'rounds',
+          type: 'choice',
+          def: 0,
+          options: [0, 1, 2, 3],
+          label: 'pref.blend.rounds',
+        },
       ],
     },
     flipped: {
-      icon: 'refresh', label: 'module.flipped',
+      icon: 'refresh',
+      label: 'module.flipped',
       items: [
-        { key: 'size', type: 'choice', def: 5, options: [3, 5, 8], unit: 'cards', label: 'pref.flip.size' },
+        {
+          key: 'size',
+          type: 'choice',
+          def: 5,
+          options: [3, 5, 8],
+          unit: 'cards',
+          label: 'pref.flip.size',
+        },
       ],
     },
     live: {
-      icon: 'graduation', label: 'module.live',
+      icon: 'graduation',
+      label: 'module.live',
       items: [
-        { key: 'segmentMs', type: 'number', def: 8000, min: 1000, max: 20000, step: 500, unit: 'ms', label: 'pref.live.segmentMs' },
+        {
+          key: 'segmentMs',
+          type: 'number',
+          def: 8000,
+          min: 1000,
+          max: 20000,
+          step: 500,
+          unit: 'ms',
+          label: 'pref.live.segmentMs',
+        },
       ],
     },
     media: {
-      icon: 'music', label: 'module.media',
+      icon: 'music',
+      label: 'module.media',
       items: [
-        { key: 'mode', type: 'choice', def: 'podcast', options: ['podcast', 'slides'], label: 'pref.media.mode' },
-        { key: 'speed', type: 'choice', def: 1, options: [0.8, 1, 1.2], unit: 'x', label: 'pref.media.speed' },
-        { key: 'slideMs', type: 'number', def: 2400, min: 1500, max: 5000, step: 300, unit: 'ms', label: 'pref.media.slideMs' },
+        {
+          key: 'mode',
+          type: 'choice',
+          def: 'podcast',
+          options: ['podcast', 'slides'],
+          label: 'pref.media.mode',
+        },
+        {
+          key: 'speed',
+          type: 'choice',
+          def: 1,
+          options: [0.8, 1, 1.2],
+          unit: 'x',
+          label: 'pref.media.speed',
+        },
+        {
+          key: 'slideMs',
+          type: 'number',
+          def: 2400,
+          min: 1500,
+          max: 5000,
+          step: 300,
+          unit: 'ms',
+          label: 'pref.media.slideMs',
+        },
       ],
     },
     scenario: {
-      icon: 'users', label: 'module.scenario',
+      icon: 'users',
+      label: 'module.scenario',
       items: [
         { key: 'hint', type: 'toggle', def: true, label: 'pref.scen.hint' },
         { key: 'strict', type: 'toggle', def: false, label: 'pref.scen.strict' },
       ],
     },
     credential: {
-      icon: 'medal', label: 'module.credential',
+      icon: 'medal',
+      label: 'module.credential',
       items: [
-        { key: 'threshold', type: 'choice', def: 90, options: [80, 85, 90, 95], unit: '%', label: 'pref.cred.threshold' },
+        {
+          key: 'threshold',
+          type: 'choice',
+          def: 90,
+          options: [80, 85, 90, 95],
+          unit: '%',
+          label: 'pref.cred.threshold',
+        },
       ],
     },
     competency: {
-      icon: 'compass', label: 'module.competency',
+      icon: 'compass',
+      label: 'module.competency',
       items: [
-        { key: 'target', type: 'number', def: 80, min: 50, max: 100, step: 5, unit: '%', label: 'pref.cpt.target' },
+        {
+          key: 'target',
+          type: 'number',
+          def: 80,
+          min: 50,
+          max: 100,
+          step: 5,
+          unit: '%',
+          label: 'pref.cpt.target',
+        },
       ],
     },
   };
@@ -221,7 +362,9 @@
   function resetAppearance() {
     const s = ensure();
     s.appearance = {};
-    APPEARANCE_SCHEMA.forEach((x) => { s.appearance[x.key] = x.def; });
+    APPEARANCE_SCHEMA.forEach((x) => {
+      s.appearance[x.key] = x.def;
+    });
     s.theme = 'light';
     window.Store.save(true);
     apply();
@@ -269,7 +412,8 @@
       '--surface-2': dark ? mix(bg, '#ffffff', 0.078) : mix(bg, '#ffffff', 0.55),
       '--surface-3': dark ? mix(bg, '#ffffff', 0.118) : mix(bg, '#000000', 0.028),
       '--accent': dark ? mix(accent, '#ffffff', 0.12) : accent,
-      '--accent-ink': luminance(dark ? mix(accent, '#ffffff', 0.12) : accent) > 0.62 ? '#141715' : '#ffffff',
+      '--accent-ink':
+        luminance(dark ? mix(accent, '#ffffff', 0.12) : accent) > 0.62 ? '#141715' : '#ffffff',
       // primary actions use a muted version so the accent reads as "ink",
       // not as a highlighter: dark in light themes, light in dark themes
       '--accent-strong': dark ? mix(accent, '#ffffff', 0.52) : mix(accent, '#141715', 0.62),
@@ -304,10 +448,42 @@
 
   /** Ready-made looks: one click sets background + accent + radius together. */
   const SCENES = [
-    { id: 'paper', zh: '纸上', en: 'On paper', bg: 'paper', accent: 'sage', radius: 'soft', density: 'comfortable' },
-    { id: 'dawn', zh: '晨光', en: 'Daylight', bg: 'sand', accent: 'coral', radius: 'round', density: 'comfortable' },
-    { id: 'mist', zh: '雾', en: 'Mist', bg: 'mist', accent: 'sky', radius: 'crisp', density: 'compact' },
-    { id: 'moss', zh: '苔', en: 'Moss', bg: 'sage', accent: 'indigo', radius: 'soft', density: 'compact' },
+    {
+      id: 'paper',
+      zh: '纸上',
+      en: 'On paper',
+      bg: 'paper',
+      accent: 'sage',
+      radius: 'soft',
+      density: 'comfortable',
+    },
+    {
+      id: 'dawn',
+      zh: '晨光',
+      en: 'Daylight',
+      bg: 'sand',
+      accent: 'coral',
+      radius: 'round',
+      density: 'comfortable',
+    },
+    {
+      id: 'mist',
+      zh: '雾',
+      en: 'Mist',
+      bg: 'mist',
+      accent: 'sky',
+      radius: 'crisp',
+      density: 'compact',
+    },
+    {
+      id: 'moss',
+      zh: '苔',
+      en: 'Moss',
+      bg: 'sage',
+      accent: 'indigo',
+      radius: 'soft',
+      density: 'compact',
+    },
   ];
 
   function applyScene(id) {
@@ -323,9 +499,24 @@
   }
 
   window.Prefs = {
-    APPEARANCE_SCHEMA, MODULES, BACKGROUNDS, ACCENTS, RADII, SCENES,
-    ensure, apply, palette, resolvedTheme,
-    ap, setAp, previewAp, mod, setMod, resetModules, resetAppearance, applyScene,
+    APPEARANCE_SCHEMA,
+    MODULES,
+    BACKGROUNDS,
+    ACCENTS,
+    RADII,
+    SCENES,
+    ensure,
+    apply,
+    palette,
+    resolvedTheme,
+    ap,
+    setAp,
+    previewAp,
+    mod,
+    setMod,
+    resetModules,
+    resetAppearance,
+    applyScene,
     color: { mix, luminance, hex, toHex },
   };
 })();

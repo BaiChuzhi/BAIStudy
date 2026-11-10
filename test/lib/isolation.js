@@ -13,8 +13,8 @@
  *   %APPDATA%\Electron\     — where `electron test/<file>.js` lands when
  *                              nothing redirects userData. NOTHING
  *                              legitimate writes here: the packaged app
- *                              uses %APPDATA%\Luma Study.
- *   %APPDATA%\Luma Study\   — the real user's save and Chromium profile.
+ *                              uses %APPDATA%\BAIStudy.
+ *   %APPDATA%\BAIStudy\   — the real user's save and Chromium profile.
  *
  * Coverage is DIRECTORY-LEVEL, not two filenames. Both profile trees are
  * walked recursively; every directory and file is recorded with its
@@ -38,7 +38,7 @@
  *   Singleton*   Chromium's single-instance lock / cookie / socket
  * Symlinks are never followed, so a link cannot escape the profile tree.
  *
- * One deliberate boundary: under %APPDATA%\Luma Study, files that are
+ * One deliberate boundary: under %APPDATA%\BAIStudy, files that are
  * NOT user data are compared STRUCTURALLY (existence + kind), not byte
  * for byte. The user may be running the real app while tests run; its
  * Chromium legitimately rewrites Cache/GPUCache blobs and mtimes. Hashing
@@ -54,11 +54,18 @@ const crypto = require('crypto');
 /** Guard against a pathological tree (or a link cycle) hanging the run. */
 const MAX_DEPTH = 16;
 
-/** The two shared profile directories that a stray Electron run could hit. */
+/** The shared profile directories that a stray Electron run could hit. */
 function sharedProfiles() {
   const appData = process.env.APPDATA || '';
   if (!appData) return [];
-  return [path.join(appData, 'Electron'), path.join(appData, 'Luma Study')];
+  // 'Luma Study' is the pre-rename profile: the app now lives in 'BAIStudy',
+  // but the old folder still holds the user's carried-over save, so a stray
+  // write there is just as much of a test-hygiene failure.
+  return [
+    path.join(appData, 'Electron'),
+    path.join(appData, 'BAIStudy'),
+    path.join(appData, 'Luma Study'),
+  ];
 }
 
 const isExcluded = (name) => /\.tmp$/i.test(name) || /^Singleton/i.test(name);
@@ -78,7 +85,7 @@ function ownerOf(file) {
  * 'structure' — compare existence/kind only; content churn is tolerated.
  *
  * %APPDATA%\Electron has no legitimate writer, so it is watched byte for
- * byte. In %APPDATA%\Luma Study only user-data files are watched byte for
+ * byte. In %APPDATA%\BAIStudy only user-data files are watched byte for
  * byte; the rest is watched structurally (see the boundary above).
  */
 function watchLevel(file) {
@@ -180,9 +187,7 @@ function missingFor(file) {
 function differing(file, prev, now) {
   if (prev.exists !== now.exists || prev.kind !== now.kind) return true;
   if (watchLevel(file) === 'structure') return false;
-  return (
-    prev.size !== now.size || prev.mtimeMs !== now.mtimeMs || prev.sha256 !== now.sha256
-  );
+  return prev.size !== now.size || prev.mtimeMs !== now.mtimeMs || prev.sha256 !== now.sha256;
 }
 
 /**

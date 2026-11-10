@@ -55,13 +55,13 @@
     ctx.lineWidth = size * 0.055;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cx, y + size * 0.60);
-    ctx.lineTo(cx, y + size * 0.80);
+    ctx.moveTo(cx, y + size * 0.6);
+    ctx.lineTo(cx, y + size * 0.8);
     ctx.stroke();
 
     ctx.fillStyle = '#FF895B';
     ctx.beginPath();
-    ctx.arc(cx, y + size * 0.30, size * 0.072, 0, Math.PI * 2);
+    ctx.arc(cx, y + size * 0.3, size * 0.072, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -141,13 +141,21 @@
         ctx.fillText(t('cred.code').toUpperCase(), 96, 646);
         ctx.fillStyle = '#2A3632';
         ctx.font = '500 16px "Segoe UI", system-ui, sans-serif';
-        ctx.fillText(window.UI.fmtDate(new Date(cert.issuedAt), { year: 'numeric', month: 'long', day: 'numeric' }), 96, 622);
+        ctx.fillText(
+          window.UI.fmtDate(new Date(cert.issuedAt), {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          }),
+          96,
+          622,
+        );
         ctx.fillText(cert.code, 96, 672);
 
         ctx.textAlign = 'right';
         ctx.fillStyle = '#14231E';
         ctx.font = '600 22px "Georgia", "Times New Roman", serif';
-        ctx.fillText('Luma Study', W - 96, 640);
+        ctx.fillText('BAIStudy', W - 96, 640);
         ctx.fillStyle = '#8A7B6A';
         ctx.font = '400 12px "Segoe UI", system-ui, sans-serif';
         ctx.fillText(t('cred.signedBy'), W - 96, 666);
@@ -166,24 +174,29 @@
   }
 
   function previewModal(cert) {
-    renderCertificate(cert).then((dataUrl) => {
-      window.UI.modal({
-        title: t('cred.certTitle'),
-        wide: true,
-        body: `
+    renderCertificate(cert)
+      .then((dataUrl) => {
+        window.UI.modal({
+          title: t('cred.certTitle'),
+          wide: true,
+          body: `
           <img class="cert-preview" src="${dataUrl}" alt="" />
           <p class="card__hint" style="margin-top:10px">${esc(cert.deckName)} · ${cert.mastery}% · ${cert.code}</p>`,
-        actions: [
-          { id: 'close', label: t('common.close'), variant: 'ghost' },
-          {
-            id: 'save',
-            label: t('cred.save'),
-            variant: 'primary',
-            onClick: () => { saveCertificate(cert, dataUrl); return true; },
-          },
-        ],
-      });
-    }).catch(() => window.UI.toast(t('cred.saveFailed'), 'error'));
+          actions: [
+            { id: 'close', label: t('common.close'), variant: 'ghost' },
+            {
+              id: 'save',
+              label: t('cred.save'),
+              variant: 'primary',
+              onClick: () => {
+                saveCertificate(cert, dataUrl);
+                return true;
+              },
+            },
+          ],
+        });
+      })
+      .catch(() => window.UI.toast(t('cred.saveFailed'), 'error'));
   }
 
   async function saveCertificate(cert, dataUrl) {
@@ -249,7 +262,9 @@
     const S = window.Store;
     const decks = S.data.decks;
     const certs = window.Programs.credentials.list();
-    const avg = decks.length ? Math.round(decks.reduce((n, d) => n + S.mastery(d), 0) / decks.length) : 0;
+    const avg = decks.length
+      ? Math.round(decks.reduce((n, d) => n + S.mastery(d), 0) / decks.length)
+      : 0;
 
     el.innerHTML = `
       <section class="cred">
@@ -291,9 +306,11 @@
               <span class="card__title">${t('cred.wall')}</span>
               <span class="card__hint">${certs.length ? t('cred.wallCount', { n: certs.length }) : ''}</span>
             </div>
-            ${certs.length
-              ? `<div class="cert-list">${certs.map(wallCard).join('')}</div>`
-              : `<div class="empty-state"><strong>${t('cred.wallEmpty')}</strong><p>${t('cred.wallHint')}</p></div>`}
+            ${
+              certs.length
+                ? `<div class="cert-list">${certs.map(wallCard).join('')}</div>`
+                : `<div class="empty-state"><strong>${t('cred.wallEmpty')}</strong><p>${t('cred.wallHint')}</p></div>`
+            }
           </div>
         </div>
       </section>`;
@@ -340,7 +357,11 @@
     status: 'live',
     phase: 2,
     capabilities: ['credential'],
-    mount(el) { render(el); },
-    unmount() { window.UI.closeModal(); },
+    mount(el) {
+      render(el);
+    },
+    unmount() {
+      window.UI.closeModal();
+    },
   });
 })();

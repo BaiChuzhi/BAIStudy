@@ -28,10 +28,15 @@
     keyHandler: null,
   };
 
-  function t(key, vars) { return window.t(key, vars); }
+  function t(key, vars) {
+    return window.t(key, vars);
+  }
 
   function clearTimer() {
-    if (st.timer) { clearInterval(st.timer); st.timer = null; }
+    if (st.timer) {
+      clearInterval(st.timer);
+      st.timer = null;
+    }
   }
 
   function poolFor() {
@@ -42,10 +47,16 @@
 
   function nextCard() {
     st.revealed = false;
-    if (!st.pool.length) { finish(); return; }
+    if (!st.pool.length) {
+      finish();
+      return;
+    }
     const seen = st.queue.slice(-4);
     const round = window.Quiz.buildRound(st.pool, { excludeIds: seen, options: 2 });
-    if (!round) { finish(); return; }
+    if (!round) {
+      finish();
+      return;
+    }
     st.current = round.answer;
     st.queue.push(round.answer.id);
     paintCard();
@@ -56,7 +67,10 @@
     window.SRS.grade(st.current, g);
     window.Store.recordReview(1);
     st.counts[g] += 1;
-    if (Date.now() >= st.endAt) { finish(); return; }
+    if (Date.now() >= st.endAt) {
+      finish();
+      return;
+    }
     nextCard();
   }
 
@@ -87,20 +101,26 @@
           <div class="micro-setup__row">
             <span class="micro-setup__label">${t('micro.length')}</span>
             <div class="chips" id="micro-len">
-              ${LENGTHS.map((m) => `
+              ${LENGTHS.map(
+                (m) => `
                 <button class="chip ${st.minutes === m ? 'is-active' : ''}" data-min="${m}">
                   ${m} ${t('common.min')}
-                </button>`).join('')}
+                </button>`,
+              ).join('')}
             </div>
           </div>
           <div class="micro-setup__row">
             <span class="micro-setup__label">${t('micro.deck')}</span>
             <div class="chips" id="micro-deck">
               <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('micro.allDecks')}</button>
-              ${decks.map((d) => `
+              ${decks
+                .map(
+                  (d) => `
                 <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">
                   ${window.Luma.esc(window.Store.deckTitle(d))}
-                </button>`).join('')}
+                </button>`,
+                )
+                .join('')}
             </div>
           </div>
           <div class="micro-setup__hint">${t('micro.poolHint', { n: total })}</div>
@@ -115,14 +135,16 @@
       if (!b) return;
       st.minutes = Number(b.dataset.min);
       el.querySelectorAll('#micro-len .chip').forEach((x) =>
-        x.classList.toggle('is-active', x === b));
+        x.classList.toggle('is-active', x === b),
+      );
     });
     el.querySelector('#micro-deck').addEventListener('click', (e) => {
       const b = e.target.closest('[data-deck]');
       if (!b) return;
       st.deckId = b.dataset.deck;
       el.querySelectorAll('#micro-deck .chip').forEach((x) =>
-        x.classList.toggle('is-active', x === b));
+        x.classList.toggle('is-active', x === b),
+      );
     });
     el.querySelector('#micro-go').addEventListener('click', () => {
       st.pool = poolFor();
@@ -221,7 +243,11 @@
       if (st.phase !== 'run' || !st.current) return;
       const tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
-      if (e.code === 'Space') { e.preventDefault(); reveal(); return; }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        reveal();
+        return;
+      }
       if (!st.revealed) return;
       if (e.key === '1') grade('again');
       if (e.key === '2') grade('good');
@@ -244,20 +270,26 @@
     const cardEl = document.getElementById('micro-card');
     if (cardEl) cardEl.classList.toggle('is-open', st.revealed);
     const count = document.getElementById('micro-count');
-    if (count) count.textContent = t('micro.done', { n: st.counts.again + st.counts.good + st.counts.easy });
+    if (count)
+      count.textContent = t('micro.done', { n: st.counts.again + st.counts.good + st.counts.easy });
   }
 
   function paint() {
     const el = document.getElementById('view');
     if (!el) return;
     el.innerHTML = '';
-    if (st.phase === 'setup') { unbindKeys(); setupView(el, { go: (r, p) => window.App.go(r, p) }); }
-    else if (st.phase === 'run') runView(el);
+    if (st.phase === 'setup') {
+      unbindKeys();
+      setupView(el, { go: (r, p) => window.App.go(r, p) });
+    } else if (st.phase === 'run') runView(el);
     else doneView(el, { go: (r, p) => window.App.go(r, p) });
   }
 
   function unbindKeys() {
-    if (st.keyHandler) { document.removeEventListener('keydown', st.keyHandler); st.keyHandler = null; }
+    if (st.keyHandler) {
+      document.removeEventListener('keydown', st.keyHandler);
+      st.keyHandler = null;
+    }
   }
 
   window.Luma.define({

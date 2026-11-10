@@ -148,12 +148,16 @@ function runSuite(suite) {
     const skips = [];
     const bin = electronBin();
     const useShell = bin.endsWith('.cmd');
-    const child = spawn(bin, useShell ? [bin, path.join(ROOT, suite.file)] : [path.join(ROOT, suite.file)], {
-      cwd: ROOT,
-      env,
-      stdio: ['inherit', 'pipe', 'pipe'],
-      shell: useShell,
-    });
+    const child = spawn(
+      bin,
+      useShell ? [bin, path.join(ROOT, suite.file)] : [path.join(ROOT, suite.file)],
+      {
+        cwd: ROOT,
+        env,
+        stdio: ['inherit', 'pipe', 'pipe'],
+        shell: useShell,
+      },
+    );
 
     // The output is passed through untouched, but it is also scanned: a
     // skipped case has to be visible in the summary, never silent. A suite
@@ -262,9 +266,11 @@ async function main() {
         (r.signal ? ` signal=${r.signal}` : '') +
         (r.spawnFailed ? ' SPAWN-FAILED' : ''),
     );
-    if (r.timedOut) console.error(`  !! ${r.suite.name} timed out after ${SUITE_TIMEOUT_MS}ms and was killed`);
+    if (r.timedOut)
+      console.error(`  !! ${r.suite.name} timed out after ${SUITE_TIMEOUT_MS}ms and was killed`);
     if (r.signal) console.error(`  !! ${r.suite.name} was killed by ${r.signal}`);
-    if (r.spawnFailed) console.error(`  !! ${r.suite.name} could not be started: ${r.error && r.error.message}`);
+    if (r.spawnFailed)
+      console.error(`  !! ${r.suite.name} could not be started: ${r.error && r.error.message}`);
   }
 
   // A skip is a hole in the coverage. It is never silent: the count is in

@@ -1,8 +1,8 @@
-# 贡献指南 · Luma Study
+# 贡献指南 · BAIStudy
 
 > 一株会发光的幼苗。简单学习，快乐学习。
 
-Luma Study 是一个 **Windows 桌面学习应用**（Electron 33 + 原生 JS，无构建工具）。
+BAIStudy 是一个 **Windows 桌面学习应用**（Electron 33 + 原生 JS，无构建工具）。
 这份文档面向**要在这个仓库里改代码的人**——包括第一次来的人。
 
 如果你只想用应用，见 [README](./README.md)。
@@ -65,10 +65,10 @@ set ELECTRON_RUN_AS_NODE=
 **（2）每个 e2e 必须用独立的 `--user-data-dir`，否则会抢单实例锁。**
 
 `main.js` 在模块顶层调用 `app.requestSingleInstanceLock()`，而这个锁是**按
-userData 路径**加的。默认 userData 是 `%APPDATA%\Luma Study`，所以：
+userData 路径**加的。默认 userData 是 `%APPDATA%\BAIStudy`，所以：
 
 - 两个 e2e **并行**跑 → 后启动的那个拿不到锁 → `app.quit()` 立刻退出 → 报 `FAIL: no window`；
-- 本机正开着 Luma Study 时跑 e2e → 同样抢锁失败。
+- 本机正开着 BAIStudy 时跑 e2e → 同样抢锁失败。
 
 实测结论（2026-11-07，Electron 33.4.11）：
 
@@ -180,7 +180,7 @@ prettier 因此由 lint-staged **只对新增文件**自动执行（见 `.lintst
 `.gitattributes` 规定：仓库内统一 **LF**，但 `*.bat` / `*.cmd` 强制 **CRLF**。
 
 > `cmd.exe` 解析 LF 结尾的 `.bat` 标签（`goto` / label）会出错，
-> 所以 `Start Luma Study.bat` 必须保持 CRLF。
+> 所以 `Start BAIStudy.bat` 必须保持 CRLF。
 > 改这两个启动脚本时**不要**用会自动转换换行的编辑器保存。
 
 ---
@@ -208,14 +208,14 @@ docs(adr): record the single-file JSON storage decision
 
 ```bash
 npm run pack      # 免安装目录：release/win-unpacked/     （开发验证用）
-npm run dist      # NSIS 安装包：release/luma-study-2.0.0-Setup.exe
+npm run dist      # NSIS 安装包：release/baistudy-2.1.0-Setup.exe
 ```
 
 安装包是**未签名**的：Windows SmartScreen 会弹「Windows 已保护你的电脑」，
 需要点「更多信息 → 仍要运行」。详见 [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md)。
 
 **回滚**：`main` 的每一个提交都是一个可回滚点。用户数据在
-`%APPDATA%/Luma Study/`，与安装目录无关——回滚应用版本**不会**动用户数据。
+`%APPDATA%/BAIStudy/`，与安装目录无关——回滚应用版本**不会**动用户数据。
 
 ---
 

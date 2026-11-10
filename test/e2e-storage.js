@@ -81,11 +81,16 @@ function scenarioDir(name) {
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const exists = (file) => fs.existsSync(file);
 const listFiles = (dir) => fs.readdirSync(dir);
-const corruptArchives = (dir) => listFiles(dir).filter((f) => /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(f));
+const corruptArchives = (dir) =>
+  listFiles(dir).filter((f) => /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(f));
 
 app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0];
-  if (!win) { console.log('FAIL  no window'); app.exit(1); return; }
+  if (!win) {
+    console.log('FAIL  no window');
+    app.exit(1);
+    return;
+  }
 
   win.webContents.on('console-message', (_e, level, message) => {
     if (level >= 2) errors.push(String(message));
@@ -115,17 +120,20 @@ app.whenReady().then(async () => {
           return !!(window.App && window.App.go);                     // the shell is up
         })()`);
         if (ready) {
-          await wait(400);          // let the boot's own load settle
+          await wait(400); // let the boot's own load settle
           await watchLoads();
           return true;
         }
-      } catch (_) { /* the execution context is being swapped */ }
+      } catch (_) {
+        /* the execution context is being swapped */
+      }
     }
     return false;
   };
 
   /** Watch every load the renderer makes, so a late one cannot hide. */
-  const watchLoads = () => run(`window.__loads = window.__loads || [];
+  const watchLoads = () =>
+    run(`window.__loads = window.__loads || [];
     if (window.Luma && window.Luma.bus && !window.__watching) {
       window.__watching = true;
       window.Luma.bus.on('store:loaded', function (p) {
@@ -135,7 +143,8 @@ app.whenReady().then(async () => {
     undefined;`);
 
   /** Load in the renderer and report what it made of the file. */
-  const loadInRenderer = () => run(`(async function () {
+  const loadInRenderer = () =>
+    run(`(async function () {
     window.__toasts = [];
     var realToast = window.UI.toast;
     window.UI.toast = function (msg, kind) {
@@ -175,9 +184,11 @@ app.whenReady().then(async () => {
 
     scenarioDir('missing');
     const missing = await run(`window.luma.store.load()`);
-    check('a missing file is reported as missing, not corrupt',
+    check(
+      'a missing file is reported as missing, not corrupt',
       missing && missing.status === 'missing' && missing.data === null,
-      'status=' + (missing && missing.status));
+      'status=' + (missing && missing.status),
+    );
 
     /* ------------------------ 1. save → restart ----------------------- */
 
@@ -192,8 +203,14 @@ app.whenReady().then(async () => {
 
     const file = path.join(dirRound, 'luma-data.json');
     check('the save lands on disk', exists(file));
-    check('the saved file holds the data', exists(file) && readJson(file).profile.name === 'Round Trip');
-    check('the saved file carries the schema version', exists(file) && readJson(file).version === 2);
+    check(
+      'the saved file holds the data',
+      exists(file) && readJson(file).profile.name === 'Round Trip',
+    );
+    check(
+      'the saved file carries the schema version',
+      exists(file) && readJson(file).version === 2,
+    );
 
     const restarted = await restart();
     check('the renderer restarts', restarted);
@@ -207,27 +224,42 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(dirCorrupt, 'luma-data.json'), broken, 'utf8');
 
     const corruptRes = await run(`window.luma.store.load()`);
-    check('a damaged file is reported as corrupt',
+    check(
+      'a damaged file is reported as corrupt',
       corruptRes && corruptRes.status === 'corrupt' && corruptRes.data === null,
-      'status=' + (corruptRes && corruptRes.status));
-    check('the damaged bytes are archived',
+      'status=' + (corruptRes && corruptRes.status),
+    );
+    check(
+      'the damaged bytes are archived',
       !!corruptRes.corruptPath && exists(corruptRes.corruptPath),
-      corruptRes.corruptPath);
-    check('the archive holds the original bytes',
-      exists(corruptRes.corruptPath) &&
-      fs.readFileSync(corruptRes.corruptPath, 'utf8') === broken);
-    check('the damaged file itself is untouched',
-      fs.readFileSync(path.join(dirCorrupt, 'luma-data.json'), 'utf8') === broken);
+      corruptRes.corruptPath,
+    );
+    check(
+      'the archive holds the original bytes',
+      exists(corruptRes.corruptPath) && fs.readFileSync(corruptRes.corruptPath, 'utf8') === broken,
+    );
+    check(
+      'the damaged file itself is untouched',
+      fs.readFileSync(path.join(dirCorrupt, 'luma-data.json'), 'utf8') === broken,
+    );
 
     const recovery = await loadInRenderer();
-    check('the renderer enters recovery mode', recovery.loadState === 'corrupt', 'state=' + recovery.loadState);
+    check(
+      'the renderer enters recovery mode',
+      recovery.loadState === 'corrupt',
+      'state=' + recovery.loadState,
+    );
     check('the renderer blocks writing in recovery mode', recovery.writeBlocked === true);
-    check('the renderer tells the user about the damage',
+    check(
+      'the renderer tells the user about the damage',
       recovery.toasts.length > 0 && /damaged/i.test(recovery.toasts[0]),
-      recovery.toasts.join(' | '));
-    check('the renderer knows where the archive is',
+      recovery.toasts.join(' | '),
+    );
+    check(
+      'the renderer knows where the archive is',
       /luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(recovery.corruptPath || ''),
-      recovery.corruptPath);
+      recovery.corruptPath,
+    );
 
     // the protected state must not write a single byte
     const blocked = await run(`(async function () {
@@ -236,32 +268,45 @@ app.whenReady().then(async () => {
       return { ok: ok, before: before };
     })()`);
     check('a protected save is refused', blocked.ok === false, 'result=' + blocked.ok);
-    check('the damaged file is still untouched after the refused save',
-      fs.readFileSync(path.join(dirCorrupt, 'luma-data.json'), 'utf8') === broken);
+    check(
+      'the damaged file is still untouched after the refused save',
+      fs.readFileSync(path.join(dirCorrupt, 'luma-data.json'), 'utf8') === broken,
+    );
 
     /* ------------------- 2b. a save may not replace a damaged file --- */
 
     // the main process has to refuse as well — the renderer blocking is
     // the experience, this is the data
     const blockedSave = await run(`window.luma.store.save(window.Store.data)`);
-    check('the main process refuses to write over a damaged save',
+    check(
+      'the main process refuses to write over a damaged save',
       blockedSave && blockedSave.ok === false && blockedSave.code === 'WRITE_BLOCKED',
-      JSON.stringify(blockedSave));
-    check('the refused save left the damaged file byte-identical',
-      fs.readFileSync(path.join(dirCorrupt, 'luma-data.json'), 'utf8') === broken);
+      JSON.stringify(blockedSave),
+    );
+    check(
+      'the refused save left the damaged file byte-identical',
+      fs.readFileSync(path.join(dirCorrupt, 'luma-data.json'), 'utf8') === broken,
+    );
 
     /* ------------------- 3. a second damage gets its own archive ------ */
 
     fs.writeFileSync(path.join(dirCorrupt, 'luma-data.json'), '{"broken-B":', 'utf8');
     await run(`window.luma.store.load()`);
-    check('a second, different damage gets a second archive',
+    check(
+      'a second, different damage gets a second archive',
       corruptArchives(dirCorrupt).length === 2,
-      corruptArchives(dirCorrupt).join(','));
-    check('the first damaged payload is still on disk',
+      corruptArchives(dirCorrupt).join(','),
+    );
+    check(
+      'the first damaged payload is still on disk',
       listFiles(dirCorrupt).some((f) => {
-        try { return fs.readFileSync(path.join(dirCorrupt, f), 'utf8').indexOf('Half writ') >= 0; }
-        catch (_) { return false; }
-      }));
+        try {
+          return fs.readFileSync(path.join(dirCorrupt, f), 'utf8').indexOf('Half writ') >= 0;
+        } catch (_) {
+          return false;
+        }
+      }),
+    );
 
     /* ------------------- 4. restore from the newest backup ------------ */
 
@@ -280,31 +325,47 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(dirRecover, 'luma-data.json'), 'this is not json', 'utf8');
 
     const recovered = await run(`window.luma.store.load()`);
-    check('a damaged file is restored from the backup',
+    check(
+      'a damaged file is restored from the backup',
       recovered && recovered.status === 'ok' && recovered.data.profile.name === 'Newer State',
-      'status=' + (recovered && recovered.status) +
-      ' name=' + (recovered && recovered.data && recovered.data.profile.name));
-    check('the restore brings back the newest committed state, not an older one',
-      !!recovered && !!recovered.data && recovered.data.profile.name === 'Newer State');
-    check('the restore names the backup it came from',
+      'status=' +
+        (recovered && recovered.status) +
+        ' name=' +
+        (recovered && recovered.data && recovered.data.profile.name),
+    );
+    check(
+      'the restore brings back the newest committed state, not an older one',
+      !!recovered && !!recovered.data && recovered.data.profile.name === 'Newer State',
+    );
+    check(
+      'the restore names the backup it came from',
       /luma-data\.1\.json$/.test(recovered.recoveredFrom || ''),
-      recovered.recoveredFrom);
-    check('the live file is usable again',
+      recovered.recoveredFrom,
+    );
+    check(
+      'the live file is usable again',
       exists(path.join(dirRecover, 'luma-data.json')) &&
-      readJson(path.join(dirRecover, 'luma-data.json')).profile.name === 'Newer State');
-    check('the damaged bytes are still archived after the restore',
-      corruptArchives(dirRecover).length >= 1);
+        readJson(path.join(dirRecover, 'luma-data.json')).profile.name === 'Newer State',
+    );
+    check(
+      'the damaged bytes are still archived after the restore',
+      corruptArchives(dirRecover).length >= 1,
+    );
 
     // damage it again: this time the renderer does the restoring, so the
     // user gets told about it
     fs.writeFileSync(path.join(dirRecover, 'luma-data.json'), 'damaged once more', 'utf8');
     const recoveredUi = await loadInRenderer();
-    check('the renderer tells the user the save was restored',
+    check(
+      'the renderer tells the user the save was restored',
       recoveredUi.toasts.some((m) => /restored/i.test(m)),
-      recoveredUi.toasts.join(' | '));
-    check('the renderer knows where the restore came from',
+      recoveredUi.toasts.join(' | '),
+    );
+    check(
+      'the renderer knows where the restore came from',
       /luma-data\.1\.json$/.test(recoveredUi.recoveredFrom || ''),
-      recoveredUi.recoveredFrom);
+      recoveredUi.recoveredFrom,
+    );
 
     /* ------------------- 4b. a restore leaves a way back ------------- */
 
@@ -313,13 +374,19 @@ app.whenReady().then(async () => {
     const restoreTarget = path.join(dirRestore, 'luma-data.1.json');
     const restored = storage.restoreFrom(restoreTarget);
     check('a restore reports its result', restored.ok === true, JSON.stringify(restored));
-    const preRestore = listFiles(dirRestore).filter((f) => /^luma-data\.pre-restore-[0-9a-f]{8}\.json$/.test(f));
-    check('the restore archived the save it replaced', preRestore.length === 1,
-      listFiles(dirRestore).join(','));
-    check('the archived copy holds the state that was replaced',
-      preRestore.length === 1 &&
-      readJson(path.join(dirRestore, preRestore[0])).tag === 'current',
-      preRestore.join(','));
+    const preRestore = listFiles(dirRestore).filter((f) =>
+      /^luma-data\.pre-restore-[0-9a-f]{8}\.json$/.test(f),
+    );
+    check(
+      'the restore archived the save it replaced',
+      preRestore.length === 1,
+      listFiles(dirRestore).join(','),
+    );
+    check(
+      'the archived copy holds the state that was replaced',
+      preRestore.length === 1 && readJson(path.join(dirRestore, preRestore[0])).tag === 'current',
+      preRestore.join(','),
+    );
 
     /* ------------------- 5. the ring keeps three generations --------- */
 
@@ -328,13 +395,26 @@ app.whenReady().then(async () => {
       storage.writeStore({ version: 2, decks: [], tag: 'gen' + i });
     }
     // the ring must hold the states from before the last three commits
-    const ring = listFiles(dirRing).filter((f) => /^luma-data\.\d+\.json$/.test(f)).sort();
+    const ring = listFiles(dirRing)
+      .filter((f) => /^luma-data\.\d+\.json$/.test(f))
+      .sort();
     check('the backup ring holds four files', ring.length === 4, ring.join(','));
     const tags = ring.map((f) => readJson(path.join(dirRing, f)).tag);
-    check('the ring holds the newest committed state (the mirror)', tags.indexOf('gen4') >= 0, tags.join(','));
-    check('the ring holds three older generations',
-      ['gen3', 'gen2', 'gen1'].every((t) => tags.indexOf(t) >= 0), tags.join(','));
-    check('the ring has no duplicate generation', new Set(tags).size === tags.length, tags.join(','));
+    check(
+      'the ring holds the newest committed state (the mirror)',
+      tags.indexOf('gen4') >= 0,
+      tags.join(','),
+    );
+    check(
+      'the ring holds three older generations',
+      ['gen3', 'gen2', 'gen1'].every((t) => tags.indexOf(t) >= 0),
+      tags.join(','),
+    );
+    check(
+      'the ring has no duplicate generation',
+      new Set(tags).size === tags.length,
+      tags.join(','),
+    );
 
     /* ------------------- 6. a v1 save is migrated to v2 --------------- */
 
@@ -347,11 +427,21 @@ app.whenReady().then(async () => {
         flipped: [{ id: 'pack-1', deckId: 'deck-en', day: '2026-01-02', known: ['card-1'] }],
       },
       curriculum: {
-        courses: [{ id: 'course-1', title: 'Old course', lessons: [{ id: 'lesson-1', title: 'Old lesson' }] }],
+        courses: [
+          {
+            id: 'course-1',
+            title: 'Old course',
+            lessons: [{ id: 'lesson-1', title: 'Old lesson' }],
+          },
+        ],
         notes: { 'lesson-1': [{ id: 'note-1', text: 'keep me' }] },
       },
     };
-    fs.writeFileSync(path.join(dirMigrate, 'luma-data.json'), JSON.stringify(legacy, null, 2), 'utf8');
+    fs.writeFileSync(
+      path.join(dirMigrate, 'luma-data.json'),
+      JSON.stringify(legacy, null, 2),
+      'utf8',
+    );
 
     const migrated = await run(`(async function () {
       await window.Store.load();
@@ -364,31 +454,62 @@ app.whenReady().then(async () => {
         curriculum: d.curriculum,
       };
     })()`);
-    check('the top level version is migrated to 2', migrated.version === 2, 'version=' + migrated.version);
-    check('the legacy profile survives the migration', migrated.name === 'Legacy User', 'name=' + migrated.name);
-    check('the game counters move into the v2 shape',
-      migrated.game.version === 2 && migrated.game.endless.best === 12 &&
-      !!migrated.game.progress && !!migrated.game.stats && !!migrated.game.unlock,
-      JSON.stringify(migrated.game));
-    check('the program slice carries no version of its own', migrated.programs.version === undefined,
-      'programs.version=' + migrated.programs.version);
+    check(
+      'the top level version is migrated to 2',
+      migrated.version === 2,
+      'version=' + migrated.version,
+    );
+    check(
+      'the legacy profile survives the migration',
+      migrated.name === 'Legacy User',
+      'name=' + migrated.name,
+    );
+    check(
+      'the game counters move into the v2 shape',
+      migrated.game.version === 2 &&
+        migrated.game.endless.best === 12 &&
+        !!migrated.game.progress &&
+        !!migrated.game.stats &&
+        !!migrated.game.unlock,
+      JSON.stringify(migrated.game),
+    );
+    check(
+      'the program slice carries no version of its own',
+      migrated.programs.version === undefined,
+      'programs.version=' + migrated.programs.version,
+    );
     const pack = (migrated.programs.flipped || [])[0] || {};
-    check('a flipped pack is repaired item by item',
-      pack.id === 'pack-1' && Array.isArray(pack.questions) && pack.notes === '' &&
-      pack.completedAt === 0 && Array.isArray(pack.cardIds) &&
-      (pack.known || []).indexOf('card-1') >= 0,
-      JSON.stringify(pack));
-    check('the curriculum slice carries no version of its own', migrated.curriculum.version === undefined,
-      'curriculum.version=' + migrated.curriculum.version);
+    check(
+      'a flipped pack is repaired item by item',
+      pack.id === 'pack-1' &&
+        Array.isArray(pack.questions) &&
+        pack.notes === '' &&
+        pack.completedAt === 0 &&
+        Array.isArray(pack.cardIds) &&
+        (pack.known || []).indexOf('card-1') >= 0,
+      JSON.stringify(pack),
+    );
+    check(
+      'the curriculum slice carries no version of its own',
+      migrated.curriculum.version === undefined,
+      'curriculum.version=' + migrated.curriculum.version,
+    );
     const lesson = ((migrated.curriculum.courses || [])[0] || {}).lessons?.[0] || {};
-    check('a lesson is repaired item by item',
-      lesson.id === 'lesson-1' && lesson.title === 'Old lesson' &&
-      Array.isArray(lesson.steps) && Array.isArray(lesson.checkpoints) && lesson.progress === 0,
-      JSON.stringify(lesson));
+    check(
+      'a lesson is repaired item by item',
+      lesson.id === 'lesson-1' &&
+        lesson.title === 'Old lesson' &&
+        Array.isArray(lesson.steps) &&
+        Array.isArray(lesson.checkpoints) &&
+        lesson.progress === 0,
+      JSON.stringify(lesson),
+    );
     const note = ((migrated.curriculum.notes || {})['lesson-1'] || [])[0] || {};
-    check('a note row is repaired item by item',
+    check(
+      'a note row is repaired item by item',
       note.id === 'note-1' && note.text === 'keep me' && note.at === 0 && note.createdAt === 0,
-      JSON.stringify(note));
+      JSON.stringify(note),
+    );
 
     /* ------------------- 7. the migration is idempotent --------------- */
 
@@ -413,36 +534,61 @@ app.whenReady().then(async () => {
         twiceVersion: twice.version,
       };
     })()`);
-    check('migrating an already migrated save changes nothing', idempotent.same,
-      'once=' + idempotent.version + ' twice=' + idempotent.twiceVersion);
+    check(
+      'migrating an already migrated save changes nothing',
+      idempotent.same,
+      'once=' + idempotent.version + ' twice=' + idempotent.twiceVersion,
+    );
     check('migrating the same save twice gives the same result', idempotent.stable);
 
     /* ------------------- 8. a save from a newer build ----------------- */
 
     const dirFuture = scenarioDir('future');
-    const futureRaw = JSON.stringify({ version: 999, decks: [{ id: 'new' }], futureField: 'keep-me' });
+    const futureRaw = JSON.stringify({
+      version: 999,
+      decks: [{ id: 'new' }],
+      futureField: 'keep-me',
+    });
     fs.writeFileSync(path.join(dirFuture, 'luma-data.json'), futureRaw, 'utf8');
     const future = await loadInRenderer();
-    check('a save from a newer build is detected', future.loadState === 'future', 'state=' + future.loadState);
+    check(
+      'a save from a newer build is detected',
+      future.loadState === 'future',
+      'state=' + future.loadState,
+    );
     check('a save from a newer build blocks writing', future.writeBlocked === true);
     const futureSave = await run(`window.Store.save(true)`);
     check('a save from a newer build is not written back', futureSave === false);
-    check('the newer save is left byte-identical',
-      fs.readFileSync(path.join(dirFuture, 'luma-data.json'), 'utf8') === futureRaw);
+    check(
+      'the newer save is left byte-identical',
+      fs.readFileSync(path.join(dirFuture, 'luma-data.json'), 'utf8') === futureRaw,
+    );
 
     /* ------------------- 9. a save with the wrong shape -------------- */
 
     const dirShape = scenarioDir('shape');
-    const shapeRaw = JSON.stringify({ version: 2, decks: 'oops', sessions: [], daily: {}, notes: {}, moods: {} });
+    const shapeRaw = JSON.stringify({
+      version: 2,
+      decks: 'oops',
+      sessions: [],
+      daily: {},
+      notes: {},
+      moods: {},
+    });
     fs.writeFileSync(path.join(dirShape, 'luma-data.json'), shapeRaw, 'utf8');
     const shape = await loadInRenderer();
-    check('a save with the wrong shape is treated as damage', shape.loadState === 'corrupt',
-      'state=' + shape.loadState);
+    check(
+      'a save with the wrong shape is treated as damage',
+      shape.loadState === 'corrupt',
+      'state=' + shape.loadState,
+    );
     check('a save with the wrong shape blocks writing', shape.writeBlocked === true);
     const shapeSave = await run(`window.Store.save(true)`);
     check('a save with the wrong shape is not written back', shapeSave === false);
-    check('the wrongly shaped save is left byte-identical',
-      fs.readFileSync(path.join(dirShape, 'luma-data.json'), 'utf8') === shapeRaw);
+    check(
+      'the wrongly shaped save is left byte-identical',
+      fs.readFileSync(path.join(dirShape, 'luma-data.json'), 'utf8') === shapeRaw,
+    );
 
     /* ------------------- 10. a failed write is visible ---------------- */
 
@@ -452,19 +598,23 @@ app.whenReady().then(async () => {
     fs.mkdirSync(path.join(dirFail, 'luma-data.json.tmp'));
 
     const directFail = await run(`window.luma.store.save(window.Store.data)`);
-    check('a failed write comes back as { ok: false }',
+    check(
+      'a failed write comes back as { ok: false }',
       directFail && directFail.ok === false && !!directFail.error,
-      'error=' + (directFail && directFail.error));
-    check('the failed write left the primary alone',
-      !exists(path.join(dirFail, 'luma-data.json')));
+      'error=' + (directFail && directFail.error),
+    );
+    check('the failed write left the primary alone', !exists(path.join(dirFail, 'luma-data.json')));
 
     // the renderer must be in a writable state for this check
     const failState = await run(`(async function () {
       await window.Store.load();
       return { loadState: window.Store.loadState, blocked: window.Store.writeBlocked };
     })()`);
-    check('the write-failure scenario starts from a writable state',
-      failState.blocked === false, JSON.stringify(failState));
+    check(
+      'the write-failure scenario starts from a writable state',
+      failState.blocked === false,
+      JSON.stringify(failState),
+    );
 
     const viaStore = await run(`(async function () {
       window.__toasts = [];
@@ -486,43 +636,56 @@ app.whenReady().then(async () => {
       };
     })()`);
     check('the renderer sees the failed save', viaStore.ok === false, 'result=' + viaStore.ok);
-    check('the renderer tells the user the save failed',
+    check(
+      'the renderer tells the user the save failed',
       viaStore.toasts.some((m) => /save failed/i.test(m)),
-      JSON.stringify(viaStore));
+      JSON.stringify(viaStore),
+    );
     check('the last save error is readable from the API', !!viaStore.lastError, viaStore.lastError);
 
     /* ------------------- 11. malformed / oversized payloads ---------- */
 
     const dirBig = scenarioDir('toobig');
     const notAnObject = storage.writeStore('a string');
-    check('a payload that is not an object is refused',
+    check(
+      'a payload that is not an object is refused',
       notAnObject.ok === false && /invalid payload/i.test(notAnObject.error),
-      notAnObject.error);
+      notAnObject.error,
+    );
     const noVersion = storage.writeStore({ hello: 'world' });
-    check('a payload without a schema version is refused',
+    check(
+      'a payload without a schema version is refused',
       noVersion.ok === false && /version/i.test(noVersion.error),
-      noVersion.error);
+      noVersion.error,
+    );
     const badVersion = storage.writeStore({ version: 1.5 });
-    check('a payload with a fractional version is refused',
+    check(
+      'a payload with a fractional version is refused',
       badVersion.ok === false && badVersion.code === 'INVALID_VERSION',
-      badVersion.error);
+      badVersion.error,
+    );
     const zeroVersion = storage.writeStore({ version: 0 });
-    check('a payload with version 0 is refused',
+    check(
+      'a payload with version 0 is refused',
       zeroVersion.ok === false && zeroVersion.code === 'INVALID_VERSION',
-      zeroVersion.error);
+      zeroVersion.error,
+    );
     const polluted = storage.writeStore(JSON.parse('{"version":2,"__proto__":{"polluted":true}}'));
-    check('a payload carrying __proto__ is refused',
+    check(
+      'a payload carrying __proto__ is refused',
       polluted.ok === false && polluted.code === 'INVALID_PAYLOAD',
-      polluted.error);
+      polluted.error,
+    );
     const tooBig = storage.writeStore({
       version: 2,
       blob: 'x'.repeat(storage.MAX_STORE_BYTES + 1024),
     });
-    check('an oversized payload is refused',
+    check(
+      'an oversized payload is refused',
       tooBig.ok === false && /too large/i.test(tooBig.error),
-      tooBig.error);
-    check('a refused payload never reaches the disk',
-      !exists(path.join(dirBig, 'luma-data.json')));
+      tooBig.error,
+    );
+    check('a refused payload never reaches the disk', !exists(path.join(dirBig, 'luma-data.json')));
 
     /* ------------------- 11a. a reset that cannot write -------------- */
 
@@ -545,45 +708,70 @@ app.whenReady().then(async () => {
         state: window.Store.status,
       };
     })()`);
-    check('a reset that cannot write is refused', resetResult.ok === false,
-      'ok=' + resetResult.ok);
-    check('the failed reset carries the reason', !!resetResult.lastError,
-      String(resetResult.lastError));
-    check('the memory keeps its state when the reset fails',
-      resetResult.name === 'Keep Me', 'name=' + resetResult.name);
-    check('the damaged primary is untouched by the failed reset',
-      fs.readFileSync(path.join(dirReset, 'luma-data.json'), 'utf8') === damaged);
+    check('a reset that cannot write is refused', resetResult.ok === false, 'ok=' + resetResult.ok);
+    check(
+      'the failed reset carries the reason',
+      !!resetResult.lastError,
+      String(resetResult.lastError),
+    );
+    check(
+      'the memory keeps its state when the reset fails',
+      resetResult.name === 'Keep Me',
+      'name=' + resetResult.name,
+    );
+    check(
+      'the damaged primary is untouched by the failed reset',
+      fs.readFileSync(path.join(dirReset, 'luma-data.json'), 'utf8') === damaged,
+    );
 
     /* ------------------- 11b. the write path fsyncs ------------------ */
 
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    const atomic = mainSrc.slice(mainSrc.indexOf('function writeAtomic'), mainSrc.indexOf('function writeAtomic') + 900);
-    check('the atomic write fsyncs the content before the rename',
-      /fsyncSync/.test(atomic), 'no fsync in writeAtomic');
+    const atomic = mainSrc.slice(
+      mainSrc.indexOf('function writeAtomic'),
+      mainSrc.indexOf('function writeAtomic') + 900,
+    );
+    check(
+      'the atomic write fsyncs the content before the rename',
+      /fsyncSync/.test(atomic),
+      'no fsync in writeAtomic',
+    );
 
     /* ------------------- 11c. the damaged file can be located ---------- */
 
     const shown = await run(`window.luma.app.showItem('C:/Windows/System32/drivers/etc/hosts')`);
-    check('a path outside the save files is refused',
-      shown && shown.ok === false && shown.code === 'INVALID_PATH', JSON.stringify(shown));
+    check(
+      'a path outside the save files is refused',
+      shown && shown.ok === false && shown.code === 'INVALID_PATH',
+      JSON.stringify(shown),
+    );
     const shownOk = await run(`typeof window.luma.app.showItem === 'function'`);
     check('the bridge can locate a save file in the file manager', shownOk === true);
 
     /* ------------------- 12. the real user save is untouched --------- */
 
-    check('the real user save was never touched',
+    check(
+      'the real user save was never touched',
       signature(REAL_SAVE) === REAL_SAVE_BEFORE,
-      REAL_SAVE_BEFORE + ' -> ' + signature(REAL_SAVE));
-    check('the real user save was never even created',
+      REAL_SAVE_BEFORE + ' -> ' + signature(REAL_SAVE),
+    );
+    check(
+      'the real user save was never even created',
       REAL_SAVE_BEFORE !== 'absent' || !exists(REAL_SAVE),
-      REAL_SAVE);
+      REAL_SAVE,
+    );
 
     const rendererErrors = await run(`(window.__errors || []).slice()`);
-    check('the renderer reported no unhandled errors',
-      rendererErrors.length === 0, rendererErrors.join(' || '));
+    check(
+      'the renderer reported no unhandled errors',
+      rendererErrors.length === 0,
+      rendererErrors.join(' || '),
+    );
 
     const allPass = results.every((r) => r.pass);
-    console.log(`\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`);
+    console.log(
+      `\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`,
+    );
     console.log('--- console errors ---');
     console.log(errors.length ? errors.join('\n') : 'none');
     console.log('RESULT: ' + (allPass && !errors.length ? 'OK' : 'FAILED'));

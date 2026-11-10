@@ -135,11 +135,15 @@
               <span class="card__hint">${t('settings.languageHint')}</span>
             </div>
             <div class="lang-cards">
-              ${window.I18N.languages.map((l) => `
+              ${window.I18N.languages
+                .map(
+                  (l) => `
                 <button class="lang-card ${s.lang === l.id ? 'is-active' : ''}" data-lang-set="${l.id}">
                   <strong>${l.native}</strong>
                   <span>${l.id === 'en' ? 'Default' : '简体中文'}</span>
-                </button>`).join('')}
+                </button>`,
+                )
+                .join('')}
             </div>
           </div>
 
@@ -150,10 +154,12 @@
                 <div class="set-row__title">${t('settings.theme')}</div>
               </div>
               <div class="seg" id="theme-seg">
-                ${THEMES.map((th) => `
+                ${THEMES.map(
+                  (th) => `
                   <button class="seg__btn ${s.theme === th ? 'is-active' : ''}" data-theme-set="${th}">
                     ${t('settings.theme.' + th)}
-                  </button>`).join('')}
+                  </button>`,
+                ).join('')}
               </div>
             </div>
             <div class="set-row">
@@ -230,10 +236,14 @@
               <div class="set-row__title">${t('settings.focusApps')}</div>
               <div class="set-row__hint">${t('settings.focusAppsHint')}</div>
               <div class="app-chips" id="apps-chips">
-                ${apps.map((a) => `
+                ${apps
+                  .map(
+                    (a) => `
                   <button class="app-chip ${(s.blockApps || []).includes(a.id) ? 'is-on' : ''}" data-app-set="${a.id}">
                     ${icon('check', 12, 'app-chip__tick')} ${a.label}
-                  </button>`).join('')}
+                  </button>`,
+                  )
+                  .join('')}
               </div>
             </div>
           </div>
@@ -283,6 +293,8 @@
             </div>
           </div>
 
+          ${window.SettingsDb ? window.SettingsDb.cardHtml() : ''}
+
           <div class="card card--flat">
             <div class="card__head">
               <span class="card__title">${t('settings.about')}</span>
@@ -301,6 +313,10 @@
 
       /* ------------------------------ wiring ----------------------------- */
 
+      // The MySQL panel owns its own async lifecycle: it paints a shell here
+      // and fills it once the main process answers with the connection status.
+      if (window.SettingsDb) window.SettingsDb.bind(el.querySelector('#db-card'));
+
       // The paths in the health row (the damaged file, the backup it came
       // from) are buttons: they ask the shell to locate the file in the
       // file manager.
@@ -316,7 +332,9 @@
         b.addEventListener('click', () => {
           window.Prefs.setAp('theme', b.dataset.themeSet);
           s.theme = b.dataset.themeSet;
-          el.querySelectorAll('[data-theme-set]').forEach((x) => x.classList.toggle('is-active', x === b));
+          el.querySelectorAll('[data-theme-set]').forEach((x) =>
+            x.classList.toggle('is-active', x === b),
+          );
           window.UI.toast(t('toast.theme'));
         });
       });
@@ -346,7 +364,7 @@
           s.background = {
             custom: dataUrl,
             name: file.name,
-            dim: (s.background && typeof s.background.dim === 'number') ? s.background.dim : 0.58,
+            dim: s.background && typeof s.background.dim === 'number' ? s.background.dim : 0.58,
           };
           window.Store.save(true);
           window.App.applyWallpaper();
@@ -374,7 +392,9 @@
       let dimTimer = null;
       dim.addEventListener('input', () => {
         const value = Number(dim.value) / 100;
-        s.background = Object.assign({ custom: '', name: '', dim: 0.58 }, s.background, { dim: value });
+        s.background = Object.assign({ custom: '', name: '', dim: 0.58 }, s.background, {
+          dim: value,
+        });
         document.getElementById('wallpaper').style.setProperty('--veil', String(value));
         clearTimeout(dimTimer);
         dimTimer = setTimeout(() => window.Store.save(), 300);
@@ -407,7 +427,10 @@
       minuteInput.addEventListener('change', () => commitMinutes(minuteInput.value));
       minuteInput.addEventListener('blur', () => commitMinutes(minuteInput.value));
       minuteInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { commitMinutes(minuteInput.value); minuteInput.blur(); }
+        if (e.key === 'Enter') {
+          commitMinutes(minuteInput.value);
+          minuteInput.blur();
+        }
       });
       el.querySelectorAll('[data-focus-step]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -426,7 +449,8 @@
         b.addEventListener('click', () => {
           const list = s.blockApps || (s.blockApps = []);
           const i = list.indexOf(b.dataset.appSet);
-          if (i >= 0) list.splice(i, 1); else list.push(b.dataset.appSet);
+          if (i >= 0) list.splice(i, 1);
+          else list.push(b.dataset.appSet);
           b.classList.toggle('is-on');
           window.Store.save();
         });

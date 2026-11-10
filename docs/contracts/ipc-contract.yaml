@@ -1,4 +1,4 @@
-contract: luma-study-ipc
+contract: baistudy-ipc
 version: 1.0.0
 updated: 2026-11-07
 transport: electron-ipc
@@ -27,7 +27,7 @@ nodeIntegration: false
 #
 # 为什么不是 openapi.yaml
 # ---------------------------------------------------------------------------
-# Luma Study 是本地 Electron 桌面应用，没有任何 HTTP 面：没有 REST 路由、
+# BAIStudy 是本地 Electron 桌面应用，没有任何 HTTP 面：没有 REST 路由、
 # 没有服务器、没有可供第三方调用的接口。为了满足"产出 openapi.yaml"的流程
 # 而虚构一批 /api/v1 端点，是把不存在的接口写进契约——比没有契约更糟。
 # 本文件是这个项目等价物：主进程 <-> 渲染进程的**全部** IPC 通道契约，

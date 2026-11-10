@@ -14,7 +14,9 @@
 (function () {
   let searchTimer = null;
 
-  function esc(v) { return window.Luma.esc(v); }
+  function esc(v) {
+    return window.Luma.esc(v);
+  }
 
   /* ------------------------------ daily plan ------------------------------ */
 
@@ -35,8 +37,7 @@
 
     const decks = data.decks.filter((d) => d.cards.length);
     if (decks.length > 1) {
-      const weakest = decks.reduce((a, b) =>
-        (S.mastery(b) < S.mastery(a) ? b : a));
+      const weakest = decks.reduce((a, b) => (S.mastery(b) < S.mastery(a) ? b : a));
       if (S.mastery(weakest) < 100) {
         items.push({
           ic: 'droplet',
@@ -126,12 +127,16 @@
             </div>
             <p class="comp-streak">${window.UI.icon('flame', 15)} ${esc(streakLine())}</p>
             <div class="comp-plan__list">
-              ${items.map((it, i) => `
+              ${items
+                .map(
+                  (it, i) => `
                 <div class="comp-plan__item">
                   <span class="comp-plan__ic">${window.UI.icon(it.ic, 17)}</span>
                   <span class="comp-plan__text">${esc(it.text)}</span>
                   <button class="btn btn--sm btn--soft" data-plan="${i}">${esc(it.cta)}</button>
-                </div>`).join('')}
+                </div>`,
+                )
+                .join('')}
             </div>
             <div class="card__hint">${window.t('comp.planHint')}</div>
           </div>
@@ -164,7 +169,9 @@
     const out = el.querySelector('#comp-out');
     const run = () => renderHits(out, input.value);
     el.querySelector('#comp-ask').addEventListener('click', run);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') run();
+    });
     input.addEventListener('input', () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(run, 200);
@@ -181,7 +188,10 @@
       out.innerHTML = `<div class="comp-ask__empty">${window.t('comp.askNone', { q: q.trim() })}</div>`;
       return;
     }
-    out.innerHTML = hits.map((h) => `
+    out.innerHTML =
+      hits
+        .map(
+          (h) => `
       <div class="comp-hit">
         <div class="comp-hit__main">
           <span class="comp-hit__front">${esc(h.card.front)}</span>
@@ -191,12 +201,15 @@
           <span class="comp-hit__deck">${esc(window.Store.deckTitle(h.deck))}</span>
           <button class="btn btn--sm btn--soft" data-review="${h.deck.id}">${window.t('study.review')}</button>
         </div>
-      </div>`).join('') +
+      </div>`,
+        )
+        .join('') +
       `<div class="comp-ask__note">${window.t('comp.askNote', { n: hits.length })}</div>`;
 
     out.querySelectorAll('[data-review]').forEach((b) => {
       b.addEventListener('click', () =>
-        window.App.go('study', { mode: 'review', deckId: b.dataset.review }));
+        window.App.go('study', { mode: 'review', deckId: b.dataset.review }),
+      );
     });
   }
 

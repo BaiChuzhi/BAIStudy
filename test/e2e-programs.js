@@ -27,7 +27,6 @@ const { makeWaitFor } = require('./helpers/wait.js');
 
 require('../main.js');
 
-
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -42,22 +41,33 @@ function check(name, pass, extra) {
 
 app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0];
-  if (!win) { console.log('FAIL  no window'); app.exit(1); return; }
+  if (!win) {
+    console.log('FAIL  no window');
+    app.exit(1);
+    return;
+  }
 
   win.webContents.on('console-message', (_e, level, message) => {
     if (level >= 2) errors.push(String(message));
   });
-  win.webContents.on('render-process-gone', (_e, d) => errors.push('renderer gone: ' + JSON.stringify(d)));
+  win.webContents.on('render-process-gone', (_e, d) =>
+    errors.push('renderer gone: ' + JSON.stringify(d)),
+  );
   win.show();
   win.focus();
 
-  const act = (code) => win.webContents.executeJavaScript(
-    `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`
-  );
-  const read = (expr) => win.webContents.executeJavaScript(
-    `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`
-  );
-  const click = (sel) => act(`var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`);
+  const act = (code) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`,
+    );
+  const read = (expr) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`,
+    );
+  const click = (sel) =>
+    act(
+      `var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`,
+    );
 
   // one shared, diagnostic wait — see helpers/wait.js
   const waitFor = makeWaitFor(read, wait, { defaultMs: 4000 });
@@ -66,7 +76,8 @@ app.whenReady().then(async () => {
     // the compositor keeps a stale layer for overlays we just hid; force a repaint
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +
-      "document.body.offsetHeight;r.removeProperty('--repaint');})()");
+        "document.body.offsetHeight;r.removeProperty('--repaint');})()",
+    );
     await win.webContents.capturePage();
     await wait(240);
     const img = await win.webContents.capturePage();
@@ -90,12 +101,27 @@ app.whenReady().then(async () => {
       hidden: window.Luma.list({ surface: 'hidden' }).map(function (m) { return m.id; }),
       nav: window.Luma.list({ surface: 'nav' }).length,
     })`);
-    check('24 modules are registered', reg.ids.length === 24, reg.ids.join(','));
-    check('all nine phase-2 programs are registered',
-      ['credential', 'bootcamp', 'challenge', 'blended', 'flipped', 'pbl', 'competency', 'scenario', 'media']
-        .every((id) => reg.phase2.includes(id)), reg.phase2.join(','));
-    check('phase-2 programs stay out of the nav',
-      reg.nav === 9 && reg.hidden.length === 14, `nav=${reg.nav} hidden=${reg.hidden.length}`);
+    check('25 modules are registered', reg.ids.length === 25, reg.ids.join(','));
+    check(
+      'all nine phase-2 programs are registered',
+      [
+        'credential',
+        'bootcamp',
+        'challenge',
+        'blended',
+        'flipped',
+        'pbl',
+        'competency',
+        'scenario',
+        'media',
+      ].every((id) => reg.phase2.includes(id)),
+      reg.phase2.join(','),
+    );
+    check(
+      'phase-2 programs stay out of the nav',
+      reg.nav === 10 && reg.hidden.length === 14,
+      `nav=${reg.nav} hidden=${reg.hidden.length}`,
+    );
 
     /* ---------------------------- 2. credentials --------------------------- */
 
@@ -105,8 +131,10 @@ app.whenReady().then(async () => {
       window.Store.save();`);
     await act(`App.go('credential')`);
     await wait(600);
-    check('a mastered deck is offered for certification',
-      await read(`!!document.querySelector('[data-issue="deck-en"]')`));
+    check(
+      'a mastered deck is offered for certification',
+      await read(`!!document.querySelector('[data-issue="deck-en"]')`),
+    );
     await shot('p2-01-credential');
 
     await click('[data-issue="deck-en"]');
@@ -116,15 +144,21 @@ app.whenReady().then(async () => {
       src: ((document.querySelector('#modal-root .cert-preview') || {}).src || '').slice(0, 22),
       saved: window.Programs.credentials.list().length,
     })`);
-    check('issuing draws a PNG certificate', cert.img && cert.src.indexOf('data:image/png') === 0, cert.src);
+    check(
+      'issuing draws a PNG certificate',
+      cert.img && cert.src.indexOf('data:image/png') === 0,
+      cert.src,
+    );
     check('the certificate is persisted', cert.saved === 1, 'certs=' + cert.saved);
     await shot('p2-02-certificate');
 
     await act(`window.UI.closeModal()`);
     await act(`App.go('hub'); App.go('credential')`);
     await wait(500);
-    check('certificate wall lists the issued certificate',
-      await read(`document.querySelectorAll('.cert-card').length === 1`));
+    check(
+      'certificate wall lists the issued certificate',
+      await read(`document.querySelectorAll('.cert-card').length === 1`),
+    );
 
     /* ----------------------------- 3. bootcamp ----------------------------- */
 
@@ -135,8 +169,10 @@ app.whenReady().then(async () => {
 
     await click('#boot-start');
     await wait(600);
-    check('a 7-day sprint renders seven day cells',
-      await read(`document.querySelectorAll('.boot-day').length === 7`));
+    check(
+      'a 7-day sprint renders seven day cells',
+      await read(`document.querySelectorAll('.boot-day').length === 7`),
+    );
 
     // a focus block logged elsewhere must show up as today's minutes
     await act(`window.Store.logFocus(20, 'test block', true); App.go('hub'); App.go('bootcamp');`);
@@ -154,12 +190,19 @@ app.whenReady().then(async () => {
 
     await act(`App.go('challenge')`);
     await wait(500);
-    check('challenge intro shows rules and the week board',
-      await read(`!!document.getElementById('chal-start') && document.querySelectorAll('.badge').length === 4`));
+    check(
+      'challenge intro shows rules and the week board',
+      await read(
+        `!!document.getElementById('chal-start') && document.querySelectorAll('.badge').length === 4`,
+      ),
+    );
 
     await click('#chal-start');
     await wait(600);
-    check('a run shows three choices', await read(`document.querySelectorAll('.chal-choice').length === 3`));
+    check(
+      'a run shows three choices',
+      await read(`document.querySelectorAll('.chal-choice').length === 3`),
+    );
 
     for (let i = 0; i < 3; i++) {
       const front = await read(`(document.getElementById('chal-front') || {}).textContent || ''`);
@@ -169,11 +212,16 @@ app.whenReady().then(async () => {
         var btn = [].slice.call(document.querySelectorAll('.chal-choice')).find(function (b) { return b.textContent.trim().endsWith(card.back); });
         if (btn) btn.click();
         return btn ? 'ok' : 'nomatch';`);
-      if (ok !== 'ok') { check('could answer question ' + (i + 1), false, ok); break; }
+      if (ok !== 'ok') {
+        check('could answer question ' + (i + 1), false, ok);
+        break;
+      }
       await wait(i === 2 ? 700 : 700);
     }
     await shot('p2-05-challenge-run');
-    const runScore = await read(`Number((document.getElementById('chal-score') || {}).textContent || 0)`);
+    const runScore = await read(
+      `Number((document.getElementById('chal-score') || {}).textContent || 0)`,
+    );
     check('correct answers score points', runScore >= 30, 'score=' + runScore);
 
     await act(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
@@ -197,23 +245,33 @@ app.whenReady().then(async () => {
       blocks: document.querySelectorAll('.blend-block').length,
       hasFocus: document.querySelectorAll('.blend-block .is-sand').length,
     })`);
-    check('the blended plan alternates review and focus', blend.blocks === 6 && blend.hasFocus === 3,
-      `blocks=${blend.blocks}`);
+    check(
+      'the blended plan alternates review and focus',
+      blend.blocks === 6 && blend.hasFocus === 3,
+      `blocks=${blend.blocks}`,
+    );
     await shot('p2-07-blended-plan');
 
     await click('.blend-block [data-toggle]');
     await wait(400);
-    check('a block can be ticked off', await read(`!!document.querySelector('.blend-block.is-done')`));
+    check(
+      'a block can be ticked off',
+      await read(`!!document.querySelector('.blend-block.is-done')`),
+    );
 
     // tick the rest to reach the completion state
     for (let i = 0; i < 6; i++) {
-      const left = await read(`document.querySelectorAll('.blend-block:not(.is-done) [data-toggle]').length`);
+      const left = await read(
+        `document.querySelectorAll('.blend-block:not(.is-done) [data-toggle]').length`,
+      );
       if (!left) break;
       await click('.blend-block:not(.is-done) [data-toggle]');
       await wait(220);
     }
-    check('finishing every block shows the completion card',
-      await read(`!!document.querySelector('.blend-complete')`));
+    check(
+      'finishing every block shows the completion card',
+      await read(`!!document.querySelector('.blend-complete')`),
+    );
 
     /* ------------------------------ 6. flipped ----------------------------- */
 
@@ -221,7 +279,10 @@ app.whenReady().then(async () => {
     await wait(500);
     await click('#flip-create');
     await wait(600);
-    check('a pack opens on the preview step', await read(`!!document.getElementById('flip-reveal')`));
+    check(
+      'a pack opens on the preview step',
+      await read(`!!document.getElementById('flip-reveal')`),
+    );
 
     for (let i = 0; i < 6; i++) {
       const atPreview = await read(`!!document.getElementById('flip-known')`);
@@ -231,18 +292,28 @@ app.whenReady().then(async () => {
       await click('#flip-known');
       await wait(220);
     }
-    check('previewing five cards moves on to questions',
-      await read(`!!document.getElementById('flip-q')`), await read(`window.Programs.flipped.todayPack().step`));
+    check(
+      'previewing five cards moves on to questions',
+      await read(`!!document.getElementById('flip-q')`),
+      await read(`window.Programs.flipped.todayPack().step`),
+    );
 
-    await act(`document.getElementById('flip-q').value = 'why is this used?'; document.getElementById('flip-add').click();`);
+    await act(
+      `document.getElementById('flip-q').value = 'why is this used?'; document.getElementById('flip-add').click();`,
+    );
     await wait(400);
-    check('a question can be written down',
-      await read(`window.Programs.flipped.todayPack().questions.length === 1`));
+    check(
+      'a question can be written down',
+      await read(`window.Programs.flipped.todayPack().questions.length === 1`),
+    );
     await shot('p2-08-flipped-questions');
 
     await click('#flip-class');
     await wait(500);
-    check('class time shows the card and the questions', await read(`!!document.getElementById('flip-class-card')`));
+    check(
+      'class time shows the card and the questions',
+      await read(`!!document.getElementById('flip-class-card')`),
+    );
 
     for (let i = 0; i < 6; i++) {
       const grading = await read(`!!document.querySelector('[data-grade="good"]')`);
@@ -252,17 +323,21 @@ app.whenReady().then(async () => {
       await click('[data-grade="good"]');
       await wait(220);
     }
-    check('grading the pack finishes it',
+    check(
+      'grading the pack finishes it',
       await read(`window.Programs.flipped.todayPack().step === 'done'`),
-      await read(`window.Programs.flipped.todayPack().step`));
+      await read(`window.Programs.flipped.todayPack().step`),
+    );
     await shot('p2-09-flipped-done');
 
     /* -------------------------------- 7. pbl ------------------------------- */
 
     await act(`App.go('pbl')`);
     await wait(500);
-    check('an empty project list invites a first project',
-      await read(`!!document.getElementById('pbl-new')`));
+    check(
+      'an empty project list invites a first project',
+      await read(`!!document.getElementById('pbl-new')`),
+    );
 
     await click('#pbl-new');
     await waitFor(`!!document.getElementById('pbl-title')`);
@@ -270,20 +345,27 @@ app.whenReady().then(async () => {
       document.getElementById('pbl-title').value = 'Design book';
       document.querySelector('[data-act="create"]').click();`);
     await wait(600);
-    check('creating a project opens its detail page',
-      await read(`document.querySelector('.page-head h1').textContent === 'Design book'`));
+    check(
+      'creating a project opens its detail page',
+      await read(`document.querySelector('.page-head h1').textContent === 'Design book'`),
+    );
 
     await act(`
       document.getElementById('pbl-ms-title').value = 'Chapter 1 notes';
       document.getElementById('pbl-ms-deck').value = 'deck-design';
       document.getElementById('pbl-ms-add').click();`);
     await wait(400);
-    check('a milestone can be added', await read(`document.querySelectorAll('.pbl-ms__row').length === 1`));
+    check(
+      'a milestone can be added',
+      await read(`document.querySelectorAll('.pbl-ms__row').length === 1`),
+    );
 
     await act(`document.querySelector('[data-toggle]').click()`);
     await wait(400);
-    check('ticking the milestone completes the project',
-      await read(`!!document.querySelector('.pbl-ms__row.is-done')`));
+    check(
+      'ticking the milestone completes the project',
+      await read(`!!document.querySelector('.pbl-ms__row.is-done')`),
+    );
     await shot('p2-10-pbl-detail');
 
     /* ---------------------------- 8. competency ---------------------------- */
@@ -301,7 +383,11 @@ app.whenReady().then(async () => {
       level: (document.querySelector('.comp-row .pill') || {}).textContent || '',
       overall: (document.querySelector('.page-head .chip') || {}).textContent || '',
     })`);
-    check('a skill maps to a deck and shows its mastery', cpt.rows === 1 && cpt.pct === '100%', cpt.pct);
+    check(
+      'a skill maps to a deck and shows its mastery',
+      cpt.rows === 1 && cpt.pct === '100%',
+      cpt.pct,
+    );
     check('mastery promotes the skill level', /Mastered|掌握/.test(cpt.level), cpt.level);
     await shot('p2-11-competency');
 
@@ -309,20 +395,28 @@ app.whenReady().then(async () => {
 
     await act(`App.go('scenario')`);
     await wait(500);
-    check('four scenes are offered', await read(`document.querySelectorAll('[data-scene]').length === 4`));
+    check(
+      'four scenes are offered',
+      await read(`document.querySelectorAll('[data-scene]').length === 4`),
+    );
     await click('[data-scene="cafe"]');
     await wait(600);
     check('a scene opens with an input', await read(`!!document.getElementById('scen-answer')`));
 
     for (let i = 0; i < 4; i++) {
-      const meaning = await read(`(document.querySelector('.scen-task__meaning') || {}).textContent || ''`);
+      const meaning = await read(
+        `(document.querySelector('.scen-task__meaning') || {}).textContent || ''`,
+      );
       const typed = await act(`
         var card = window.Quiz.poolFrom(window.Store.data.decks).find(function (c) { return c.back === ${JSON.stringify(meaning)}; });
         if (!card) return 'noc';
         document.getElementById('scen-answer').value = card.front;
         document.getElementById('scen-submit').click();
         return 'ok';`);
-      if (typed !== 'ok') { check('could answer turn ' + (i + 1), false, typed); break; }
+      if (typed !== 'ok') {
+        check('could answer turn ' + (i + 1), false, typed);
+        break;
+      }
       await wait(600);
       await act(`var stage = document.querySelector('.scen-stage'); if (stage) stage.click();`);
       await wait(400);
@@ -352,19 +446,30 @@ app.whenReady().then(async () => {
       now: document.querySelectorAll('.media-line.is-now').length,
     })`);
     check('the playlist lists the deck', media.lines > 0, 'lines=' + media.lines);
-    check('playback starts on the first card', media.front.length > 0 && media.playing, media.front);
+    check(
+      'playback starts on the first card',
+      media.front.length > 0 && media.playing,
+      media.front,
+    );
     check('the current line is highlighted', media.now === 1, 'now=' + media.now);
     await shot('p2-13-media');
 
     await click('#media-toggle');
     await wait(300);
-    check('pause stops the timer', await read(`!!(document.getElementById('media-toggle') || {}).textContent.match(/Resume|继续/)`));
+    check(
+      'pause stops the timer',
+      await read(
+        `!!(document.getElementById('media-toggle') || {}).textContent.match(/Resume|继续/)`,
+      ),
+    );
 
     await act(`
       document.getElementById('media-finish').click();`);
     await wait(600);
-    check('ending the session opens the summary',
-      await read(`!!document.querySelector('.media-done')`));
+    check(
+      'ending the session opens the summary',
+      await read(`!!document.querySelector('.media-done')`),
+    );
     await shot('p2-14-media-done');
 
     /* ------------------------- 11. language check -------------------------- */
@@ -381,13 +486,19 @@ app.whenReady().then(async () => {
 
     /* ----------------------------- 12. lifecycle --------------------------- */
 
-    await act(`App.go('media'); App.go('blended'); App.go('flipped'); App.go('scenario'); App.go('home');`);
+    await act(
+      `App.go('media'); App.go('blended'); App.go('flipped'); App.go('scenario'); App.go('home');`,
+    );
     await wait(900);
-    check('rapid switching leaves the home view mounted',
-      await read(`!!document.querySelector('.hero')`));
+    check(
+      'rapid switching leaves the home view mounted',
+      await read(`!!document.querySelector('.hero')`),
+    );
 
     const allPass = results.every((r) => r.pass);
-    console.log(`\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`);
+    console.log(
+      `\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`,
+    );
     console.log('--- console errors ---');
     console.log(errors.length ? errors.join('\n') : 'none');
     console.log('RESULT: ' + (allPass && !errors.length ? 'OK' : 'FAILED'));

@@ -20,10 +20,10 @@
   const S = window.Store;
 
   const st = {
-    tab: 'import',        // import | export
+    tab: 'import', // import | export
     parsed: null,
     preview: null,
-    mode: 'cards',        // cards | lessons | both
+    mode: 'cards', // cards | lessons | both
     deckId: 'new',
     deckTitle: '',
     report: null,
@@ -60,7 +60,6 @@ ribosome,核糖体；合成蛋白质的场所
   /* ------------------------------- import tab ------------------------------ */
 
   function importTab() {
-    const parsed = st.parsed;
     const pv = st.preview;
 
     return `
@@ -100,7 +99,9 @@ ribosome,核糖体；合成蛋白质的场所
         </div>
       </div>
 
-      ${pv && pv.canCommit ? `
+      ${
+        pv && pv.canCommit
+          ? `
         <div class="card" style="margin-top:16px">
           <div class="card__head">
             <span class="card__title">${t('imp.convert')}</span>
@@ -108,32 +109,56 @@ ribosome,核糖体；合成蛋白质的场所
           </div>
 
           <div class="seg" id="imp-mode">
-            ${[['cards', t('imp.asCards')], ['lessons', t('imp.asLessons')], ['both', t('imp.asBoth')]].map(([id, label]) => `
-              <button class="seg__btn ${st.mode === id ? 'is-active' : ''}" data-mode="${id}">${label}</button>`).join('')}
+            ${[
+              ['cards', t('imp.asCards')],
+              ['lessons', t('imp.asLessons')],
+              ['both', t('imp.asBoth')],
+            ]
+              .map(
+                ([id, label]) => `
+              <button class="seg__btn ${st.mode === id ? 'is-active' : ''}" data-mode="${id}">${label}</button>`,
+              )
+              .join('')}
           </div>
 
-          ${st.mode !== 'lessons' ? `
+          ${
+            st.mode !== 'lessons'
+              ? `
             <div class="setup-row" style="margin-top:14px">
               <span class="setup-row__label">${t('imp.targetDeck')}</span>
               <div class="chips" id="imp-deck">
                 <button class="chip ${st.deckId === 'new' ? 'is-active' : ''}" data-deck="new">${t('imp.newDeck')}</button>
-                ${S.data.decks.map((d) => `
-                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`).join('')}
+                ${S.data.decks
+                  .map(
+                    (d) => `
+                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
+                  )
+                  .join('')}
               </div>
-            </div>` : ''}
+            </div>`
+              : ''
+          }
 
-          ${st.deckId === 'new' && st.mode !== 'lessons' ? `
+          ${
+            st.deckId === 'new' && st.mode !== 'lessons'
+              ? `
             <div class="field" style="margin-top:10px">
               <label>${t('imp.deckName')}</label>
               <input class="input" id="imp-deck-title" maxlength="40" value="${esc(st.deckTitle || pv.title)}" />
-            </div>` : ''}
+            </div>`
+              : ''
+          }
 
           <button class="btn btn--primary" id="imp-commit" style="margin-top:8px">
             ${icon('check', 15)} ${t('imp.commit')}
           </button>
-        </div>` : ''}
+        </div>`
+          : ''
+      }
 
-      ${st.report ? `
+      ${
+        st.report
+          ? `
         <div class="card imp-report" style="margin-top:16px">
           <div class="imp-report__seal">${icon('check', 20)}</div>
           <div>
@@ -141,7 +166,9 @@ ribosome,核糖体；合成蛋白质的场所
             <p class="card__hint">${t('imp.reportLine', { cards: st.report.cards, skipped: st.report.skipped, lessons: st.report.lessons })}</p>
             ${st.report.deckTitle ? `<p class="card__hint">${t('imp.reportDeck', { deck: st.report.deckTitle })}</p>` : ''}
           </div>
-        </div>` : ''}`;
+        </div>`
+          : ''
+      }`;
   }
 
   function previewBody(pv) {
@@ -155,34 +182,56 @@ ribosome,核糖体；合成蛋白质的场所
         <div class="imp-stat"><span>${t('imp.statLessons')}</span><strong>${pv.lessons}</strong></div>
         <div class="imp-stat"><span>${t('imp.statQa')}</span><strong>${pv.qa}</strong></div>
       </div>
-      ${pv.total ? `
+      ${
+        pv.total
+          ? `
         <div class="imp-bar">
           <div class="imp-bar__fresh" style="width:${Math.round((pv.fresh / pv.total) * 100)}%"></div>
         </div>
-        <p class="card__hint">${t('imp.freshLine', { fresh: pv.fresh, dup: pv.duplicates, total: pv.total })}</p>` : ''}
+        <p class="card__hint">${t('imp.freshLine', { fresh: pv.fresh, dup: pv.duplicates, total: pv.total })}</p>`
+          : ''
+      }
 
-      ${pv.terms.length ? `
+      ${
+        pv.terms.length
+          ? `
         <div class="imp-list-head">${t('imp.termsHead')}</div>
         <div class="imp-list">
-          ${pv.terms.slice(0, 12).map((x) => `
+          ${pv.terms
+            .slice(0, 12)
+            .map(
+              (x) => `
             <div class="imp-row ${x.duplicate ? 'is-dup' : ''}">
               <span class="imp-row__front">${esc(x.front)}</span>
               <span class="imp-row__back">${esc(x.back)}</span>
               <span class="pill ${x.duplicate ? 'is-soon' : 'is-live'}">${x.duplicate ? t('imp.dup') : t('imp.new')}</span>
-            </div>`).join('')}
+            </div>`,
+            )
+            .join('')}
           ${pv.terms.length > 12 ? `<p class="card__hint">+${pv.terms.length - 12}</p>` : ''}
-        </div>` : ''}
+        </div>`
+          : ''
+      }
 
-      ${pv.cards.length ? `
+      ${
+        pv.cards.length
+          ? `
         <div class="imp-list-head">${t('imp.cardsHead')}</div>
         <div class="imp-list">
-          ${pv.cards.slice(0, 12).map((x) => `
+          ${pv.cards
+            .slice(0, 12)
+            .map(
+              (x) => `
             <div class="imp-row ${x.duplicate ? 'is-dup' : ''}">
               <span class="imp-row__front">${esc(x.front)}</span>
               <span class="imp-row__back">${esc(x.back)}</span>
               <span class="pill ${x.duplicate ? 'is-soon' : 'is-live'}">${x.duplicate ? t('imp.dup') : t('imp.new')}</span>
-            </div>`).join('')}
-        </div>` : ''}`;
+            </div>`,
+            )
+            .join('')}
+        </div>`
+          : ''
+      }`;
   }
 
   /* -------------------------------- export tab ----------------------------- */
@@ -209,28 +258,51 @@ ribosome,核糖体；合成蛋白质的场所
             </div>
           </div>
 
-          ${st.exportKind === 'course' ? `
+          ${
+            st.exportKind === 'course'
+              ? `
             <div class="setup-row">
               <span class="setup-row__label">${t('imp.course')}</span>
               <div class="chips" id="imp-export-course">
-                ${courses.length ? courses.map((c) => `
-                  <button class="chip ${st.exportCourseId === c.id ? 'is-active' : ''}" data-course="${c.id}">${esc(c.title)}</button>`).join('')
-                  : `<span class="card__hint">${t('imp.noCourses')}</span>`}
+                ${
+                  courses.length
+                    ? courses
+                        .map(
+                          (c) => `
+                  <button class="chip ${st.exportCourseId === c.id ? 'is-active' : ''}" data-course="${c.id}">${esc(c.title)}</button>`,
+                        )
+                        .join('')
+                    : `<span class="card__hint">${t('imp.noCourses')}</span>`
+                }
               </div>
-            </div>` : `
+            </div>`
+              : `
             <div class="setup-row">
               <span class="setup-row__label">${t('imp.deck')}</span>
               <div class="chips" id="imp-export-deck">
-                ${decks.map((d) => `
-                  <button class="chip ${st.exportDeckId === d.id ? 'is-active' : ''}" data-deck2="${d.id}">${esc(S.deckTitle(d))}</button>`).join('')}
+                ${decks
+                  .map(
+                    (d) => `
+                  <button class="chip ${st.exportDeckId === d.id ? 'is-active' : ''}" data-deck2="${d.id}">${esc(S.deckTitle(d))}</button>`,
+                  )
+                  .join('')}
               </div>
-            </div>`}
+            </div>`
+          }
 
           <div class="setup-row">
             <span class="setup-row__label">${t('imp.format')}</span>
             <div class="seg" id="imp-format">
-              ${[['csv', 'CSV'], ['json', 'JSON'], ['markdown', 'Markdown']].map(([id, label]) => `
-                <button class="seg__btn ${st.exportFormat === id ? 'is-active' : ''}" data-fmt="${id}">${label}</button>`).join('')}
+              ${[
+                ['csv', 'CSV'],
+                ['json', 'JSON'],
+                ['markdown', 'Markdown'],
+              ]
+                .map(
+                  ([id, label]) => `
+                <button class="seg__btn ${st.exportFormat === id ? 'is-active' : ''}" data-fmt="${id}">${label}</button>`,
+                )
+                .join('')}
             </div>
           </div>
 
@@ -330,10 +402,14 @@ ribosome,核糖体；合成蛋白质的场所
       const save = el.querySelector('#imp-save');
       if (save) {
         save.onclick = async () => {
-          const payload = st.exportKind === 'course'
-            ? C.exportCourse(st.exportCourseId)
-            : C.exportDeck(st.exportDeckId, st.exportFormat);
-          if (!payload) { window.UI.toast(t('imp.nothingToExport')); return; }
+          const payload =
+            st.exportKind === 'course'
+              ? C.exportCourse(st.exportCourseId)
+              : C.exportDeck(st.exportDeckId, st.exportFormat);
+          if (!payload) {
+            window.UI.toast(t('imp.nothingToExport'));
+            return;
+          }
           if (window.luma && window.luma.file) {
             const res = await window.luma.file.saveText(payload);
             if (res && res.ok) window.UI.toast(t('imp.saved', { path: res.path }));
@@ -364,7 +440,10 @@ ribosome,核糖体；合成蛋白质的场所
 
     el.querySelectorAll('[data-sample]').forEach((b) => {
       b.onclick = () => {
-        parseText(b.dataset.sample === 'csv' ? SAMPLE_CSV : SAMPLE_MD, b.dataset.sample === 'csv' ? 'sample.csv' : 'sample.md');
+        parseText(
+          b.dataset.sample === 'csv' ? SAMPLE_CSV : SAMPLE_MD,
+          b.dataset.sample === 'csv' ? 'sample.csv' : 'sample.md',
+        );
       };
     });
 
@@ -372,7 +451,10 @@ ribosome,核糖体；合成蛋白质的场所
     if (parseBtn) {
       parseBtn.onclick = () => {
         const text = el.querySelector('#imp-text').value.trim();
-        if (!text) { window.UI.toast(t('imp.pasteHint')); return; }
+        if (!text) {
+          window.UI.toast(t('imp.pasteHint'));
+          return;
+        }
         parseText(text, 'pasted.md');
       };
     }

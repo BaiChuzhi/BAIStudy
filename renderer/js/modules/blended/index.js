@@ -29,9 +29,8 @@
 
   function builderView(el) {
     const S = window.Store;
-    const decks = st.deckId === 'all'
-      ? S.data.decks
-      : S.data.decks.filter((d) => d.id === st.deckId);
+    const decks =
+      st.deckId === 'all' ? S.data.decks : S.data.decks.filter((d) => d.id === st.deckId);
     const due = decks.reduce((n, d) => n + S.dueCards(d).length, 0);
 
     el.innerHTML = `
@@ -55,8 +54,12 @@
               <span class="setup-row__label">${t('blend.deck')}</span>
               <div class="chips" id="blend-deck">
                 <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('blend.allDecks')}</button>
-                ${S.data.decks.map((d) => `
-                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`).join('')}
+                ${S.data.decks
+                  .map(
+                    (d) => `
+                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
+                  )
+                  .join('')}
               </div>
             </div>
 
@@ -109,9 +112,10 @@
     const P = window.Programs.blended;
     const progress = P.progress(plan);
     const nextId = (plan.blocks.find((b) => !b.done) || {}).id;
-    const deckTitle = plan.deckId === 'all'
-      ? t('blend.allDecks')
-      : esc(window.Store.deckTitle(window.Store.deck(plan.deckId)) || '');
+    const deckTitle =
+      plan.deckId === 'all'
+        ? t('blend.allDecks')
+        : esc(window.Store.deckTitle(window.Store.deck(plan.deckId)) || '');
 
     el.innerHTML = `
       <section class="blend">
@@ -127,7 +131,9 @@
           </div>
         </div>
 
-        ${progress.done === progress.total ? `
+        ${
+          progress.done === progress.total
+            ? `
           <div class="card blend-complete">
             <div class="blend-complete__seal">${icon('check', 26)}</div>
             <h2>${t('blend.completed')}</h2>
@@ -136,7 +142,8 @@
               <button class="btn btn--primary" id="blend-again">${t('blend.regenerate')}</button>
               <button class="btn btn--soft" id="blend-cert">${icon('chart', 15)} ${t('nav.stats')}</button>
             </div>
-          </div>` : `
+          </div>`
+            : `
           <div class="card">
             <div class="card__head">
               <span class="card__title">${t('blend.timeline')}</span>
@@ -147,9 +154,10 @@
             </div>
 
             <ol class="blend-timeline">
-              ${plan.blocks.map((b, i) => {
-                const meta = blockMeta(b.kind);
-                return `
+              ${plan.blocks
+                .map((b, i) => {
+                  const meta = blockMeta(b.kind);
+                  return `
                   <li class="blend-block ${b.done ? 'is-done' : ''} ${b.id === nextId ? 'is-next' : ''}">
                     <span class="blend-block__rail">
                       <span class="blend-block__dot">${b.done ? icon('check', 12) : i + 1}</span>
@@ -169,9 +177,11 @@
                       </div>
                     </div>
                   </li>`;
-              }).join('')}
+                })
+                .join('')}
             </ol>
-          </div>`}
+          </div>`
+        }
       </section>`;
 
     el.querySelector('#blend-rebuild').onclick = () => {
@@ -219,7 +229,9 @@
     status: 'live',
     phase: 2,
     capabilities: ['blended'],
-    mount(el) { render(el); },
+    mount(el) {
+      render(el);
+    },
     unmount() {},
   });
 })();

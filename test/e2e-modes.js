@@ -27,7 +27,6 @@ const { makeWaitFor } = require('./helpers/wait.js');
 
 require('../main.js');
 
-
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -42,7 +41,11 @@ function check(name, pass, extra) {
 
 app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0];
-  if (!win) { console.log('FAIL  no window'); app.exit(1); return; }
+  if (!win) {
+    console.log('FAIL  no window');
+    app.exit(1);
+    return;
+  }
 
   win.webContents.on('console-message', (_e, level, message) => {
     if (level >= 2) errors.push(String(message));
@@ -50,19 +53,25 @@ app.whenReady().then(async () => {
   win.show();
   win.focus();
 
-  const act = (code) => win.webContents.executeJavaScript(
-    `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`
-  );
-  const read = (expr) => win.webContents.executeJavaScript(
-    `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`
-  );
-  const click = (sel) => act(`var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`);
+  const act = (code) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`,
+    );
+  const read = (expr) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`,
+    );
+  const click = (sel) =>
+    act(
+      `var el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el;`,
+    );
   // one shared, diagnostic wait — see helpers/wait.js
   const waitFor = makeWaitFor(read, wait, { defaultMs: 4000 });
   const shot = async (name) => {
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +
-      "document.body.offsetHeight;r.removeProperty('--repaint');})()");
+        "document.body.offsetHeight;r.removeProperty('--repaint');})()",
+    );
     await win.webContents.capturePage();
     await wait(240);
     fs.writeFileSync(path.join(OUT, name + '.png'), (await win.webContents.capturePage()).toPNG());
@@ -86,20 +95,33 @@ app.whenReady().then(async () => {
       hidden: window.Luma.list({ surface: 'hidden' }).length,
       catalog: window.Catalog.stats(),
     })`);
-    check('five new modes are registered',
+    check(
+      'five new modes are registered',
       ['import', 'lesson', 'live', 'dictation', 'contrast'].every((id) => reg.ids.includes(id)),
-      reg.ids.filter((id) => ['import', 'lesson', 'live', 'dictation', 'contrast'].includes(id)).join(','));
-    check('24 modules in total, 9 in the nav', reg.modules === 24 && reg.nav === 9, `modules=${reg.modules} nav=${reg.nav}`);
+      reg.ids
+        .filter((id) => ['import', 'lesson', 'live', 'dictation', 'contrast'].includes(id))
+        .join(','),
+    );
+    check(
+      '25 modules in total, 10 in the nav',
+      reg.modules === 25 && reg.nav === 10,
+      `modules=${reg.modules} nav=${reg.nav}`,
+    );
     check('catalog grew to 27 capabilities', reg.catalog.total === 27, JSON.stringify(reg.catalog));
 
     await act(`App.go('hub')`);
     await wait(600);
-    check('hub lists every capability',
-      await read(`document.querySelectorAll('#hub-grid .hub-card').length`) === 27);
+    check(
+      'hub lists every capability',
+      (await read(`document.querySelectorAll('#hub-grid .hub-card').length`)) === 27,
+    );
     await act(`document.querySelector('[data-entry="video"]').click()`);
     await wait(700);
-    check('a new capability opens its module',
-      await read(`!!document.querySelector('.lesson-grid')`), await read(`window.App && document.getElementById('view').className`));
+    check(
+      'a new capability opens its module',
+      await read(`!!document.querySelector('.lesson-grid')`),
+      await read(`window.App && document.getElementById('view').className`),
+    );
 
     /* ---------------------------- 2. import ------------------------------- */
 
@@ -117,8 +139,11 @@ app.whenReady().then(async () => {
       canCommit: !!document.getElementById('imp-commit'),
     })`);
     check('the parser finds terms in the sample', parsed.terms >= 3, 'rows=' + parsed.terms);
-    check('the parser finds lessons and Q&A', parsed.lessonStat === '2' && parsed.qaStat === '2',
-      `lessons=${parsed.lessonStat} qa=${parsed.qaStat}`);
+    check(
+      'the parser finds lessons and Q&A',
+      parsed.lessonStat === '2' && parsed.qaStat === '2',
+      `lessons=${parsed.lessonStat} qa=${parsed.qaStat}`,
+    );
     check('the preview offers a commit step', parsed.canCommit);
     await shot('md-01-import-preview');
 
@@ -148,21 +173,31 @@ app.whenReady().then(async () => {
       cards: window.Store.data.decks.reduce(function (n, d) { return n + d.cards.length; }, 0),
       line: (document.querySelector('.imp-report .card__hint') || {}).textContent || '',
     })`);
-    check('a second import adds nothing', twice.cards === committed.newCards, `cards=${twice.cards}`);
+    check(
+      'a second import adds nothing',
+      twice.cards === committed.newCards,
+      `cards=${twice.cards}`,
+    );
     check('the report counts the skips', /3 skipped/.test(twice.line), twice.line.trim());
 
     // export tab
     await click('[data-tab="export"]');
     await wait(500);
-    check('export previews a deck as CSV',
-      await read(`(document.querySelector('.imp-preview') || {}).value.indexOf('front,back') === 0`));
+    check(
+      'export previews a deck as CSV',
+      await read(
+        `(document.querySelector('.imp-preview') || {}).value.indexOf('front,back') === 0`,
+      ),
+    );
     await shot('md-03-import-export');
 
     /* ---------------------------- 3. lesson ------------------------------- */
 
     await act(`App.go('lesson')`);
     await wait(500);
-    await act(`var b = document.getElementById('lesson-build') || document.getElementById('lesson-build-empty'); if (b) b.click(); return 1;`);
+    await act(
+      `var b = document.getElementById('lesson-build') || document.getElementById('lesson-build-empty'); if (b) b.click(); return 1;`,
+    );
     await wait(900);
     const lesson = await read(`({
       items: document.querySelectorAll('.lesson-item').length,
@@ -170,7 +205,11 @@ app.whenReady().then(async () => {
       title: (document.querySelector('.lesson-slide__title') || {}).textContent || '',
       chapters: (document.querySelector('.page-head .sub') || {}).textContent || '',
     })`);
-    check('a demo lesson is generated from a deck', lesson.ticks >= 5, `items=${lesson.items} ticks=${lesson.ticks}`);
+    check(
+      'a demo lesson is generated from a deck',
+      lesson.ticks >= 5,
+      `items=${lesson.items} ticks=${lesson.ticks}`,
+    );
     check('the first chapter is on screen', lesson.title.length > 0, lesson.title);
     await shot('md-04-lesson');
 
@@ -178,23 +217,33 @@ app.whenReady().then(async () => {
       await click('#lesson-next');
       await wait(220);
     }
-    check('a checkpoint pauses the playback',
-      await read(`!!document.querySelector('.lesson-checkpoint')`));
+    check(
+      'a checkpoint pauses the playback',
+      await read(`!!document.querySelector('.lesson-checkpoint')`),
+    );
     await shot('md-05-lesson-checkpoint');
 
     await click('.lesson-choice');
     await wait(300);
-    check('answering the checkpoint enables continue',
-      await read(`(document.getElementById('lesson-cp-continue') || {}).disabled === false`));
+    check(
+      'answering the checkpoint enables continue',
+      await read(`(document.getElementById('lesson-cp-continue') || {}).disabled === false`),
+    );
     await click('#lesson-cp-continue');
     await wait(300);
-    check('the lesson resumes after the checkpoint',
-      await read(`!document.querySelector('.lesson-checkpoint')`));
+    check(
+      'the lesson resumes after the checkpoint',
+      await read(`!document.querySelector('.lesson-checkpoint')`),
+    );
 
-    await act(`document.getElementById('lesson-note').value = 'this one matters'; document.getElementById('lesson-note-add').click()`);
+    await act(
+      `document.getElementById('lesson-note').value = 'this one matters'; document.getElementById('lesson-note-add').click()`,
+    );
     await wait(400);
-    check('a note can be pinned to the timeline',
-      await read(`document.querySelectorAll('.lesson-note').length === 1`));
+    check(
+      'a note can be pinned to the timeline',
+      await read(`document.querySelectorAll('.lesson-note').length === 1`),
+    );
 
     /* ----------------------------- 4. live ------------------------------- */
 
@@ -202,10 +251,16 @@ app.whenReady().then(async () => {
     await wait(600);
     await click('#live-start');
     await wait(700);
-    check('the classroom runs an agenda',
-      await read(`document.querySelectorAll('.live-agenda__item').length === 5`));
-    check('the class goes live with a transcript',
-      await read(`!!document.getElementById('live-board') && document.querySelectorAll('.live-line').length >= 2`));
+    check(
+      'the classroom runs an agenda',
+      await read(`document.querySelectorAll('.live-agenda__item').length === 5`),
+    );
+    check(
+      'the class goes live with a transcript',
+      await read(
+        `!!document.getElementById('live-board') && document.querySelectorAll('.live-line').length >= 2`,
+      ),
+    );
     await shot('md-06-live');
 
     // Wait for the teaching segments to finish (10 words × 1s) and the poll to
@@ -224,17 +279,30 @@ app.whenReady().then(async () => {
     if (pollReady) {
       await click('.live-poll__choice');
       await wait(400);
-      check('the poll gives feedback',
-        await read(`!!document.querySelector('.live-poll__choice.is-right, .live-poll__choice.is-wrong')`));
+      check(
+        'the poll gives feedback',
+        await read(
+          `!!document.querySelector('.live-poll__choice.is-right, .live-poll__choice.is-wrong')`,
+        ),
+      );
       await click('#live-to-qa');
       await wait(500);
-      check('questions come after the poll', await read(`!!document.getElementById('live-question')`));
+      check(
+        'questions come after the poll',
+        await read(`!!document.getElementById('live-question')`),
+      );
 
-      await act(`document.getElementById('live-question').value = 'mitochondria'; document.getElementById('live-ask').click()`);
+      await act(
+        `document.getElementById('live-question').value = 'mitochondria'; document.getElementById('live-ask').click()`,
+      );
       await wait(500);
-      check('the teacher answers from the cards',
-        await read(`document.querySelectorAll('.live-qa__row').length === 1 && document.querySelector('.live-qa__a').textContent.length > 0`),
-        await read(`(document.querySelector('.live-qa__a') || {}).textContent`));
+      check(
+        'the teacher answers from the cards',
+        await read(
+          `document.querySelectorAll('.live-qa__row').length === 1 && document.querySelector('.live-qa__a').textContent.length > 0`,
+        ),
+        await read(`(document.querySelector('.live-qa__a') || {}).textContent`),
+      );
       await shot('md-07-live-qa');
 
       await click('#live-close');
@@ -257,8 +325,12 @@ app.whenReady().then(async () => {
     check('dictation opens on the builder', await read(`!!document.getElementById('dict-start')`));
     await click('#dict-start');
     await wait(700);
-    check('the word is hidden and only the input shows',
-      await read(`!!document.getElementById('dict-input') && !document.querySelector('.dict-card').textContent.includes('mitochondria')`));
+    check(
+      'the word is hidden and only the input shows',
+      await read(
+        `!!document.getElementById('dict-input') && !document.querySelector('.dict-card').textContent.includes('mitochondria')`,
+      ),
+    );
     await shot('md-09-dictation');
 
     // the current word is never shown, so read it from the module state
@@ -279,8 +351,11 @@ app.whenReady().then(async () => {
       total: document.querySelectorAll('.dict-diff__ch').length,
     })`);
     check('a correct answer is graded as correct', right.ok, 'ok=' + right.ok);
-    check('every letter of a correct answer is green',
-      right.total > 0 && right.green === right.total, `green=${right.green}/${right.total}`);
+    check(
+      'every letter of a correct answer is green',
+      right.total > 0 && right.green === right.total,
+      `green=${right.green}/${right.total}`,
+    );
     await shot('md-10a-dictation-right');
 
     await click('#dict-next');
@@ -297,8 +372,11 @@ app.whenReady().then(async () => {
       marked: document.querySelectorAll('.dict-diff__ch.is-diff, .dict-diff__ch.is-missing, .dict-diff__ch.is-extra').length,
     })`);
     check('a wrong answer is graded as wrong', wrong.bad, 'bad=' + wrong.bad);
-    check('the diff marks the letters that differ',
-      wrong.cells > 0 && wrong.marked > 0, `cells=${wrong.cells} marked=${wrong.marked}`);
+    check(
+      'the diff marks the letters that differ',
+      wrong.cells > 0 && wrong.marked > 0,
+      `cells=${wrong.cells} marked=${wrong.marked}`,
+    );
     await shot('md-10-dictation-diff');
 
     // 2b. one letter wrong -> graded as "close", and the diff shows exactly
@@ -317,8 +395,11 @@ app.whenReady().then(async () => {
       red: document.querySelectorAll('.dict-diff__ch.is-diff').length,
     })`);
     check('a one-letter slip is graded as close', close.close, 'close=' + close.close);
-    check('the diff keeps the letters that line up',
-      close.green >= 1 && close.red >= 1, `green=${close.green} red=${close.red}`);
+    check(
+      'the diff keeps the letters that line up',
+      close.green >= 1 && close.red >= 1,
+      `green=${close.green} red=${close.red}`,
+    );
     await shot('md-10b-dictation-close');
 
     // 3. the rest of the session runs on wrong answers
@@ -347,52 +428,82 @@ app.whenReady().then(async () => {
     await wait(500);
     await click('#con-start');
     await wait(700);
-    check('the drill shows two meanings and two words',
-      await read(`document.querySelectorAll('.con-side').length === 2 && document.querySelectorAll('.con-word').length === 2`));
+    check(
+      'the drill shows two meanings and two words',
+      await read(
+        `document.querySelectorAll('.con-side').length === 2 && document.querySelectorAll('.con-word').length === 2`,
+      ),
+    );
     await shot('md-12-contrast');
 
     await click('.con-side');
     await wait(250);
-    check('picking a meaning arms the board',
-      await read(`document.querySelectorAll('.con-side.is-selected').length === 1`));
+    check(
+      'picking a meaning arms the board',
+      await read(`document.querySelectorAll('.con-side.is-selected').length === 1`),
+    );
     await click('.con-word');
     await wait(300);
-    check('the first word lands in its slot',
-      await read(`(document.querySelector('.con-side__slot') || {}).textContent.indexOf('—') === -1`));
+    check(
+      'the first word lands in its slot',
+      await read(
+        `(document.querySelector('.con-side__slot') || {}).textContent.indexOf('—') === -1`,
+      ),
+    );
 
     await click('.con-side:not(.is-used)');
     await wait(250);
     await click('.con-word:not(.is-used)');
     await wait(400);
-    check('the pair is judged and explained',
-      await read(`!!document.querySelector('.con-contrast') && !!document.querySelector('.con-verdict')`));
-    check('the confusion pair is remembered',
-      await read(`window.Curriculum.confusions.list().length === 1`));
+    check(
+      'the pair is judged and explained',
+      await read(
+        `!!document.querySelector('.con-contrast') && !!document.querySelector('.con-verdict')`,
+      ),
+    );
+    check(
+      'the confusion pair is remembered',
+      await read(`window.Curriculum.confusions.list().length === 1`),
+    );
     await shot('md-13-contrast-done');
 
     await click('#con-next');
     await wait(400);
-    check('the drill moves to the next pair',
-      await read(`(((document.querySelector('.con-hud .pill') || {}).textContent || '').trim()).charAt(0) === '2'`),
-      await read(`(document.querySelector('.con-hud .pill') || {}).textContent`));
+    check(
+      'the drill moves to the next pair',
+      await read(
+        `(((document.querySelector('.con-hud .pill') || {}).textContent || '').trim()).charAt(0) === '2'`,
+      ),
+      await read(`(document.querySelector('.con-hud .pill') || {}).textContent`),
+    );
 
     /* -------------------------- 7. zh + lifecycle -------------------------- */
 
     await act(`App.setLanguage('zh'); App.go('lesson')`);
     await wait(700);
-    check('the new modes are translated',
-      await read(`(document.querySelector('.lesson-list .card__title') || {}).textContent === '课程库'`),
-      await read(`(document.querySelector('.lesson-list .card__title') || {}).textContent`));
+    check(
+      'the new modes are translated',
+      await read(
+        `(document.querySelector('.lesson-list .card__title') || {}).textContent === '课程库'`,
+      ),
+      await read(`(document.querySelector('.lesson-list .card__title') || {}).textContent`),
+    );
     await shot('md-14-zh-lesson');
     await act(`App.setLanguage('en')`);
 
-    await act(`App.go('import'); App.go('live'); App.go('dictation'); App.go('contrast'); App.go('home');`);
+    await act(
+      `App.go('import'); App.go('live'); App.go('dictation'); App.go('contrast'); App.go('home');`,
+    );
     await wait(800);
-    check('rapid switching leaves the home view mounted',
-      await read(`!!document.querySelector('.hero')`));
+    check(
+      'rapid switching leaves the home view mounted',
+      await read(`!!document.querySelector('.hero')`),
+    );
 
     const allPass = results.every((r) => r.pass);
-    console.log(`\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`);
+    console.log(
+      `\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`,
+    );
     console.log('--- console errors ---');
     console.log(errors.length ? errors.join('\n') : 'none');
     console.log('RESULT: ' + (allPass && !errors.length ? 'OK' : 'FAILED'));

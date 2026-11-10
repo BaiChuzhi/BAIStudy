@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * kernel.js — the Luma module kernel.
+ * kernel.js — the BAIStudy module kernel.
  *
  * Everything user-facing in this app is a *module*. A module owns one
  * feature end to end: its manifest (metadata + contract) lives in the same
@@ -9,13 +9,13 @@
  * without touching the others.
  *
  * The kernel knows nothing about any specific feature. It provides:
- *   1. a registry            Luma.define / Luma.get / Luma.list
- *   2. a tiny event bus      Luma.bus.on / off / emit
+ *   1. a registry            BAIStudy.define / BAIStudy.get / BAIStudy.list
+ *   2. a tiny event bus      BAIStudy.bus.on / off / emit
  *   3. lifecycle guarantees  only one module is mounted at a time
  *
  * Module contract
  * ---------------
- * Luma.define({
+ * BAIStudy.define({
  *   id: 'study',              // unique, stable, used as the route id
  *   group: 'learn',           // today | learn | practice | reflect | system
  *   surface: 'nav',           // nav | footer | hidden
@@ -52,53 +52,65 @@
       const set = listeners.get(evt);
       if (!set) return;
       [...set].forEach((fn) => {
-        try { fn(payload); } catch (err) { console.error('[Luma] bus listener failed for ' + evt, err); }
+        try {
+          fn(payload);
+        } catch (err) {
+          console.error('[BAIStudy] bus listener failed for ' + evt, err);
+        }
       });
     },
   };
 
   function define(manifest) {
-    if (!manifest || !manifest.id) throw new Error('[Luma] module needs an id');
-    if (mods.has(manifest.id)) throw new Error('[Luma] duplicate module id: ' + manifest.id);
-    if (typeof manifest.mount !== 'function') throw new Error('[Luma] ' + manifest.id + ' needs mount()');
-    const m = Object.assign({
-      group: 'learn',
-      surface: 'nav',
-      order: 100,
-      status: 'live',
-      phase: 1,
-      capabilities: [],
-    }, manifest);
-    if (typeof m.unmount !== 'function') m.unmount = function () {};
+    if (!manifest || !manifest.id) throw new Error('[BAIStudy] module needs an id');
+    if (mods.has(manifest.id)) throw new Error('[BAIStudy] duplicate module id: ' + manifest.id);
+    if (typeof manifest.mount !== 'function')
+      throw new Error('[BAIStudy] ' + manifest.id + ' needs mount()');
+    const m = Object.assign(
+      {
+        group: 'learn',
+        surface: 'nav',
+        order: 100,
+        status: 'live',
+        phase: 1,
+        capabilities: [],
+      },
+      manifest,
+    );
+    if (typeof m.unmount !== 'function')
+      m.unmount = function () {
+        /* modules without teardown are the common case */
+      };
     mods.set(m.id, m);
     return m;
   }
 
-  function get(id) { return mods.get(id) || null; }
+  function get(id) {
+    return mods.get(id) || null;
+  }
 
   /** list({ surface, group, status }) — every key is an equality filter. */
   function list(filter) {
     const out = [...mods.values()];
     if (!filter) return out.sort(byOrder);
-    return out
-      .filter((m) => Object.keys(filter).every((k) => m[k] === filter[k]))
-      .sort(byOrder);
+    return out.filter((m) => Object.keys(filter).every((k) => m[k] === filter[k])).sort(byOrder);
   }
 
   function byOrder(a, b) {
     const ga = GROUP_ORDER.indexOf(a.group);
     const gb = GROUP_ORDER.indexOf(b.group);
-    return (ga - gb) || (a.order - b.order);
+    return ga - gb || a.order - b.order;
   }
 
   const GROUP_ORDER = ['today', 'learn', 'practice', 'reflect', 'system'];
 
   /** Shared HTML escaper — the one place that decides how text is escaped. */
   function esc(value) {
-    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => (
-      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-    ));
+    return String(value == null ? '' : value).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
   }
 
-  window.Luma = { define, get, list, bus, esc, version: '2.0.0' };
+  window.Luma = { define, get, list, bus, esc, version: '2.1.0' };
 })();

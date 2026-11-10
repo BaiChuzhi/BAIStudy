@@ -4,7 +4,7 @@
  * App shell — thin layer over the module kernel.
  *
  * Responsibilities (and nothing more):
- *   1. mount/unmount modules through Luma (one mounted at a time)
+ *   1. mount/unmount modules through BAIStudy (one mounted at a time)
  *   2. render the grouped nav from the registry
  *   3. language / theme / wallpaper chrome
  *   4. onboarding
@@ -37,8 +37,10 @@
         lastGroup = m.group;
         html += `<div class="nav__caption">${window.t('nav.group.' + m.group)}</div>`;
       }
-      const badge = typeof m.badge === 'function'
-        ? `<span class="nav__badge" data-badge="${m.id}" hidden>0</span>` : '';
+      const badge =
+        typeof m.badge === 'function'
+          ? `<span class="nav__badge" data-badge="${m.id}" hidden>0</span>`
+          : '';
       html += `
         <button class="nav__item ${state.route === m.id ? 'is-active' : ''}" data-route="${m.id}">
           <span class="nav__ic">${window.UI.icon(m.icon, 19)}</span>
@@ -59,7 +61,11 @@
       const badge = document.querySelector(`[data-badge="${m.id}"]`);
       if (!badge) continue;
       let n = 0;
-      try { n = m.badge() || 0; } catch (e) { /* badge is best-effort */ }
+      try {
+        n = m.badge() || 0;
+      } catch (e) {
+        /* badge is best-effort */
+      }
       badge.textContent = n > 99 ? '99+' : String(n);
       badge.hidden = n === 0;
     }
@@ -217,9 +223,12 @@
         );
       };
       try {
-        Promise.resolve(bridge.showItem(path)).then((res) => {
-          if (!res || res.ok !== true) fail(res && res.error);
-        }, (err) => fail(err && err.message));
+        Promise.resolve(bridge.showItem(path)).then(
+          (res) => {
+            if (!res || res.ok !== true) fail(res && res.error);
+          },
+          (err) => fail(err && err.message),
+        );
       } catch (err) {
         fail(err && err.message);
       }
@@ -275,11 +284,7 @@
         body: t('store.health.corruptBody'),
         file: path
           ? t('store.health.corruptFile', {
-              file: files.pathButton(
-                path,
-                path,
-                t('store.health.showItemLabel', { file: path }),
-              ),
+              file: files.pathButton(path, path, t('store.health.showItemLabel', { file: path })),
             })
           : '',
       };
@@ -429,7 +434,11 @@
     go(route, params) {
       const mod = window.Luma.get(route) || window.Luma.get('home');
       if (state.current && state.current !== mod) {
-        try { state.current.unmount(); } catch (e) { console.error('[Luma] unmount failed', e); }
+        try {
+          state.current.unmount();
+        } catch (e) {
+          console.error('[BAIStudy] unmount failed', e);
+        }
         state.current = null;
       }
       state.route = mod.id;
@@ -454,7 +463,7 @@
         mod.mount(el, buildCtx(state.params));
         state.current = mod;
       } catch (err) {
-        console.error('[Luma] mount failed for ' + mod.id, err);
+        console.error('[BAIStudy] mount failed for ' + mod.id, err);
         el.innerHTML = `<div class="empty-state"><strong>Module error</strong><p>${window.Luma.esc(err.message)}</p></div>`;
       }
       refreshBadges();
@@ -539,15 +548,17 @@
         osc.start(now + i * 0.16);
         osc.stop(now + i * 0.16 + 1);
       });
-    } catch (e) { /* audio unavailable */ }
+    } catch (e) {
+      /* audio unavailable */
+    }
   };
 
   /* --------------------------------- boot -------------------------------- */
 
   async function boot() {
     await window.Store.load();
-    window.Programs.ensure();   // phase-2 state shape, one place
-    window.Prefs.ensure();      // appearance + per-mode defaults
+    window.Programs.ensure(); // phase-2 state shape, one place
+    window.Prefs.ensure(); // appearance + per-mode defaults
     window.Curriculum.ensure(); // imported material, lessons, session logs
     window.I18N.setLang(window.Store.data.settings.lang || 'en');
     App.applyTheme();

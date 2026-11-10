@@ -1,5 +1,5 @@
 /* ============================================================
-   Luma Study — design system
+   BAIStudy — design system
    Ins-style minimalism meets Windows 11 conventions:
    soft warm neutrals, generous whitespace, 12–22px radii,
    quiet borders instead of heavy shadows.
@@ -3261,4 +3261,29 @@ select.input { appearance: none; background-image: none; cursor: pointer; }
 @media (max-width: 1120px) {
   .imp-grid, .live-grid, .lesson-grid { grid-template-columns: 1fr; }
   .con-board__grid { grid-template-columns: 1fr; }
+}
+
+/* ---- MySQL mirror panel (Settings → Data) ------------------------- */
+.db-form { padding: 2px 0 12px; }
+.db-form[hidden] { display: none; }
+.db-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.db-field { display: flex; flex-direction: column; gap: 6px; }
+.db-field__label { font-size: 12px; color: var(--ink-3); letter-spacing: 0.02em; }
+.db-field .input { padding: 8px 10px; font-size: 13px; }
+.db-form__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.db-form .set-row__hint { margin-top: 8px; }
+.db-target {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+}
+.db-target.is-muted { color: var(--ink-3); font-family: inherit; }
+.db-counts { margin-left: 4px; }
+
+@media (max-width: 720px) {
+  .db-form__grid { grid-template-columns: 1fr; }
 }

@@ -1,4 +1,4 @@
-# 架构说明 · Luma Study
+# 架构说明 · BAIStudy
 
 > 目标：27 项学习能力共享一个内核，功能之间**不互相 import**，改一个模块不需要读别的模块。
 
@@ -73,8 +73,8 @@ window.Luma.define({
 
 内核（`core/kernel.js`）只做三件事，不知道任何具体功能：
 
-1. **注册表** `Luma.define / get / list(filter)`
-2. **事件总线** `Luma.bus.on / off / emit`（跨模块通信的唯一通道）
+1. **注册表** `BAIStudy.define / get / list(filter)`
+2. **事件总线** `BAIStudy.bus.on / off / emit`（跨模块通信的唯一通道）
 3. **生命周期保证**：同一时刻只挂载一个模块，切换必先 `unmount`
 
 `ctx` 是模块能看到的全部世界：
@@ -154,7 +154,7 @@ window.Luma.define({
 **必须**
 - 模块之间只通过 `ctx.go` / `bus` 通信；
 - 持久化只经过 `store`（它负责原子写入 + 数据结构迁移）；
-- 用户输入进 DOM 前一律 `Luma.esc()`（内核唯一的转义实现）；
+- 用户输入进 DOM 前一律 `BAIStudy.esc()`（内核唯一的转义实现）；
 - `unmount()` 清掉自己创建的一切副作用；
 - 文案走 `t('key')`，中英文都要补；
 - **state domain（`programs` / `curriculum` / `prefs`）的写操作必须用同一次 `ensure()` 取得的引用**——
@@ -311,7 +311,7 @@ MODULES.challenge = {
 
 - 专注锁机只能"尽力"拦截快捷键，Ctrl+Alt+Del 等系统级组合属于操作系统安全边界；
 - 学伴是规则版（计划 + 检索），不是大模型；真对话在 `ai-companion` 的路线图里；
-- 所有数据只在本地（`%APPDATA%/Luma Study/luma-data.json`），社群/导师/云端学校需要账号体系；
+- 所有数据只在本地（`%APPDATA%/BAIStudy/luma-data.json`），社群/导师/云端学校需要账号体系；
 - 第二阶段的"项目型"状态统一挂在 `Store.data.programs` 下，删除某个模块不会污染其它模块的切片；
 - 播客依赖系统语音：没有可用语音时自动降级为卡片影像，不阻塞流程；
 - 自定义背景色推导的是色板 token；如果同时设置了自定义壁纸图片，图片会盖住底色，属预期行为；

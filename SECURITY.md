@@ -1,7 +1,7 @@
-# 安全策略 · Luma Study
+# 安全策略 · BAIStudy
 
-> Luma Study 是一个**纯本地**的 Windows 桌面学习应用：无账号、无联网依赖、
-> 数据只存在用户自己的机器上（`%APPDATA%/Luma Study/`）。
+> BAIStudy 是一个**纯本地**的 Windows 桌面学习应用：无账号、无联网依赖、
+> 数据只存在用户自己的机器上（`%APPDATA%/BAIStudy/`）。
 
 ---
 
@@ -12,7 +12,7 @@
 | 渠道 | 适用 | 说明 |
 | --- | --- | --- |
 | **GitHub 私密漏洞报告** | 首选 | 仓库 Settings → Security → Advisories → "Report a vulnerability"。会生成一条只有维护者可见的私密线程 |
-| **邮件** | 备选 | `szy189abc@163.com`，主题请写 `[Luma Study Security]` |
+| **邮件** | 备选 | `szy189abc@163.com`，主题请写 `[BAIStudy Security]` |
 | **直接联系** | 紧急 | @BaiChuzhi |
 
 请在报告里包含：
@@ -61,7 +61,7 @@
 ### 2.3 明确不在威胁模型内
 
 - **物理接触用户机器**的本地攻击者 —— 应用的数据本来就在那台机器上，
-  攻击者有文件管理器就能直接读 `%APPDATA%/Luma Study/luma-data.json`。
+  攻击者有文件管理器就能直接读 `%APPDATA%/BAIStudy/luma-data.json`。
   应用层加密对这个威胁模型无意义（密钥也在同一台机器上）。
 - **用户自己的恶意内容**：用户导入的讲义/卡片内容由用户自己负责。
 
@@ -71,7 +71,7 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 位置 | `%APPDATA%/Luma Study/luma-data.json`（由 `productName` 决定） |
+| 位置 | `%APPDATA%/BAIStudy/luma-data.json`（由 `productName` 决定） |
 | 备份 | 同目录 `luma-data.1.json` / `.2.json` / `.3.json`（每次成功保存后轮转） |
 | 损坏隔离 | 解析失败的原始字节存为 `luma-data.corrupt.json` |
 | 卸载 | 卸载**不会**删除用户数据（`deleteAppDataOnUninstall: false`） |

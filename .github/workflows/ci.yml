@@ -1,6 +1,6 @@
 name: CI
 
-# The gate runs on every push and pull request. Luma Study is a Windows
+# The gate runs on every push and pull request. BAIStudy is a Windows
 # desktop app: the focus lock (kiosk + always-on-top), the media pause
 # probe (Windows SMTC) and the window chrome can only be verified on
 # Windows, so the runner is Windows — not Linux with xvfb.

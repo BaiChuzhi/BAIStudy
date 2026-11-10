@@ -713,7 +713,9 @@ function storeRealm(loaded, opts) {
     // the implicit boot save, straight at the real main-process handler
     mSave({ version: 2, decks: [], profile: { onboarded: true } });
 
-    const onDisk = listFiles().filter((f) => (readIfExists(path.join(userDir, f)) || '').indexOf('TRUNCATED-BY-HAND') >= 0);
+    const onDisk = listFiles().filter(
+      (f) => (readIfExists(path.join(userDir, f)) || '').indexOf('TRUNCATED-BY-HAND') >= 0,
+    );
 
     check(
       'QA-006: a damaged primary is reported as corrupt',
@@ -822,16 +824,17 @@ function storeRealm(loaded, opts) {
     );
     check(
       'A14: the damaged bytes survive when the archive path is a directory',
-      fs
-        .readdirSync(userDir)
-        .some((f) => {
-          const p = path.join(userDir, f);
-          try {
-            return fs.statSync(p).isFile() && fs.readFileSync(p, 'utf8').includes('CORRUPTED-WHILE-RUNNING');
-          } catch (_) {
-            return false;
-          }
-        }),
+      fs.readdirSync(userDir).some((f) => {
+        const p = path.join(userDir, f);
+        try {
+          return (
+            fs.statSync(p).isFile() &&
+            fs.readFileSync(p, 'utf8').includes('CORRUPTED-WHILE-RUNNING')
+          );
+        } catch (_) {
+          return false;
+        }
+      }),
       'the only copy of the damage is gone',
     );
   }
@@ -858,7 +861,8 @@ function storeRealm(loaded, opts) {
     );
     mLoad();
     // something outside the app corrupts the file
-    const damaged = '{"decks":[{"id":"x","cards":[{"front":"the evidence the user needs"}]}], TRUNCATED-ARCHIVE';
+    const damaged =
+      '{"decks":[{"id":"x","cards":[{"front":"the evidence the user needs"}]}], TRUNCATED-ARCHIVE';
     fs.writeFileSync(dataFile, damaged, 'utf8');
     // a previous archive write died half way, leaving a partial file
     const sha8 = crypto.createHash('sha1').update(damaged).digest('hex').slice(0, 8);
@@ -885,7 +889,11 @@ function storeRealm(loaded, opts) {
     check(
       'A14: the archive holds the whole damage after the refusal',
       archiveIsComplete,
-      'the archive holds ' + (archiveBytes ? archiveBytes.length : 0) + ' of ' + damaged.length + ' bytes',
+      'the archive holds ' +
+        (archiveBytes ? archiveBytes.length : 0) +
+        ' of ' +
+        damaged.length +
+        ' bytes',
     );
   }
 
@@ -952,19 +960,25 @@ function storeRealm(loaded, opts) {
       'utf8',
     );
     const current = mLoad();
-    check('A11: the current save is readable before the restore', current.status === 'ok', current.status);
+    check(
+      'A11: the current save is readable before the restore',
+      current.status === 'ok',
+      current.status,
+    );
 
     // build a backup generation, then damage the primary so it is restorable
     mSave({ version: 2, decks: [{ id: 'older' }], profile: { name: 'older' } });
     const backups = handlers['store:backups']();
-    const candidate = (backups || []).find((b) => b && b.path && /luma-data\.\d+\.json$/.test(b.path));
+    const candidate = (backups || []).find(
+      (b) => b && b.path && /luma-data\.\d+\.json$/.test(b.path),
+    );
     check('A11: there is a backup to restore from', !!candidate, JSON.stringify(backups));
 
     const restored = handlers['store:restore'](null, candidate.path);
     check('A11: the restore succeeds', restored && restored.ok === true, JSON.stringify(restored));
 
-    const stillThere = listFiles().filter((f) =>
-      (readIfExists(path.join(userDir, f)) || '').indexOf(marker) >= 0,
+    const stillThere = listFiles().filter(
+      (f) => (readIfExists(path.join(userDir, f)) || '').indexOf(marker) >= 0,
     );
     check(
       'A11: the pre-restore primary is still on disk after the restore',

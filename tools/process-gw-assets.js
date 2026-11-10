@@ -20,7 +20,7 @@ const jobs = [
   { match: '12-32-01', out: 'bg-boss-canopy.jpg', mode: 'bg', quality: 88 },
   { match: '12-32-15', out: 'bg-world-map.jpg', mode: 'bg', quality: 88 },
   { match: '12-32-42', out: 'bg-world-1-grove.jpg', mode: 'bg', quality: 88 },
-  { match: '12-32-28', out: 'mascot-luma.png', mode: 'mascot' },
+  { match: '12-32-28', out: 'mascot-sprout.png', mode: 'mascot' },
 ];
 
 function cropWatermark(img) {

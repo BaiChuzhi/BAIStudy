@@ -24,8 +24,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const TEST_DIR = path.resolve(__dirname, '..'); // D:\Astudy\test
-const ROOT = path.resolve(TEST_DIR, '..'); // D:\Astudy
+const TEST_DIR = path.resolve(__dirname, '..'); // <root>/test
+const ROOT = path.resolve(TEST_DIR, '..'); // <root>
 
 /** Every end-to-end script in test/ that boots the real main process. */
 function e2eScripts() {
@@ -193,16 +193,17 @@ test('isolation contract: the shared-profile guard watches both profiles that ma
     'the guard must watch %APPDATA%\\Electron\\luma-data.json',
   );
   assert.ok(
-    guard.includes("'Luma Study'"),
-    'the guard must watch %APPDATA%\\Luma Study\\luma-data.json',
+    guard.includes("'BAIStudy'"),
+    'the guard must watch %APPDATA%\\BAIStudy\\luma-data.json',
   );
 });
 
 test('isolation contract: the project root is where the guard expects it', () => {
-  assert.strictEqual(
-    path.basename(ROOT),
-    'Astudy',
-    'the test suite should be running against the Luma Study checkout',
-  );
+  // The folder is allowed to be named anything: what matters is that ROOT is a
+  // real BAIStudy checkout, not some parent directory the suite wandered into.
+  const pkgPath = path.join(ROOT, 'package.json');
   assert.ok(fs.existsSync(path.join(ROOT, 'main.js')), 'the checkout should contain main.js');
+  assert.ok(fs.existsSync(pkgPath), 'the checkout should contain package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  assert.strictEqual(pkg.name, 'baistudy', 'the test suite should be running against BAIStudy');
 });

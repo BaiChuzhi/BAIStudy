@@ -16,7 +16,9 @@
       const attempts = (g.correct || 0) + (g.wrong || 0);
       const accuracy = attempts ? Math.round((g.correct / attempts) * 100) : 0;
       const total = S.focusMinutesTotal();
-      const bestDay = week.reduce((best, d) => (d.focusMin > (best.focusMin || 0) ? d : best), { focusMin: 0 });
+      const bestDay = week.reduce((best, d) => (d.focusMin > (best.focusMin || 0) ? d : best), {
+        focusMin: 0,
+      });
       const maxMin = Math.max(30, ...week.map((d) => d.focusMin));
       const todayKey = S.dayKey();
 
@@ -54,20 +56,32 @@
             <span class="card__hint">${t('stats.totalFocus')} · ${window.UI.fmtMinutes(total)}</span>
           </div>
           <div class="chart">
-            ${weekFocus === 0 ? `<div class="empty-state" style="width:100%;height:100%;justify-content:center;padding:0">
+            ${
+              weekFocus === 0
+                ? `<div class="empty-state" style="width:100%;height:100%;justify-content:center;padding:0">
               <strong>${t('stats.empty')}</strong>
               <button class="btn btn--soft btn--sm" style="margin-top:6px" data-go-focus>${icon('timer', 14)} ${t('home.startFocus')}</button>
-            </div>` : week.map((d) => `
+            </div>`
+                : week
+                    .map(
+                      (d) => `
               <div class="chart__col ${d.key === todayKey ? 'is-today' : ''}" title="${d.focusMin} ${t('common.min')}">
                 <span class="chart__value">${d.focusMin || ''}</span>
                 <div class="chart__bar-wrap">
                   <div class="chart__bar" style="height:${Math.round((d.focusMin / maxMin) * 100)}%"></div>
                 </div>
                 <span class="chart__label">${window.UI.weekdayShort(d.date)}</span>
-              </div>`).join('')}
+              </div>`,
+                    )
+                    .join('')
+            }
           </div>
-          ${weekFocus === 0 ? '' : `
-            <p class="card__hint" style="margin-top:12px">${t('stats.bestDay')} · ${window.UI.fmtDate(bestDay.date || new Date(), { month: 'short', day: 'numeric' })} · ${bestDay.focusMin} ${t('common.min')}</p>`}
+          ${
+            weekFocus === 0
+              ? ''
+              : `
+            <p class="card__hint" style="margin-top:12px">${t('stats.bestDay')} · ${window.UI.fmtDate(bestDay.date || new Date(), { month: 'short', day: 'numeric' })} · ${bestDay.focusMin} ${t('common.min')}</p>`
+          }
         </div>
 
         <div class="grid-2" style="margin-top:16px">
@@ -76,9 +90,10 @@
               <span class="card__title">${t('stats.mastery')}</span>
               <span class="card__hint">${t('stats.masteryHint')}</span>
             </div>
-            ${S.data.decks.map((d) => {
-              const pct = S.mastery(d);
-              return `
+            ${S.data.decks
+              .map((d) => {
+                const pct = S.mastery(d);
+                return `
                 <div class="mastery-row">
                   <div class="mastery-row__top">
                     <span>${window.Luma.esc(S.deckTitle(d))}</span>
@@ -86,7 +101,8 @@
                   </div>
                   <div class="mastery-track"><div class="mastery-fill" style="width:${pct}%"></div></div>
                 </div>`;
-            }).join('')}
+              })
+              .join('')}
           </div>
 
           <div class="card">
@@ -117,6 +133,8 @@
     status: 'live',
     phase: 1,
     capabilities: [],
-    mount(el, ctx) { view.render(el, ctx.params); },
+    mount(el, ctx) {
+      view.render(el, ctx.params);
+    },
   });
 })();

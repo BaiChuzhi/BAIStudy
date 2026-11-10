@@ -32,16 +32,26 @@
 
   const seedCards = (pairs) =>
     pairs.map(([front, back]) => ({
-      id: uid(), front, back,
-      ease: 2.5, interval: 0, dueAt: now() - 1000,
-      reps: 0, lapses: 0, lastReview: null,
+      id: uid(),
+      front,
+      back,
+      ease: 2.5,
+      interval: 0,
+      dueAt: now() - 1000,
+      reps: 0,
+      lapses: 0,
+      lastReview: null,
     }));
 
   /** The Word Garden state on its own — the game migration needs it too. */
   function seedGame() {
     return {
       version: 2,
-      best: 0, rounds: 0, lastScore: 0, correct: 0, wrong: 0,
+      best: 0,
+      rounds: 0,
+      lastScore: 0,
+      correct: 0,
+      wrong: 0,
       progress: {},
       endless: { best: 0, bestCombo: 0, runs: 0 },
       daily: { day: '', score: 0, stars: 0 },
@@ -204,8 +214,17 @@
       const had = Array.isArray(before[key]) ? before[key].length : 0;
       const has = Array.isArray(after[key]) ? after[key].length : 0;
       if (has < had) {
-        throw new Error('migration to v' + step + ' dropped ' + key +
-          ' (' + had + ' -> ' + has + '): the user data would be lost');
+        throw new Error(
+          'migration to v' +
+            step +
+            ' dropped ' +
+            key +
+            ' (' +
+            had +
+            ' -> ' +
+            has +
+            '): the user data would be lost',
+        );
       }
     }
   }
@@ -232,7 +251,8 @@
       if (!step) throw new Error('missing migration for version ' + version);
       const before = data;
       const next = step(data);
-      if (!next || typeof next !== 'object') throw new Error('migration for version ' + version + ' returned nothing');
+      if (!next || typeof next !== 'object')
+        throw new Error('migration for version ' + version + ' returned nothing');
       guardShrink(before, next, version + 1);
       data = next;
       version += 1;
@@ -245,7 +265,11 @@
   function migrateCopy(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     let copy = null;
-    try { copy = JSON.parse(JSON.stringify(raw)); } catch (_) { return null; }
+    try {
+      copy = JSON.parse(JSON.stringify(raw));
+    } catch (_) {
+      return null;
+    }
     return migrateSchema(copy);
   }
 
@@ -280,7 +304,10 @@
   let lastNoticeAt = 0;
   const saveListeners = new Set();
 
-  const fileName = (p) => String(p || '').split(/[\\/]/).pop();
+  const fileName = (p) =>
+    String(p || '')
+      .split(/[\\/]/)
+      .pop();
 
   /* ------------------------------ messages ---------------------------- */
 
@@ -291,11 +318,14 @@
    */
   const MESSAGES = {
     en: {
-      corrupt: 'Your save file was damaged. A copy of it was kept as {file} and nothing was overwritten.',
+      corrupt:
+        'Your save file was damaged. A copy of it was kept as {file} and nothing was overwritten.',
       recovered: 'Your save was restored from the backup {file}.',
       saveFailed: 'Save failed: {error}',
-      writeBlocked: 'Your save is protected: nothing is written until you restore a backup or reset the app.',
-      future: 'This save was written by a newer version of Luma Study. It was left untouched — please update the app.',
+      writeBlocked:
+        'Your save is protected: nothing is written until you restore a backup or reset the app.',
+      future:
+        'This save was written by a newer version of BAIStudy. It was left untouched — please update the app.',
       shapeInvalid: 'Your save file has an unexpected shape ({error}). It was left untouched.',
       readFailed: 'Your save file could not be read ({error}). Nothing was changed.',
     },
@@ -304,7 +334,7 @@
       recovered: '存档已从备份 {file} 恢复。',
       saveFailed: '保存失败：{error}',
       writeBlocked: '存档处于保护状态：在恢复备份或重置应用之前，不会写入任何内容。',
-      future: '这份存档由更新版本的 Luma Study 写入，已原样保留，请升级应用后再打开。',
+      future: '这份存档由更新版本的 BAIStudy 写入，已原样保留，请升级应用后再打开。',
       shapeInvalid: '存档文件的结构异常（{error}），已原样保留，未做任何改动。',
       readFailed: '存档文件无法读取（{error}），未做任何改动。',
     },
@@ -330,13 +360,18 @@
       if (window.Luma && window.Luma.bus && typeof window.Luma.bus.emit === 'function') {
         window.Luma.bus.emit(evt, payload);
       }
-    } catch (_) { /* the bus may not be up yet */ }
+    } catch (_) {
+      /* the bus may not be up yet */
+    }
   }
 
   function notify(message, kind) {
     try {
-      if (window.UI && typeof window.UI.toast === 'function') window.UI.toast(message, kind || 'warn');
-    } catch (_) { /* the UI may not be up yet */ }
+      if (window.UI && typeof window.UI.toast === 'function')
+        window.UI.toast(message, kind || 'warn');
+    } catch (_) {
+      /* the UI may not be up yet */
+    }
     emit('store:notice', { message, kind: kind || 'warn' });
   }
 
@@ -354,7 +389,11 @@
     if (state === 'error') lastSaveError = String(error || 'unknown error');
     if (state === 'ok') lastSaveError = '';
     saveListeners.forEach((fn) => {
-      try { fn(saveState, lastSaveError); } catch (_) { /* a listener must not break the save */ }
+      try {
+        fn(saveState, lastSaveError);
+      } catch (_) {
+        /* a listener must not break the save */
+      }
     });
     emit(state === 'error' ? 'store:save-error' : 'store:saved', { error: lastSaveError });
   }
@@ -380,7 +419,7 @@
     for (const key of Object.keys(CRITICAL_SHAPE)) {
       const want = CRITICAL_SHAPE[key];
       const value = raw[key];
-      if (value === undefined || value === null) continue;   // absent: the defaults fill it
+      if (value === undefined || value === null) continue; // absent: the defaults fill it
       const actual = Array.isArray(value) ? 'array' : typeof value;
       if (actual !== want) {
         return { ok: false, error: `"${key}" should be ${want}, found ${actual}` };
@@ -421,7 +460,7 @@
     out.settings = Object.assign({}, base.settings, migrated.settings || {});
     out.settings.background = Object.assign(
       { custom: '', name: '', dim: 0.58 },
-      (migrated.settings && migrated.settings.background) || {}
+      (migrated.settings && migrated.settings.background) || {},
     );
     out.game = migrateGame(base.game, migrated.game);
     out.streak = Object.assign({}, base.streak, migrated.streak || {});
@@ -455,7 +494,7 @@
           payload = res.data || null;
           meta = res;
         } else if (res && typeof res === 'object') {
-          status = 'ok';              // an older main process without the envelope
+          status = 'ok'; // an older main process without the envelope
           payload = res;
         }
         dataPath = await window.luma.store.path();
@@ -497,7 +536,7 @@
       return enterProtectedState('error', String(err && err.message));
     }
 
-    loadState = status === 'missing' ? 'missing' : (recoveredFrom ? 'recovered' : 'ok');
+    loadState = status === 'missing' ? 'missing' : recoveredFrom ? 'recovered' : 'ok';
     storeVersion = Number(data.version) || SCHEMA_VERSION;
     emit('store:loaded', { loadState, writeBlocked, recoveredFrom, corruptPath });
     if (recoveredFrom) notify(text('recovered', { file: fileName(recoveredFrom) }), 'warn');
@@ -553,8 +592,9 @@
       try {
         res = await window.luma.store.save(data);
       } catch (err) {
-        console.error('[store] save failed: ' + String(err && err.message) +
-          ' bad=' + findUncloneable(data));
+        console.error(
+          '[store] save failed: ' + String(err && err.message) + ' bad=' + findUncloneable(data),
+        );
         res = { ok: false, error: String(err && err.message), code: 'IPC_FAILED' };
       }
       if (!res || res.ok !== true) {
@@ -599,7 +639,9 @@
       return result;
     }
     if (!pendingPromise) {
-      pendingPromise = new Promise((resolve) => { pendingResolve = resolve; });
+      pendingPromise = new Promise((resolve) => {
+        pendingResolve = resolve;
+      });
     }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
@@ -615,17 +657,27 @@
   /* ------------------------------ helpers --------------------------- */
 
   const api = {
-    get data() { return data; },
-    get path() { return dataPath; },
+    get data() {
+      return data;
+    },
+    get path() {
+      return dataPath;
+    },
     /** The schema version this build writes. */
     SCHEMA_VERSION,
     /** The version of the save that is loaded (the top level `version`). */
-    get version() { return storeVersion; },
+    get version() {
+      return storeVersion;
+    },
 
     /* ---- load state: ok | missing | recovered | corrupt | future | error ---- */
-    get loadState() { return loadState; },
+    get loadState() {
+      return loadState;
+    },
     /** Alias of loadState — the shell reads this one. */
-    get status() { return loadState; },
+    get status() {
+      return loadState;
+    },
     /** Everything the shell needs to explain a damaged save. */
     get recovery() {
       return {
@@ -636,14 +688,26 @@
         writeBlocked,
       };
     },
-    get loadError() { return loadError; },
-    get recoveredFrom() { return recoveredFrom; },
-    get corruptPath() { return corruptPath; },
+    get loadError() {
+      return loadError;
+    },
+    get recoveredFrom() {
+      return recoveredFrom;
+    },
+    get corruptPath() {
+      return corruptPath;
+    },
     /** True while nothing may be written (damaged / newer build / error). */
-    get writeBlocked() { return writeBlocked; },
+    get writeBlocked() {
+      return writeBlocked;
+    },
     /** 'idle' | 'saving' | 'ok' | 'error' */
-    get saveState() { return saveState; },
-    get lastSaveError() { return lastSaveError; },
+    get saveState() {
+      return saveState;
+    },
+    get lastSaveError() {
+      return lastSaveError;
+    },
     /** Subscribe to save results: (state, error) => void. */
     onSaveState(cb) {
       if (typeof cb !== 'function') return () => {};
@@ -678,7 +742,11 @@
     dayKey,
     uid,
 
-    today() { return data.daily[dayKey()] || { focusMin: 0, reviewed: 0, sessions: 0, correct: 0, wrong: 0 }; },
+    today() {
+      return (
+        data.daily[dayKey()] || { focusMin: 0, reviewed: 0, sessions: 0, correct: 0, wrong: 0 }
+      );
+    },
 
     touch() {
       // streak bookkeeping — one active day extends the streak
@@ -691,11 +759,14 @@
 
     bucket(dateKey) {
       const k = dateKey || dayKey();
-      if (!data.daily[k]) data.daily[k] = { focusMin: 0, reviewed: 0, sessions: 0, correct: 0, wrong: 0 };
+      if (!data.daily[k])
+        data.daily[k] = { focusMin: 0, reviewed: 0, sessions: 0, correct: 0, wrong: 0 };
       return data.daily[k];
     },
 
-    deck(id) { return data.decks.find((d) => d.id === id) || null; },
+    deck(id) {
+      return data.decks.find((d) => d.id === id) || null;
+    },
 
     deckTitle(deck) {
       if (!deck) return '';
@@ -724,7 +795,9 @@
 
     logFocus(minutes, note, completed) {
       const session = {
-        id: uid(), minutes, note: note || '',
+        id: uid(),
+        minutes,
+        note: note || '',
         completed: Boolean(completed),
         startedAt: now() - minutes * 60000,
         endedAt: now(),
@@ -819,7 +892,13 @@
         const ts = now() - i * DAY;
         const k = dayKey(ts);
         const b = data.daily[k] || { focusMin: 0, reviewed: 0, sessions: 0 };
-        out.push({ key: k, date: new Date(ts), focusMin: b.focusMin || 0, reviewed: b.reviewed || 0, sessions: b.sessions || 0 });
+        out.push({
+          key: k,
+          date: new Date(ts),
+          focusMin: b.focusMin || 0,
+          reviewed: b.reviewed || 0,
+          sessions: b.sessions || 0,
+        });
       }
       return out;
     },
@@ -847,18 +926,19 @@
       seed.settings.lang = lang;
       seed.profile.onboarded = true;
       const bridge = window.luma && window.luma.store;
-      const result = (bridge && typeof bridge.reset === 'function')
-        ? bridge.reset(seed)
-        : (bridge && typeof bridge.save === 'function'
-          ? bridge.save(seed)
-          : Promise.resolve({ ok: false, error: 'the store bridge is not available' }));
+      const result =
+        bridge && typeof bridge.reset === 'function'
+          ? bridge.reset(seed)
+          : bridge && typeof bridge.save === 'function'
+            ? bridge.save(seed)
+            : Promise.resolve({ ok: false, error: 'the store bridge is not available' });
       return result.then((res) => {
         if (!res || res.ok !== true) {
           const detail = (res && res.error) || 'unknown error';
           setSaveState('error', detail);
           notifyOnce(text('saveFailed', { error: detail }));
           emit('store:save-error', { error: detail, action: 'reset' });
-          return false;          // the memory keeps the state it had
+          return false; // the memory keeps the state it had
         }
         // the write is on the disk — now the app may start over
         data = seed;

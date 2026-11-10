@@ -39,11 +39,14 @@
           <button class="btn btn--primary" id="pbl-new">${icon('plus', 15)} ${t('pbl.newProject')}</button>
         </div>
 
-        ${list.length ? `
+        ${
+          list.length
+            ? `
           <div class="pbl-grid">
-            ${list.map((p) => {
-              const prog = window.Programs.projects.progress(p);
-              return `
+            ${list
+              .map((p) => {
+                const prog = window.Programs.projects.progress(p);
+                return `
                 <div class="pbl-card" data-open="${p.id}" role="button" tabindex="0">
                   <div class="pbl-card__top">
                     <span class="pbl-card__title">${esc(p.title)}</span>
@@ -56,15 +59,18 @@
                     <span class="card__hint">${esc(deckLabel(p.deckId))}</span>
                   </div>
                 </div>`;
-            }).join('')}
-          </div>` : `
+              })
+              .join('')}
+          </div>`
+            : `
           <div class="card">
             <div class="empty-state" style="padding:44px 16px">
               <strong>${t('pbl.empty')}</strong>
               <p>${t('pbl.emptyHint')}</p>
               <button class="btn btn--soft btn--sm" id="pbl-new-empty" style="margin-top:10px">${icon('plus', 13)} ${t('pbl.newProject')}</button>
             </div>
-          </div>`}
+          </div>`
+        }
       </section>`;
 
     const openCreate = () => createModal(el);
@@ -74,7 +80,10 @@
     if (btn2) btn2.onclick = openCreate;
 
     el.querySelectorAll('[data-open]').forEach((b) => {
-      b.onclick = () => { st.selected = b.dataset.open; render(el); };
+      b.onclick = () => {
+        st.selected = b.dataset.open;
+        render(el);
+      };
       b.onkeydown = (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
@@ -113,7 +122,10 @@
           variant: 'primary',
           onClick: (_close, host) => {
             const title = host.querySelector('#pbl-title').value.trim();
-            if (!title) { window.UI.toast(t('pbl.titleRequired')); return true; }
+            if (!title) {
+              window.UI.toast(t('pbl.titleRequired'));
+              return true;
+            }
             const project = window.Programs.projects.add({
               title,
               brief: host.querySelector('#pbl-brief').value.trim(),
@@ -156,16 +168,24 @@
             </div>
             <div class="mastery-track" style="height:6px;margin-bottom:16px"><div class="mastery-fill" style="width:${prog.pct}%"></div></div>
 
-            ${project.milestones.length ? `
+            ${
+              project.milestones.length
+                ? `
               <ul class="pbl-ms">
-                ${project.milestones.map((m) => `
+                ${project.milestones
+                  .map(
+                    (m) => `
                   <li class="pbl-ms__row ${m.done ? 'is-done' : ''}">
                     <button class="goal-check ${m.done ? 'is-done' : ''}" data-toggle="${m.id}">${icon('check', 12)}</button>
                     <span class="pbl-ms__title">${esc(m.title)}</span>
                     ${m.deckId ? `<button class="chip" data-review="${m.deckId}">${icon('book', 12)} ${esc(deckLabel(m.deckId))}</button>` : ''}
                     <button class="icon-btn" data-drop="${m.id}">${icon('close', 13)}</button>
-                  </li>`).join('')}
-              </ul>` : `<div class="empty-state" style="padding:22px 8px"><p>${t('pbl.noMilestones')}</p></div>`}
+                  </li>`,
+                  )
+                  .join('')}
+              </ul>`
+                : `<div class="empty-state" style="padding:22px 8px"><p>${t('pbl.noMilestones')}</p></div>`
+            }
 
             <div class="pbl-add">
               <input class="input" id="pbl-ms-title" maxlength="70" placeholder="${t('pbl.milestonePlaceholder')}" />
@@ -196,16 +216,21 @@
         </div>
       </section>`;
 
-    el.querySelector('#pbl-back').onclick = () => { st.selected = null; render(el); };
+    el.querySelector('#pbl-back').onclick = () => {
+      st.selected = null;
+      render(el);
+    };
 
     el.querySelector('#pbl-delete').onclick = () => {
-      window.UI.confirm(t('pbl.deleteProject'), t('pbl.deleteHint'), t('common.delete')).then((ok) => {
-        if (!ok) return;
-        window.Programs.projects.remove(project.id);
-        st.selected = null;
-        window.UI.toast(t('pbl.deleted'));
-        render(el);
-      });
+      window.UI.confirm(t('pbl.deleteProject'), t('pbl.deleteHint'), t('common.delete')).then(
+        (ok) => {
+          if (!ok) return;
+          window.Programs.projects.remove(project.id);
+          st.selected = null;
+          window.UI.toast(t('pbl.deleted'));
+          render(el);
+        },
+      );
     };
 
     el.querySelectorAll('[data-toggle]').forEach((b) => {
@@ -235,7 +260,9 @@
       render(el);
     };
     el.querySelector('#pbl-ms-add').onclick = addMs;
-    msTitle.onkeydown = (e) => { if (e.key === 'Enter') addMs(); };
+    msTitle.onkeydown = (e) => {
+      if (e.key === 'Enter') addMs();
+    };
 
     const retro = el.querySelector('#pbl-retro');
     const state = el.querySelector('#pbl-retro-state');
@@ -295,7 +322,12 @@
     status: 'live',
     phase: 2,
     capabilities: ['pbl'],
-    mount(el) { st.selected = null; render(el); },
-    unmount() { st.selected = null; },
+    mount(el) {
+      st.selected = null;
+      render(el);
+    },
+    unmount() {
+      st.selected = null;
+    },
   });
 })();

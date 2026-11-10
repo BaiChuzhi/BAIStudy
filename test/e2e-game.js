@@ -48,12 +48,18 @@ function check(name, pass, extra) {
 
 app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0];
-  if (!win) { console.log('FAIL  no window'); app.exit(1); return; }
+  if (!win) {
+    console.log('FAIL  no window');
+    app.exit(1);
+    return;
+  }
 
   win.webContents.on('console-message', (_e, level, message) => {
     if (level >= 2) errors.push(String(message));
   });
-  win.webContents.on('render-process-gone', (_e, d) => errors.push('renderer gone: ' + JSON.stringify(d)));
+  win.webContents.on('render-process-gone', (_e, d) =>
+    errors.push('renderer gone: ' + JSON.stringify(d)),
+  );
 
   // Keep requestAnimationFrame running even if the OS never gives the test
   // window a visible frame — the game clock is the point of this suite.
@@ -64,13 +70,15 @@ app.whenReady().then(async () => {
   win.focus();
 
   /** Run statements, never rejects — returns 'ok' or 'THROW: …'. */
-  const act = (code) => win.webContents.executeJavaScript(
-    `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`
-  );
+  const act = (code) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`,
+    );
   /** Evaluate an expression, never rejects. */
-  const read = (expr) => win.webContents.executeJavaScript(
-    `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`
-  );
+  const read = (expr) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`,
+    );
   const shot = async (name) => {
     await win.webContents.capturePage();
     await wait(240);
@@ -79,14 +87,19 @@ app.whenReady().then(async () => {
     console.log('shot:', name);
   };
   // A lost window focus auto-pauses the game — resume so taps keep landing.
-  const ensureRunning = () => act(`
+  const ensureRunning = () =>
+    act(`
     var g = window.__wordGarden;
     if (g && g.state.paused) g.resume();`);
 
   try {
     await wait(1800);
-    await act(`window.__e2eErrors = []; window.addEventListener('error', function (e) { window.__e2eErrors.push(String(e.message)); });`);
-    await act(`document.getElementById('onboard-begin') ? document.getElementById('onboard-begin').click() : null`);
+    await act(
+      `window.__e2eErrors = []; window.addEventListener('error', function (e) { window.__e2eErrors.push(String(e.message)); });`,
+    );
+    await act(
+      `document.getElementById('onboard-begin') ? document.getElementById('onboard-begin').click() : null`,
+    );
     await wait(600);
 
     /* -------------------------- 1. enter play --------------------------- */
@@ -134,8 +147,16 @@ app.whenReady().then(async () => {
       hearts: document.querySelectorAll('#gw-hearts .ic:not(.is-lost)').length,
       level: window.__wordGarden ? window.__wordGarden.state.levelId : null,
     })`);
-    check('w1-1 spawns 3 choice bubbles', live.choices === 3, 'bubbles=' + live.bubbles + ' choices=' + live.choices);
-    check('prompt shows a meaning', live.promptVisible && live.word.length > 0, JSON.stringify(live.word));
+    check(
+      'w1-1 spawns 3 choice bubbles',
+      live.choices === 3,
+      'bubbles=' + live.bubbles + ' choices=' + live.choices,
+    );
+    check(
+      'prompt shows a meaning',
+      live.promptVisible && live.word.length > 0,
+      JSON.stringify(live.word),
+    );
     check('goal progress is readable', /\d+\s*\/\s*\d+/.test(live.goal), JSON.stringify(live.goal));
     check('w1-1 starts with 3 hearts', live.hearts === 3, 'hearts=' + live.hearts);
     await shot('e2e-03-playing');
@@ -144,15 +165,23 @@ app.whenReady().then(async () => {
 
     const measureFall = async () => {
       await ensureRunning();
-      const a = await read(`document.querySelector('.gw-bubble[data-correct="1"]').getBoundingClientRect().top`);
+      const a = await read(
+        `document.querySelector('.gw-bubble[data-correct="1"]').getBoundingClientRect().top`,
+      );
       await wait(500);
-      const b = await read(`document.querySelector('.gw-bubble[data-correct="1"]').getBoundingClientRect().top`);
+      const b = await read(
+        `document.querySelector('.gw-bubble[data-correct="1"]').getBoundingClientRect().top`,
+      );
       const paused = await read(`window.__wordGarden.state.paused`);
       return { a, b, paused };
     };
     let fall = await measureFall();
     if (fall.paused || fall.b - fall.a <= 10) fall = await measureFall();
-    check('bubbles fall over time', fall.b - fall.a > 10, Math.round(fall.a) + ' -> ' + Math.round(fall.b));
+    check(
+      'bubbles fall over time',
+      fall.b - fall.a > 10,
+      Math.round(fall.a) + ' -> ' + Math.round(fall.b),
+    );
 
     /* -------------------------- 5. correct tap -------------------------- */
 
@@ -172,8 +201,16 @@ app.whenReady().then(async () => {
       word: document.getElementById('gw-word').textContent,
       combo: document.getElementById('gw-combo').textContent,
     })`);
-    check('correct pick scores', afterHit.score > before.score, before.score + ' -> ' + afterHit.score);
-    check('correct pick advances the prompt', afterHit.word !== before.word, JSON.stringify(afterHit.word));
+    check(
+      'correct pick scores',
+      afterHit.score > before.score,
+      before.score + ' -> ' + afterHit.score,
+    );
+    check(
+      'correct pick advances the prompt',
+      afterHit.word !== before.word,
+      JSON.stringify(afterHit.word),
+    );
     check('combo counter reacts', afterHit.combo !== '0', 'combo=' + afterHit.combo);
     check('hit spawns a floater or petals', hitFx > 0, 'fx=' + hitFx);
     const bloomed = await read(`({
@@ -186,11 +223,19 @@ app.whenReady().then(async () => {
     /* --------------------------- 6. wrong tap --------------------------- */
 
     await ensureRunning();
-    const heartsBefore = await read(`document.querySelectorAll('#gw-hearts .ic:not(.is-lost)').length`);
+    const heartsBefore = await read(
+      `document.querySelectorAll('#gw-hearts .ic:not(.is-lost)').length`,
+    );
     await act(`document.querySelector('.gw-bubble[data-correct="0"]').click();`);
     await wait(420);
-    const heartsAfter = await read(`document.querySelectorAll('#gw-hearts .ic:not(.is-lost)').length`);
-    check('wrong pick costs a heart', heartsAfter === heartsBefore - 1, heartsBefore + ' -> ' + heartsAfter);
+    const heartsAfter = await read(
+      `document.querySelectorAll('#gw-hearts .ic:not(.is-lost)').length`,
+    );
+    check(
+      'wrong pick costs a heart',
+      heartsAfter === heartsBefore - 1,
+      heartsBefore + ' -> ' + heartsAfter,
+    );
     await shot('e2e-05-wrong');
 
     /* ----------------------------- 7. fever ----------------------------- */
@@ -204,7 +249,11 @@ app.whenReady().then(async () => {
       chip: !document.getElementById('gw-feverChip').hidden,
       left: window.__wordGarden.state.feverLeft,
     })`);
-    check('combo 8 lights up fever', fever.stage, 'feverLeft=' + Number(fever.left || 0).toFixed(1));
+    check(
+      'combo 8 lights up fever',
+      fever.stage,
+      'feverLeft=' + Number(fever.left || 0).toFixed(1),
+    );
     check('fever chip is visible', fever.chip);
     await shot('e2e-06-fever');
 
@@ -225,7 +274,11 @@ app.whenReady().then(async () => {
     check('result panel appears', result.visible && result.panel);
     check('result shows 3 star slots', result.stars === 3, 'filled=' + result.filled);
     check('result offers exits', result.actions >= 2, 'actions=' + result.actions);
-    check('stage progress is saved', result.progress && result.progress.stars >= 1, JSON.stringify(result.progress));
+    check(
+      'stage progress is saved',
+      result.progress && result.progress.stars >= 1,
+      JSON.stringify(result.progress),
+    );
     check('next stage unlocked', result.unlocked === 'w1-2', 'unlock=' + result.unlocked);
     check('rounds counter persisted', result.rounds >= 1, 'rounds=' + result.rounds);
     await shot('e2e-07-result');
@@ -239,7 +292,11 @@ app.whenReady().then(async () => {
       choices: document.querySelectorAll('.gw-bubble[data-correct]').length,
       resultHidden: document.getElementById('gw-result').hidden,
     })`);
-    check('next stage starts w1-2', next.level === 'w1-2' && next.choices === 3, 'level=' + next.level + ' choices=' + next.choices);
+    check(
+      'next stage starts w1-2',
+      next.level === 'w1-2' && next.choices === 3,
+      'level=' + next.level + ' choices=' + next.choices,
+    );
     await shot('e2e-08-w1-2');
 
     /* ------------------------- 10. language swap ------------------------ */
@@ -252,8 +309,16 @@ app.whenReady().then(async () => {
       running: window.__wordGarden ? window.__wordGarden.state.running : null,
       level: window.__wordGarden ? window.__wordGarden.state.levelId : null,
     })`);
-    check('language swap rebuilds the view cleanly', zh.menu && zh.level === null && zh.running === false, 'level=' + zh.level);
-    check('chinese strings render', /花园|地图/.test(zh.label), JSON.stringify(String(zh.label).trim()));
+    check(
+      'language swap rebuilds the view cleanly',
+      zh.menu && zh.level === null && zh.running === false,
+      'level=' + zh.level,
+    );
+    check(
+      'chinese strings render',
+      /花园|地图/.test(zh.label),
+      JSON.stringify(String(zh.label).trim()),
+    );
     await shot('e2e-09-menu-zh');
 
     /* --------------------- 11. long stage (w3-5, 24 Q) ------------------- */
@@ -297,15 +362,31 @@ app.whenReady().then(async () => {
       await wait(500);
       long = await read(READ_LONG);
     }
-    check('w3-5 plays all 24 questions to a result', long.ended && long.answered === 24, 'answered=' + long.answered);
+    check(
+      'w3-5 plays all 24 questions to a result',
+      long.ended && long.answered === 24,
+      'answered=' + long.answered,
+    );
     check('w3-5 bot never misses', long.wrong === 0, 'wrong=' + long.wrong);
-    check('w3-5 score sits in the expected band',
+    check(
+      'w3-5 score sits in the expected band',
       long.score >= W35_EXPECT[0] && long.score <= W35_EXPECT[1],
-      'score=' + long.score + ' band=' + W35_EXPECT.join('-') + ' combo=×' + long.maxCombo + ' fever=' + long.fever);
+      'score=' +
+        long.score +
+        ' band=' +
+        W35_EXPECT.join('-') +
+        ' combo=×' +
+        long.maxCombo +
+        ' fever=' +
+        long.fever,
+    );
     check('w3-5 par comes from the table', long.par === 549, 'par=' + long.par);
     check('w3-5 earns three stars', long.stars === 3, 'stars=' + long.stars);
-    check('w3-5 result strip shows 24 flowers', long.lit === 24 && long.blooms === 24,
-      'lit=' + long.lit + ' blooms=' + long.blooms + ' golden=' + long.golden);
+    check(
+      'w3-5 result strip shows 24 flowers',
+      long.lit === 24 && long.blooms === 24,
+      'lit=' + long.lit + ' blooms=' + long.blooms + ' golden=' + long.golden,
+    );
     await shot('e2e-10-w3-5-result');
 
     /* ------------------------ 12. dark map ------------------------------ */
@@ -320,7 +401,7 @@ app.whenReady().then(async () => {
     const rendererErrors = await read(`window.__e2eErrors || []`);
     if (rendererErrors && rendererErrors.length) errors.push(...rendererErrors);
   } catch (err) {
-    errors.push('test harness: ' + (err && err.stack || err));
+    errors.push('test harness: ' + ((err && err.stack) || err));
   }
 
   /* ----------------------------- summary ------------------------------- */

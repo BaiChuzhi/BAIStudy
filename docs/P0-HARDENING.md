@@ -1,4 +1,4 @@
-# P0 硬化实施总纲 · Luma Study
+# P0 硬化实施总纲 · BAIStudy
 
 > 范围由用户锁定为**三项速赢**：版本控制 + 测试隔离 + 存档容错。
 > SRS 引擎重写、LLM 接入、Electron 大版本升级**不在本轮**。
@@ -24,7 +24,7 @@
 
 **a) `.gitattributes` —— 这是最容易踩的坑**
 
-`Start Luma Study.bat` 与 `Start Luma Study (debug).bat` **必须保持 CRLF**。cmd.exe 对 LF 结尾的 `.bat` 标签解析不可靠，双击启动器会失效。
+`Start BAIStudy.bat` 与 `Start BAIStudy (debug).bat` **必须保持 CRLF**。cmd.exe 对 LF 结尾的 `.bat` 标签解析不可靠，双击启动器会失效。
 
 仓库根目录的 `.gitattributes` 已经就位（见该文件），关键三条：
 
@@ -60,7 +60,7 @@ package-lock.json text eol=lf
 
 **问题一：两个 e2e 直接写用户真实存档**
 
-`test/e2e-focus.js` 与 `test/e2e-features.js` **完全没有** `app.setPath('userData', ...)`，而它们会 `Store.save(true)`。跑一次测试 = 往用户的 `%APPDATA%/Luma Study/luma-data.json` 里写测试数据。
+`test/e2e-focus.js` 与 `test/e2e-features.js` **完全没有** `app.setPath('userData', ...)`，而它们会 `Store.save(true)`。跑一次测试 = 往用户的 `%APPDATA%/BAIStudy/luma-data.json` 里写测试数据。
 
 **问题二：五个 e2e 抢真实单实例锁**
 
@@ -148,7 +148,7 @@ const { app, BrowserWindow } = require('electron');
 
 ### 2.4 验收
 
-1. 用户存档存在的前提下跑完全部 e2e → `%APPDATA%/Luma Study/luma-data.json` 的**内容与 mtime 都不变**。
+1. 用户存档存在的前提下跑完全部 e2e → `%APPDATA%/BAIStudy/luma-data.json` 的**内容与 mtime 都不变**。
 2. 两个 e2e 同时跑 → 都能跑完，不再互相挤掉。
 3. 用户正在运行 App 时跑 e2e → 测试正常执行（不再静默退出）。
 4. `npm run test:all` 一条命令跑完全部 e2e。

@@ -17,17 +17,17 @@
 
   /* =============================== tables =============================== */
 
-  const STAGE_H = 460;        // battle stage height, locked (GDD §12)
-  const SPAWN_Y = 128;        // bubble TOP edge at spawn
-  const FLOOR_BOTTOM = 444;   // landing line = bubble BOTTOM edge (460 - 16)
-  const SPEED_SCALE = 0.905;  // table speeds assume 306px of travel; real travel is 277px
-  const EDGE = 14;            // horizontal breathing room for bubbles
-  const GAP_MIN = 12;         // min horizontal gap between bubbles (GDD §4.3)
-  const PETAL_CAP = 40;       // concurrent particles (GDD §12 motion budget)
+  const STAGE_H = 460; // battle stage height, locked (GDD §12)
+  const SPAWN_Y = 128; // bubble TOP edge at spawn
+  const FLOOR_BOTTOM = 444; // landing line = bubble BOTTOM edge (460 - 16)
+  const SPEED_SCALE = 0.905; // table speeds assume 306px of travel; real travel is 277px
+  const EDGE = 14; // horizontal breathing room for bubbles
+  const GAP_MIN = 12; // min horizontal gap between bubbles (GDD §4.3)
+  const PETAL_CAP = 40; // concurrent particles (GDD §12 motion budget)
   const GARDEN_SLOTS = 12;
   const HEART_CAP = 4;
-  const IDLE_PAUSE = 60;      // s of no input → auto pause (GDD §9 #6)
-  const RUN_CAP = 600;        // s → forced settlement (GDD §9 #6)
+  const IDLE_PAUSE = 60; // s of no input → auto pause (GDD §9 #6)
+  const RUN_CAP = 600; // s → forced settlement (GDD §9 #6)
   const BOSS_RAGE_EVERY = 3;
   const BOSS_RAGE_TIME = 6;
 
@@ -48,12 +48,17 @@
   const IMG = {
     map: '../assets/img/bg-world-map.jpg',
     boss: '../assets/img/bg-boss-canopy.jpg',
-    mascot: '../assets/img/mascot-luma-96.png',
+    mascot: '../assets/img/mascot-sprout-96.png',
   };
 
   /** `gate` = stars needed in the *previous* world before this one opens. */
   const WORLDS = [
-    { n: 1, bg: '../assets/img/level-1.png', bgLate: '../assets/img/bg-world-1-grove.jpg', gate: 0 },
+    {
+      n: 1,
+      bg: '../assets/img/level-1.png',
+      bgLate: '../assets/img/bg-world-1-grove.jpg',
+      gate: 0,
+    },
     { n: 2, bg: '../assets/img/level-2.png', bgLate: '', gate: 12 },
     { n: 3, bg: '../assets/img/level-3.png', bgLate: '', gate: 14 },
   ];
@@ -65,38 +70,303 @@
    */
   const LEVELS = [
     // ── World 1 · Sprout Meadow ──────────────────────────────────────────
-    { id: 'w1-1', world: 1, order: 1, goal: 8, speed: 68, gap: 0.40, hearts: 3, time: 0, par: 137, gold: 0, thornRate: 0, thornMax: 0, feverAt: 6 },
-    { id: 'w1-2', world: 1, order: 2, goal: 10, speed: 76, gap: 0.36, hearts: 3, time: 0, par: 192, gold: 0.08, thornRate: 0, thornMax: 0, feverAt: 6 },
-    { id: 'w1-3', world: 1, order: 3, goal: 10, speed: 84, gap: 0.34, hearts: 3, time: 0, par: 211, gold: 0.08, thornRate: 0, thornMax: 0, comboPulse: true, feverAt: 6 },
-    { id: 'w1-4', world: 1, order: 4, goal: 12, speed: 92, gap: 0.32, hearts: 3, time: 0, par: 245, gold: 0.08, thornRate: 0.30, thornMax: 1, feverAt: 5 },
-    { id: 'w1-5', world: 1, order: 5, goal: 12, speed: 100, gap: 0.30, hearts: 3, time: 0, par: 245, gold: 0.08, thornRate: 0.30, thornMax: 1, feverAt: 5 },
-    { id: 'w1-b', world: 1, boss: true, bossHp: 100, shields: 1, speed: 92, gap: 0.32, hearts: 3, time: 100, par: 218, gold: 0.08, thornRate: 0, thornMax: 0, feverAt: 5 },
+    {
+      id: 'w1-1',
+      world: 1,
+      order: 1,
+      goal: 8,
+      speed: 68,
+      gap: 0.4,
+      hearts: 3,
+      time: 0,
+      par: 137,
+      gold: 0,
+      thornRate: 0,
+      thornMax: 0,
+      feverAt: 6,
+    },
+    {
+      id: 'w1-2',
+      world: 1,
+      order: 2,
+      goal: 10,
+      speed: 76,
+      gap: 0.36,
+      hearts: 3,
+      time: 0,
+      par: 192,
+      gold: 0.08,
+      thornRate: 0,
+      thornMax: 0,
+      feverAt: 6,
+    },
+    {
+      id: 'w1-3',
+      world: 1,
+      order: 3,
+      goal: 10,
+      speed: 84,
+      gap: 0.34,
+      hearts: 3,
+      time: 0,
+      par: 211,
+      gold: 0.08,
+      thornRate: 0,
+      thornMax: 0,
+      comboPulse: true,
+      feverAt: 6,
+    },
+    {
+      id: 'w1-4',
+      world: 1,
+      order: 4,
+      goal: 12,
+      speed: 92,
+      gap: 0.32,
+      hearts: 3,
+      time: 0,
+      par: 245,
+      gold: 0.08,
+      thornRate: 0.3,
+      thornMax: 1,
+      feverAt: 5,
+    },
+    {
+      id: 'w1-5',
+      world: 1,
+      order: 5,
+      goal: 12,
+      speed: 100,
+      gap: 0.3,
+      hearts: 3,
+      time: 0,
+      par: 245,
+      gold: 0.08,
+      thornRate: 0.3,
+      thornMax: 1,
+      feverAt: 5,
+    },
+    {
+      id: 'w1-b',
+      world: 1,
+      boss: true,
+      bossHp: 100,
+      shields: 1,
+      speed: 92,
+      gap: 0.32,
+      hearts: 3,
+      time: 100,
+      par: 218,
+      gold: 0.08,
+      thornRate: 0,
+      thornMax: 0,
+      feverAt: 5,
+    },
     // ── World 2 · Dune Bloom ────────────────────────────────────────────
-    { id: 'w2-1', world: 2, order: 1, goal: 14, speed: 96, gap: 0.30, hearts: 3, time: 0, par: 305, gold: 0.08, thornRate: 0.30, thornMax: 1, items: ['freeze', 'hint'] },
-    { id: 'w2-2', world: 2, order: 2, goal: 14, speed: 104, gap: 0.30, hearts: 3, time: 0, par: 305, gold: 0.08, thornRate: 0.35, thornMax: 1, items: ['freeze', 'hint'] },
-    { id: 'w2-3', world: 2, order: 3, goal: 16, speed: 112, gap: 0.28, hearts: 3, time: 90, par: 366, gold: 0.10, thornRate: 0.35, thornMax: 1, items: ['freeze', 'hint'] },
-    { id: 'w2-4', world: 2, order: 4, goal: 16, speed: 120, gap: 0.28, hearts: 2, time: 0, par: 366, gold: 0.10, thornRate: 0.35, thornMax: 1, items: ['freeze', 'hint', 'purify'], wrongLinger: 2.5 },
-    { id: 'w2-5', world: 2, order: 5, goal: 18, speed: 126, gap: 0.26, hearts: 2, time: 0, par: 407, gold: 0.10, thornRate: 0.35, thornMax: 1, items: ['freeze', 'hint', 'purify'], noFeverSlow: true },
-    { id: 'w2-b', world: 2, boss: true, bossHp: 160, shields: 2, speed: 112, gap: 0.28, hearts: 3, time: 120, par: 332, gold: 0.10, thornRate: 0, thornMax: 0, items: ['freeze', 'hint', 'purify'], noFeverSlow: true },
+    {
+      id: 'w2-1',
+      world: 2,
+      order: 1,
+      goal: 14,
+      speed: 96,
+      gap: 0.3,
+      hearts: 3,
+      time: 0,
+      par: 305,
+      gold: 0.08,
+      thornRate: 0.3,
+      thornMax: 1,
+      items: ['freeze', 'hint'],
+    },
+    {
+      id: 'w2-2',
+      world: 2,
+      order: 2,
+      goal: 14,
+      speed: 104,
+      gap: 0.3,
+      hearts: 3,
+      time: 0,
+      par: 305,
+      gold: 0.08,
+      thornRate: 0.35,
+      thornMax: 1,
+      items: ['freeze', 'hint'],
+    },
+    {
+      id: 'w2-3',
+      world: 2,
+      order: 3,
+      goal: 16,
+      speed: 112,
+      gap: 0.28,
+      hearts: 3,
+      time: 90,
+      par: 366,
+      gold: 0.1,
+      thornRate: 0.35,
+      thornMax: 1,
+      items: ['freeze', 'hint'],
+    },
+    {
+      id: 'w2-4',
+      world: 2,
+      order: 4,
+      goal: 16,
+      speed: 120,
+      gap: 0.28,
+      hearts: 2,
+      time: 0,
+      par: 366,
+      gold: 0.1,
+      thornRate: 0.35,
+      thornMax: 1,
+      items: ['freeze', 'hint', 'purify'],
+      wrongLinger: 2.5,
+    },
+    {
+      id: 'w2-5',
+      world: 2,
+      order: 5,
+      goal: 18,
+      speed: 126,
+      gap: 0.26,
+      hearts: 2,
+      time: 0,
+      par: 407,
+      gold: 0.1,
+      thornRate: 0.35,
+      thornMax: 1,
+      items: ['freeze', 'hint', 'purify'],
+      noFeverSlow: true,
+    },
+    {
+      id: 'w2-b',
+      world: 2,
+      boss: true,
+      bossHp: 160,
+      shields: 2,
+      speed: 112,
+      gap: 0.28,
+      hearts: 3,
+      time: 120,
+      par: 332,
+      gold: 0.1,
+      thornRate: 0,
+      thornMax: 0,
+      items: ['freeze', 'hint', 'purify'],
+      noFeverSlow: true,
+    },
     // ── World 3 · Canopy Night ──────────────────────────────────────────
-    { id: 'w3-1', world: 3, order: 1, goal: 20, speed: 128, gap: 0.26, hearts: 3, time: 0, par: 468, gold: 0.10, thornRate: 0.35, thornMax: 2, items: ['freeze', 'hint', 'purify'], noFeverSlow: true },
-    { id: 'w3-2', world: 3, order: 2, goal: 20, speed: 134, gap: 0.24, hearts: 3, time: 90, par: 468, gold: 0.12, thornRate: 0.35, thornMax: 2, items: ITEM_KEYS.slice(), noFeverSlow: true },
-    { id: 'w3-3', world: 3, order: 3, goal: 22, speed: 140, gap: 0.24, hearts: 3, time: 0, par: 509, gold: 0.12, thornRate: 0.40, thornMax: 2, items: ITEM_KEYS.slice(), noFeverSlow: true },
-    { id: 'w3-4', world: 3, order: 4, goal: 22, speed: 144, gap: 0.22, hearts: 2, time: 100, par: 509, gold: 0.12, thornRate: 0.40, thornMax: 2, items: ITEM_KEYS.slice(), noFeverSlow: true },
-    { id: 'w3-5', world: 3, order: 5, goal: 24, speed: 148, gap: 0.22, hearts: 2, time: 0, par: 549, gold: 0.15, thornRate: 0.40, thornMax: 2, items: ITEM_KEYS.slice(), noFeverSlow: true },
-    { id: 'w3-b', world: 3, boss: true, bossHp: 240, shields: 3, speed: 140, gap: 0.24, hearts: 3, time: 150, par: 509, gold: 0.12, thornRate: 0, thornMax: 0, items: ITEM_KEYS.slice(), noFeverSlow: true },
+    {
+      id: 'w3-1',
+      world: 3,
+      order: 1,
+      goal: 20,
+      speed: 128,
+      gap: 0.26,
+      hearts: 3,
+      time: 0,
+      par: 468,
+      gold: 0.1,
+      thornRate: 0.35,
+      thornMax: 2,
+      items: ['freeze', 'hint', 'purify'],
+      noFeverSlow: true,
+    },
+    {
+      id: 'w3-2',
+      world: 3,
+      order: 2,
+      goal: 20,
+      speed: 134,
+      gap: 0.24,
+      hearts: 3,
+      time: 90,
+      par: 468,
+      gold: 0.12,
+      thornRate: 0.35,
+      thornMax: 2,
+      items: ITEM_KEYS.slice(),
+      noFeverSlow: true,
+    },
+    {
+      id: 'w3-3',
+      world: 3,
+      order: 3,
+      goal: 22,
+      speed: 140,
+      gap: 0.24,
+      hearts: 3,
+      time: 0,
+      par: 509,
+      gold: 0.12,
+      thornRate: 0.4,
+      thornMax: 2,
+      items: ITEM_KEYS.slice(),
+      noFeverSlow: true,
+    },
+    {
+      id: 'w3-4',
+      world: 3,
+      order: 4,
+      goal: 22,
+      speed: 144,
+      gap: 0.22,
+      hearts: 2,
+      time: 100,
+      par: 509,
+      gold: 0.12,
+      thornRate: 0.4,
+      thornMax: 2,
+      items: ITEM_KEYS.slice(),
+      noFeverSlow: true,
+    },
+    {
+      id: 'w3-5',
+      world: 3,
+      order: 5,
+      goal: 24,
+      speed: 148,
+      gap: 0.22,
+      hearts: 2,
+      time: 0,
+      par: 549,
+      gold: 0.15,
+      thornRate: 0.4,
+      thornMax: 2,
+      items: ITEM_KEYS.slice(),
+      noFeverSlow: true,
+    },
+    {
+      id: 'w3-b',
+      world: 3,
+      boss: true,
+      bossHp: 240,
+      shields: 3,
+      speed: 140,
+      gap: 0.24,
+      hearts: 3,
+      time: 150,
+      par: 509,
+      gold: 0.12,
+      thornRate: 0,
+      thornMax: 0,
+      items: ITEM_KEYS.slice(),
+      noFeverSlow: true,
+    },
   ];
 
   /** Endless pacing — every 5 correct answers the garden steps up (GDD §3). */
   const ENDLESS_STEPS = [
     { at: 0, speed: 72, thorn: 0, gold: 0.08 },
     { at: 5, speed: 82, thorn: 0, gold: 0.08 },
-    { at: 10, speed: 92, thorn: 0.20, gold: 0.10 },
-    { at: 15, speed: 104, thorn: 0.25, gold: 0.10 },
-    { at: 20, speed: 116, thorn: 0.30, gold: 0.12 },
+    { at: 10, speed: 92, thorn: 0.2, gold: 0.1 },
+    { at: 15, speed: 104, thorn: 0.25, gold: 0.1 },
+    { at: 20, speed: 116, thorn: 0.3, gold: 0.12 },
     { at: 25, speed: 128, thorn: 0.35, gold: 0.12 },
-    { at: 30, speed: 140, thorn: 0.40, gold: 0.15 },
-    { at: 35, speed: 150, thorn: 0.40, gold: 0.15 },
+    { at: 30, speed: 140, thorn: 0.4, gold: 0.15 },
+    { at: 35, speed: 150, thorn: 0.4, gold: 0.15 },
   ];
 
   const DAILY = { speed: 100, hearts: 3, time: 120, rounds: 20, stars: [600, 900] };
@@ -104,8 +374,10 @@
   /* Shape badges — type is never encoded by colour alone (GDD §4.3). */
   const BADGE = {
     gold: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.7l6.1-.9z" fill="currentColor"/></svg>',
-    thorn: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M2 15.5 6 7.5l4 8 4-8 4 8 4-8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    shield: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="36 12" stroke-linecap="round"/></svg>',
+    thorn:
+      '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M2 15.5 6 7.5l4 8 4-8 4 8 4-8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    shield:
+      '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="36 12" stroke-linecap="round"/></svg>',
   };
 
   /* =============================== helpers ============================== */
@@ -119,7 +391,9 @@
     const a = list.slice();
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(r() * (i + 1));
-      const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+      const tmp = a[i];
+      a[i] = a[j];
+      a[j] = tmp;
     }
     return a;
   }
@@ -137,7 +411,7 @@
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function rnd() {
-      a = (a + 0x6D2B79F5) >>> 0;
+      a = (a + 0x6d2b79f5) >>> 0;
       let x = Math.imul(a ^ (a >>> 15), 1 | a);
       x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
       return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
@@ -171,12 +445,17 @@
   }
 
   function worldStars(game, world) {
-    return LEVELS.filter((l) => l.world === world)
-      .reduce((sum, l) => sum + ((game.progress[l.id] && game.progress[l.id].stars) || 0), 0);
+    return LEVELS.filter((l) => l.world === world).reduce(
+      (sum, l) => sum + ((game.progress[l.id] && game.progress[l.id].stars) || 0),
+      0,
+    );
   }
 
   function totalStars(game) {
-    return LEVELS.reduce((sum, l) => sum + ((game.progress[l.id] && game.progress[l.id].stars) || 0), 0);
+    return LEVELS.reduce(
+      (sum, l) => sum + ((game.progress[l.id] && game.progress[l.id].stars) || 0),
+      0,
+    );
   }
 
   function levelStars(game, id) {
@@ -189,7 +468,8 @@
     if (idx === 0) return true;
     const lv = LEVELS[idx];
     const gate = worldOf(lv.world).gate;
-    if (gate > 0 && id === firstIdOfWorld(lv.world) && worldStars(game, lv.world - 1) < gate) return false;
+    if (gate > 0 && id === firstIdOfWorld(lv.world) && worldStars(game, lv.world - 1) < gate)
+      return false;
     const ptr = levelIndex(game.unlock.level || 'w1-1');
     return idx <= Math.max(0, ptr);
   }
@@ -225,11 +505,17 @@
     render(el) {
       // App.setLanguage() re-renders without calling destroy() — clean up the
       // previous run first or its rAF and listeners leak (GDD §9 #3).
-      if (ACTIVE) { ACTIVE.cleanup(); ACTIVE = null; }
+      if (ACTIVE) {
+        ACTIVE.cleanup();
+        ACTIVE = null;
+      }
       ACTIVE = create(el);
     },
     destroy() {
-      if (ACTIVE) { ACTIVE.cleanup(); ACTIVE = null; }
+      if (ACTIVE) {
+        ACTIVE.cleanup();
+        ACTIVE = null;
+      }
     },
   };
 
@@ -329,9 +615,35 @@
     `;
 
     const dom = {};
-    ['stage', 'bg', 'tint', 'fever', 'garden', 'field', 'petals', 'hud', 'score', 'combo', 'comboWrap',
-      'goal', 'goalFill', 'timeWrap', 'time', 'feverChip', 'hearts', 'bossbar', 'pips',
-      'bossFill', 'prompt', 'word', 'items', 'menu', 'map', 'pause', 'result'].forEach((key) => {
+    [
+      'stage',
+      'bg',
+      'tint',
+      'fever',
+      'garden',
+      'field',
+      'petals',
+      'hud',
+      'score',
+      'combo',
+      'comboWrap',
+      'goal',
+      'goalFill',
+      'timeWrap',
+      'time',
+      'feverChip',
+      'hearts',
+      'bossbar',
+      'pips',
+      'bossFill',
+      'prompt',
+      'word',
+      'items',
+      'menu',
+      'map',
+      'pause',
+      'result',
+    ].forEach((key) => {
       dom[key] = root.querySelector('#gw-' + key);
     });
     dom.best = root.querySelector('#gw-best');
@@ -351,10 +663,22 @@
       mode: 'campaign',
       levelId: null,
       cfg: null,
-      score: 0, combo: 0, maxCombo: 0, hearts: 3, heartSlots: 3,
-      correct: 0, wrong: 0, answered: 0,
-      fever: false, feverLeft: 0, feverCount: 0,
-      blooms: 0, bloomFlags: [], feverBlooms: 0, goldTaken: 0, giftAt: {},
+      score: 0,
+      combo: 0,
+      maxCombo: 0,
+      hearts: 3,
+      heartSlots: 3,
+      correct: 0,
+      wrong: 0,
+      answered: 0,
+      fever: false,
+      feverLeft: 0,
+      feverCount: 0,
+      blooms: 0,
+      bloomFlags: [],
+      feverBlooms: 0,
+      goldTaken: 0,
+      giftAt: {},
       items: { freeze: 0, purify: 0, hint: 0, shield: 0 },
       bubbles: [],
       round: null,
@@ -380,11 +704,14 @@
     /* ----------------------------- utilities --------------------------- */
 
     function later(fn, ms) {
-      const id = setTimeout(() => {
-        state.timers.delete(id);
-        if (state.dead) return;
-        fn();
-      }, Math.max(0, ms || 0));
+      const id = setTimeout(
+        () => {
+          state.timers.delete(id);
+          if (state.dead) return;
+          fn();
+        },
+        Math.max(0, ms || 0),
+      );
       state.timers.add(id);
       return id;
     }
@@ -408,12 +735,18 @@
         try {
           if (!this.ac) {
             const Ctor = window.AudioContext || window.webkitAudioContext;
-            if (!Ctor) { this.off = true; return null; }
+            if (!Ctor) {
+              this.off = true;
+              return null;
+            }
             this.ac = new Ctor();
           }
           if (this.ac.state === 'suspended') {
             const p = this.ac.resume();
-            if (p && typeof p.catch === 'function') p.catch(function () {});
+            if (p && typeof p.catch === 'function')
+              p.catch(function () {
+                /* autoplay was refused — the poster frame stays */
+              });
           }
           return this.ac;
         } catch (err) {
@@ -437,14 +770,30 @@
           gain.connect(ac.destination);
           osc.start(at);
           osc.stop(at + dur + 0.04);
-        } catch (err) { /* audio is decorative */ }
+        } catch (err) {
+          /* audio is decorative */
+        }
       },
-      ok() { this.tone(680, 0.14, 'sine', 0.05); },
-      bad() { this.tone(196, 0.22, 'triangle', 0.045); },
-      coin() { this.tone(880, 0.1, 'sine', 0.04); this.tone(1180, 0.1, 'sine', 0.03, 0.07); },
-      item() { this.tone(760, 0.12, 'sine', 0.04); this.tone(1020, 0.12, 'sine', 0.03, 0.08); },
-      bloom() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.34, 'sine', 0.05, i * 0.09)); },
-      clear() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.4, 'sine', 0.05, i * 0.1)); },
+      ok() {
+        this.tone(680, 0.14, 'sine', 0.05);
+      },
+      bad() {
+        this.tone(196, 0.22, 'triangle', 0.045);
+      },
+      coin() {
+        this.tone(880, 0.1, 'sine', 0.04);
+        this.tone(1180, 0.1, 'sine', 0.03, 0.07);
+      },
+      item() {
+        this.tone(760, 0.12, 'sine', 0.04);
+        this.tone(1020, 0.12, 'sine', 0.03, 0.08);
+      },
+      bloom() {
+        [523, 659, 784].forEach((f, i) => this.tone(f, 0.34, 'sine', 0.05, i * 0.09));
+      },
+      clear() {
+        [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.4, 'sine', 0.05, i * 0.1));
+      },
     };
 
     /* ---------------------------- background ---------------------------- */
@@ -484,8 +833,14 @@
       const world = worldOf(cfg.world);
       const late = cfg.world === 1 && cfg.order >= 4 && world.bgLate;
       dom.bg.style.backgroundImage = `url("${late || world.bg}")`;
-      dom.bg.style.backgroundPosition = cfg.order <= 2 ? 'center 70%' : cfg.order <= 4 ? 'center 55%' : 'center 85%';
-      dom.tint.style.background = cfg.order <= 2 ? 'transparent' : cfg.order <= 4 ? 'rgba(246,245,242,0.06)' : 'rgba(28,29,32,0.10)';
+      dom.bg.style.backgroundPosition =
+        cfg.order <= 2 ? 'center 70%' : cfg.order <= 4 ? 'center 55%' : 'center 85%';
+      dom.tint.style.background =
+        cfg.order <= 2
+          ? 'transparent'
+          : cfg.order <= 4
+            ? 'rgba(246,245,242,0.06)'
+            : 'rgba(28,29,32,0.10)';
     }
 
     function measure() {
@@ -615,17 +970,17 @@
         const ws = worldStars(g, world.n);
         const wMax = levels.length * 3;
         const gated = world.gate > 0 && worldStars(g, world.n - 1) < world.gate;
-        const nodes = levels.map((lv) => {
-          const open = isUnlocked(g, lv.id);
-          const stars = levelStars(g, lv.id);
-          const label = lv.boss ? t('play.map.boss') : String(lv.order);
-          const glyph = open ? (lv.boss ? 'crown' : 'leaf') : 'lock';
-          // only earned stars are worth ink — an empty \u2606 x3 row just adds noise
-          const marks = open && stars > 0
-            ? `<span class="gw-node__marks">${starText(stars)}</span>`
-            : '';
-          const current = lv.id === (g.unlock.level || 'w1-1');
-          return `
+        const nodes = levels
+          .map((lv) => {
+            const open = isUnlocked(g, lv.id);
+            const stars = levelStars(g, lv.id);
+            const label = lv.boss ? t('play.map.boss') : String(lv.order);
+            const glyph = open ? (lv.boss ? 'crown' : 'leaf') : 'lock';
+            // only earned stars are worth ink — an empty \u2606 x3 row just adds noise
+            const marks =
+              open && stars > 0 ? `<span class="gw-node__marks">${starText(stars)}</span>` : '';
+            const current = lv.id === (g.unlock.level || 'w1-1');
+            return `
             <button class="gw-node ${lv.boss ? 'gw-node--boss' : ''} ${open ? '' : 'is-locked'} ${current ? 'is-current' : ''}"
                     data-level="${lv.id}" ${open ? '' : 'disabled'}
                     title="${esc(t('play.level', { n: levelIndex(lv.id) + 1 }))}">
@@ -633,7 +988,8 @@
               <span class="gw-node__num">${esc(label)}</span>
               ${marks}
             </button>`;
-        }).join('');
+          })
+          .join('');
         return `
           <div class="gw-world gw-world--w${world.n}">
             <div class="gw-world__top">
@@ -668,24 +1024,46 @@
 
     function startLevel(id) {
       const lv = levelById(id);
-      if (!isUnlocked(S.data.game, id)) { toast(t('play.map.locked'), 'warn'); return; }
+      if (!isUnlocked(S.data.game, id)) {
+        toast(t('play.map.locked'), 'warn');
+        return;
+      }
       begin(Object.assign({}, lv, { mode: 'campaign', items: lv.items || [] }));
     }
 
     function startEndless() {
       const step = ENDLESS_STEPS[0];
       begin({
-        mode: 'endless', id: 'endless', speed: step.speed, gap: 0.30, hearts: 3, time: 0,
-        gold: step.gold, thornRate: step.thorn, thornMax: step.thorn > 0 ? 1 : 0,
-        items: ITEM_KEYS.slice(), goal: 0, par: 0,
+        mode: 'endless',
+        id: 'endless',
+        speed: step.speed,
+        gap: 0.3,
+        hearts: 3,
+        time: 0,
+        gold: step.gold,
+        thornRate: step.thorn,
+        thornMax: step.thorn > 0 ? 1 : 0,
+        items: ITEM_KEYS.slice(),
+        goal: 0,
+        par: 0,
       });
     }
 
     function startDaily() {
       begin({
-        mode: 'daily', id: 'daily', speed: DAILY.speed, gap: 0.30, hearts: DAILY.hearts,
-        time: DAILY.time, gold: 0.12, thornRate: 0.25, thornMax: 1,
-        items: ITEM_KEYS.slice(), goal: 0, par: 0, rounds: DAILY.rounds,
+        mode: 'daily',
+        id: 'daily',
+        speed: DAILY.speed,
+        gap: 0.3,
+        hearts: DAILY.hearts,
+        time: DAILY.time,
+        gold: 0.12,
+        thornRate: 0.25,
+        thornMax: 1,
+        items: ITEM_KEYS.slice(),
+        goal: 0,
+        par: 0,
+        rounds: DAILY.rounds,
         seed: hashStr('wg-daily:' + S.dayKey()),
       });
     }
@@ -735,7 +1113,12 @@
       state.petals = 0;
       state.rnd = typeof cfg.seed === 'number' ? mulberry32(cfg.seed) : Math.random;
       state.boss = cfg.boss
-        ? { hp: cfg.bossHp, hpMax: cfg.bossHp, shields: cfg.shields || 0, shieldsInit: cfg.shields || 0 }
+        ? {
+            hp: cfg.bossHp,
+            hpMax: cfg.bossHp,
+            shields: cfg.shields || 0,
+            shieldsInit: cfg.shields || 0,
+          }
         : null;
 
       dom.stage.classList.remove('is-fever', 'is-frozen', 'is-breath');
@@ -764,7 +1147,10 @@
     function paintHud() {
       dom.score.textContent = state.score;
       dom.combo.textContent = state.combo > 1 ? '×' + state.combo : String(state.combo);
-      dom.comboWrap.classList.toggle('is-hot', state.combo >= 3 && Boolean(state.cfg && state.cfg.comboPulse));
+      dom.comboWrap.classList.toggle(
+        'is-hot',
+        state.combo >= 3 && Boolean(state.cfg && state.cfg.comboPulse),
+      );
       paintHearts();
       paintGoal();
       if (state.boss) paintBoss();
@@ -773,7 +1159,9 @@
 
     function paintHearts() {
       if (dom.hearts.children.length !== state.heartSlots) {
-        dom.hearts.innerHTML = Array.from({ length: state.heartSlots }, () => icon('heart', 16)).join('');
+        dom.hearts.innerHTML = Array.from({ length: state.heartSlots }, () =>
+          icon('heart', 16),
+        ).join('');
       }
       Array.prototype.forEach.call(dom.hearts.children, (node, i) => {
         node.classList.toggle('is-lost', i >= state.hearts);
@@ -814,7 +1202,10 @@
       dom.bossFill.style.width = Math.max(0, (state.boss.hp / state.boss.hpMax) * 100) + '%';
       const pips = state.boss.shieldsInit;
       if (dom.pips.children.length !== pips) {
-        dom.pips.innerHTML = Array.from({ length: pips }, () => '<span class="gw-pip"></span>').join('');
+        dom.pips.innerHTML = Array.from(
+          { length: pips },
+          () => '<span class="gw-pip"></span>',
+        ).join('');
       }
       Array.prototype.forEach.call(dom.pips.children, (node, i) => {
         node.classList.toggle('is-on', i < state.boss.shields);
@@ -824,13 +1215,21 @@
 
     function paintItems() {
       const keys = availableItems().filter((k) => state.items[k] > 0);
-      if (!keys.length) { dom.items.hidden = true; dom.items.innerHTML = ''; return; }
+      if (!keys.length) {
+        dom.items.hidden = true;
+        dom.items.innerHTML = '';
+        return;
+      }
       dom.items.hidden = false;
       dom.items.title = t('play.item.keyHint');
-      dom.items.innerHTML = keys.map((k) => `
+      dom.items.innerHTML = keys
+        .map(
+          (k) => `
         <button class="gw-item" data-item="${k}" title="${esc(t('play.item.' + k))} · ${ITEM_KEY[k]}">
           ${icon(ITEM_ICON[k], 17)}<span class="gw-item__n">${state.items[k]}</span>
-        </button>`).join('');
+        </button>`,
+        )
+        .join('');
     }
 
     function availableItems() {
@@ -849,7 +1248,10 @@
     function paintGarden() {
       const total = bloomTotal();
       dom.garden.style.setProperty('--bloom-gap', total > 16 ? '5px' : '8px');
-      dom.garden.innerHTML = Array.from({ length: total }, () => '<span class="gw-garden__slot"></span>').join('');
+      dom.garden.innerHTML = Array.from(
+        { length: total },
+        () => '<span class="gw-garden__slot"></span>',
+      ).join('');
     }
 
     /* ------------------------------ bubbles ---------------------------- */
@@ -862,8 +1264,9 @@
       if (b.kind === 'normal') el.dataset.correct = b.correct ? '1' : '0';
       el.setAttribute('aria-label', b.card.front);
       const badge = BADGE[b.kind] || '';
-      el.innerHTML = `<span class="gw-bubble__text">${esc(b.card.front)}</span>`
-        + (badge ? `<span class="gw-bubble__badge">${badge}</span>` : '');
+      el.innerHTML =
+        `<span class="gw-bubble__text">${esc(b.card.front)}</span>` +
+        (badge ? `<span class="gw-bubble__badge">${badge}</span>` : '');
       el.style.visibility = 'hidden';
       dom.field.appendChild(el);
       b.el = el;
@@ -902,7 +1305,7 @@
     function numberBubbles() {
       const choices = state.bubbles
         .filter((b) => b.kind === 'normal' && !b.gone)
-        .sort((a, b2) => (a.x - b2.x) || (a.y - b2.y));
+        .sort((a, b2) => a.x - b2.x || a.y - b2.y);
       choices.forEach((b, i) => {
         if (i > 2) return;
         const num = document.createElement('span');
@@ -916,7 +1319,10 @@
     function clearBubbles(hard) {
       state.bubbles.forEach((b) => {
         if (!b.el) return;
-        if (hard) { b.el.remove(); return; }
+        if (hard) {
+          b.el.remove();
+          return;
+        }
         b.el.classList.add('is-out');
         const el = b.el;
         later(() => el.remove(), 220);
@@ -974,8 +1380,13 @@
     /** A word that is not currently on screen — for thorns and gold bubbles. */
     function spareWord() {
       const used = {};
-      state.bubbles.forEach((b) => { used[b.card.key] = true; });
-      if (state.round) state.round.cards.forEach((c) => { used[c.key] = true; });
+      state.bubbles.forEach((b) => {
+        used[b.card.key] = true;
+      });
+      if (state.round)
+        state.round.cards.forEach((c) => {
+          used[c.key] = true;
+        });
       const free = pool.filter((c) => !used[c.key]);
       return free.length ? pick(free, state.rnd) : null;
     }
@@ -984,16 +1395,22 @@
       if (!state.running || state.dead) return;
       clearBubbles(true);
       const q = makeQuestion();
-      if (!q) { finish(false, 'pool'); return; }
+      if (!q) {
+        finish(false, 'pool');
+        return;
+      }
       state.round = { answerCard: q.answer, cards: q.cards, locked: false };
       dom.word.textContent = q.answer.back;
 
       const list = q.cards.map((card) => ({
-        card, kind: 'normal', correct: card.key === q.answer.key, gone: false,
+        card,
+        kind: 'normal',
+        correct: card.key === q.answer.key,
+        gone: false,
       }));
 
       const cfg = state.cfg;
-      const thornMax = pool.length >= 3 ? (cfg.thornMax || 0) : 0;
+      const thornMax = pool.length >= 3 ? cfg.thornMax || 0 : 0;
       if (thornMax > 0 && state.rnd() < cfg.thornRate) {
         for (let i = 0; i < thornMax; i++) {
           const card = spareWord();
@@ -1036,7 +1453,12 @@
     function endRound(delay) {
       state.round = null;
       clearBubbles(false);
-      later(() => { if (state.running) spawnRound(); }, Math.max(0.18, delay || 0) * 1000);
+      later(
+        () => {
+          if (state.running) spawnRound();
+        },
+        Math.max(0.18, delay || 0) * 1000,
+      );
     }
 
     /* ------------------------------ scoring ---------------------------- */
@@ -1456,7 +1878,11 @@
       if (cfg.time) {
         state.timeLeft -= dt;
         paintTime();
-        if (state.timeLeft <= 0) { state.timeLeft = 0; finish(false, 'time'); return; }
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          finish(false, 'time');
+          return;
+        }
       }
 
       if (cfg.mode === 'endless') {
@@ -1469,8 +1895,14 @@
         }
       }
 
-      if (state.idle > IDLE_PAUSE) { pause(); return; }
-      if (state.elapsed > RUN_CAP) { finish(false, 'cap'); return; }
+      if (state.idle > IDLE_PAUSE) {
+        pause();
+        return;
+      }
+      if (state.elapsed > RUN_CAP) {
+        finish(false, 'cap');
+        return;
+      }
 
       const factor = speedFactor();
       if (factor > 0) {
@@ -1487,7 +1919,10 @@
     }
 
     function onLanded(b) {
-      if (b.kind === 'thorn' || b.kind === 'gold') { removeBubble(b, 120); return; }
+      if (b.kind === 'thorn' || b.kind === 'gold') {
+        removeBubble(b, 120);
+        return;
+      }
       if (b.kind === 'shield') {
         removeBubble(b, 120);
         if (state.boss) {
@@ -1550,9 +1985,12 @@
 
       const cfg = state.cfg;
       const g = S.data.game;
-      const prevBest = cfg.mode === 'campaign'
-        ? (g.progress[cfg.id] && g.progress[cfg.id].best) || 0
-        : cfg.mode === 'endless' ? g.endless.best || 0 : S.gameDaily().score || 0;
+      const prevBest =
+        cfg.mode === 'campaign'
+          ? (g.progress[cfg.id] && g.progress[cfg.id].best) || 0
+          : cfg.mode === 'endless'
+            ? g.endless.best || 0
+            : S.gameDaily().score || 0;
 
       let stars = 0;
       if (cfg.mode === 'campaign') stars = starsFor(state.score, cfg.par, cleared);
@@ -1585,7 +2023,8 @@
       if (cleared) Sfx.clear();
       else Sfx.bad();
 
-      const nextId = cfg.mode === 'campaign' && cleared ? levelAfterClear(S.data.game, cfg.id) : null;
+      const nextId =
+        cfg.mode === 'campaign' && cleared ? levelAfterClear(S.data.game, cfg.id) : null;
       renderResult({ cleared, stars, newBest, nextId, reason });
       paintSide();
       window.App.refreshChrome();
@@ -1594,34 +2033,51 @@
     function renderResult(info) {
       const cfg = state.cfg;
       const g = S.data.game;
-      const best = cfg.mode === 'campaign'
-        ? (g.progress[cfg.id] && g.progress[cfg.id].best) || 0
-        : cfg.mode === 'endless' ? g.endless.best || 0 : S.gameDaily().score || 0;
+      const best =
+        cfg.mode === 'campaign'
+          ? (g.progress[cfg.id] && g.progress[cfg.id].best) || 0
+          : cfg.mode === 'endless'
+            ? g.endless.best || 0
+            : S.gameDaily().score || 0;
       const title = cfg.boss
-        ? (info.cleared ? t('play.boss.defeat') : t('play.boss.fail'))
-        : info.cleared ? t('play.result.clear') : t('play.result.fail');
+        ? info.cleared
+          ? t('play.boss.defeat')
+          : t('play.boss.fail')
+        : info.cleared
+          ? t('play.result.clear')
+          : t('play.result.fail');
 
-      const starsRow = cfg.mode === 'endless' ? '' : `
+      const starsRow =
+        cfg.mode === 'endless'
+          ? ''
+          : `
         <div class="gw-stars">
           ${[0, 1, 2].map((i) => `<span class="gw-star ${i < info.stars ? 'is-on' : ''}" style="animation-delay:${i * 90}ms">${icon('star', 26)}</span>`).join('')}
         </div>`;
 
       const total = bloomTotal();
-      const garden = `<div class="gw-strip" aria-hidden="true">${Array.from({ length: total }, (_, i) => {
-        const lit = i < state.blooms;
-        const gold = lit && state.bloomFlags[i] === true;
-        return `<span class="gw-strip__slot${lit ? ' is-lit' : ''}${gold ? ' is-fever' : ''}"></span>`;
-      }).join('')}</div>`;
+      const garden = `<div class="gw-strip" aria-hidden="true">${Array.from(
+        { length: total },
+        (_, i) => {
+          const lit = i < state.blooms;
+          const gold = lit && state.bloomFlags[i] === true;
+          return `<span class="gw-strip__slot${lit ? ' is-lit' : ''}${gold ? ' is-fever' : ''}"></span>`;
+        },
+      ).join('')}</div>`;
 
       const wrongs = state.wrongCards.slice(0, 5);
-      const review = wrongs.length ? `
+      const review = wrongs.length
+        ? `
         <div class="gw-review">
           <div class="gw-review__head">${t('play.result.reviewDone', { n: state.wrongCards.length })}</div>
           ${wrongs.map((c) => `<div class="gw-review__row"><span>${esc(c.back)}</span><span>${esc(c.front)}</span></div>`).join('')}
-        </div>` : '';
+        </div>`
+        : '';
 
-      const dailyLine = cfg.mode === 'daily'
-        ? `<div class="gw-panel__daily">${t('play.daily.done', { score: S.gameDaily().score })} · ${t('play.daily.tomorrow')}</div>` : '';
+      const dailyLine =
+        cfg.mode === 'daily'
+          ? `<div class="gw-panel__daily">${t('play.daily.done', { score: S.gameDaily().score })} · ${t('play.daily.tomorrow')}</div>`
+          : '';
 
       dom.result.innerHTML = `
         <div class="gw-panel">
@@ -1646,11 +2102,13 @@
           <div class="gw-actions">
             <button class="btn btn--soft" data-act="map">${t('play.result.map')}</button>
             <button class="btn btn--soft" data-act="retry">${icon('refresh', 14)} ${t('play.result.retry')}</button>
-            ${info.nextId
-              ? `<button class="btn btn--primary" data-act="next">${t('play.result.next')}</button>`
-              : wrongs.length
-                ? `<button class="btn btn--primary" data-act="review">${t('play.result.review', { n: wrongs.length })}</button>`
-                : ''}
+            ${
+              info.nextId
+                ? `<button class="btn btn--primary" data-act="next">${t('play.result.next')}</button>`
+                : wrongs.length
+                  ? `<button class="btn btn--primary" data-act="review">${t('play.result.review', { n: wrongs.length })}</button>`
+                  : ''
+            }
           </div>
         </div>`;
       dom.result.dataset.reason = info.reason || '';
@@ -1670,7 +2128,10 @@
 
     function retry() {
       const cfg = state.cfg;
-      if (!cfg) { showMenu(); return; }
+      if (!cfg) {
+        showMenu();
+        return;
+      }
       if (cfg.mode === 'campaign') startLevel(cfg.id);
       else if (cfg.mode === 'endless') startEndless();
       else startDaily();
@@ -1691,7 +2152,7 @@
     }
 
     function onKey(event) {
-      const tag = (event.target && event.target.tagName || '').toLowerCase();
+      const tag = ((event.target && event.target.tagName) || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
 
       if (event.key === 'Escape') {
@@ -1709,7 +2170,11 @@
       }
 
       if (state.screen === 'result') {
-        if (event.key === 'r' || event.key === 'R') { event.preventDefault(); retry(); return; }
+        if (event.key === 'r' || event.key === 'R') {
+          event.preventDefault();
+          retry();
+          return;
+        }
         if (event.key === 'Enter') {
           event.preventDefault();
           const next = dom.result.querySelector('[data-act="next"]');
@@ -1722,15 +2187,29 @@
 
       if (event.key === '1' || event.key === '2' || event.key === '3') {
         const index = Number(event.key) - 1;
-        const bubble = state.bubbles.filter((b) => b.kind === 'normal' && !b.gone).find((b) => b.num === index);
-        if (bubble) { event.preventDefault(); tapBubble(bubble); }
+        const bubble = state.bubbles
+          .filter((b) => b.kind === 'normal' && !b.gone)
+          .find((b) => b.num === index);
+        if (bubble) {
+          event.preventDefault();
+          tapBubble(bubble);
+        }
         return;
       }
       const upper = String(event.key || '').toUpperCase();
-      if (upper === 'F') { event.preventDefault(); useItem('freeze'); }
-      else if (upper === 'P') { event.preventDefault(); useItem('purify'); }
-      else if (upper === 'H') { event.preventDefault(); useItem('hint'); }
-      else if (upper === 'S') { event.preventDefault(); useItem('shield'); }
+      if (upper === 'F') {
+        event.preventDefault();
+        useItem('freeze');
+      } else if (upper === 'P') {
+        event.preventDefault();
+        useItem('purify');
+      } else if (upper === 'H') {
+        event.preventDefault();
+        useItem('hint');
+      } else if (upper === 'S') {
+        event.preventDefault();
+        useItem('shield');
+      }
     }
 
     function onResize() {
@@ -1753,8 +2232,13 @@
     /* ------------------------------- debug ----------------------------- */
 
     const debugApi = {
-      get state() { return state; },
-      resume() { if (state.paused) resume(); return !state.paused; },
+      get state() {
+        return state;
+      },
+      resume() {
+        if (state.paused) resume();
+        return !state.paused;
+      },
       forceCombo(n) {
         state.combo = Math.max(0, n || 0);
         state.maxCombo = Math.max(state.maxCombo, state.combo);
@@ -1813,7 +2297,11 @@
     phase: 1,
     homeCard: true,
     capabilities: ['game'],
-    mount(el, ctx) { view.render(el, ctx.params); },
-    unmount() { if (view.destroy) view.destroy(); },
+    mount(el, ctx) {
+      view.render(el, ctx.params);
+    },
+    unmount() {
+      if (view.destroy) view.destroy();
+    },
   });
 })();

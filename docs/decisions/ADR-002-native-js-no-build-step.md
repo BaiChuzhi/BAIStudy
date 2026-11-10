@@ -10,9 +10,9 @@
 
 ## 1. 背景
 
-Luma Study 是一个 Windows 桌面应用：Electron 33 + 渲染层 HTML/CSS/JS。
+BAIStudy 是一个 Windows 桌面应用：Electron 33 + 渲染层 HTML/CSS/JS。
 
-项目从第一天起就是"双击 `Start Luma Study.bat` 就能跑"的状态——没有 `build` 脚本，没有
+项目从第一天起就是"双击 `Start BAIStudy.bat` 就能跑"的状态——没有 `build` 脚本，没有
 `webpack.config.js`，没有 `vite.config.js`，没有 `node_modules` 之外的任何运行时依赖
 （`node_modules` 里 63 个包全部是 `electron` 自身的传递依赖）。渲染层通过
 `<script>` 标签按固定顺序装配，每个模块以 IIFE 挂载到 `window.Luma` 命名空间。

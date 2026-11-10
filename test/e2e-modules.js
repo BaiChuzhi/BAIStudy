@@ -27,7 +27,6 @@ const { makeWaitFor } = require('./helpers/wait.js');
 
 require('../main.js');
 
-
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -42,21 +41,29 @@ function check(name, pass, extra) {
 
 app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0];
-  if (!win) { console.log('FAIL  no window'); app.exit(1); return; }
+  if (!win) {
+    console.log('FAIL  no window');
+    app.exit(1);
+    return;
+  }
 
   win.webContents.on('console-message', (_e, level, message) => {
     if (level >= 2) errors.push(String(message));
   });
-  win.webContents.on('render-process-gone', (_e, d) => errors.push('renderer gone: ' + JSON.stringify(d)));
+  win.webContents.on('render-process-gone', (_e, d) =>
+    errors.push('renderer gone: ' + JSON.stringify(d)),
+  );
   win.show();
   win.focus();
 
-  const act = (code) => win.webContents.executeJavaScript(
-    `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`
-  );
-  const read = (expr) => win.webContents.executeJavaScript(
-    `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`
-  );
+  const act = (code) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { ${code} } catch (e) { return 'THROW: ' + (e && e.stack || e); } return 'ok'; })()`,
+    );
+  const read = (expr) =>
+    win.webContents.executeJavaScript(
+      `(function(){ try { return ${expr}; } catch (e) { return { __error: String(e && e.stack || e) }; } })()`,
+    );
   // Electron throttles timers in an unfocused/occluded window, so timer-driven
   // UI (the micro countdown, the companion's 200ms search debounce) can land
   // anywhere from 200ms to 1.2s later. Poll instead of guessing a delay.
@@ -67,7 +74,8 @@ app.whenReady().then(async () => {
     // repaint before capture makes the screenshot match the DOM
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +
-      "document.body.offsetHeight;r.removeProperty('--repaint');})()");
+        "document.body.offsetHeight;r.removeProperty('--repaint');})()",
+    );
     await win.webContents.capturePage();
     await wait(240);
     const img = await win.webContents.capturePage();
@@ -93,16 +101,44 @@ app.whenReady().then(async () => {
       nav: window.Luma.list({ surface: 'nav' }).map(function (m) { return m.id; }),
     })`);
     const expectIds = [
-      'home', 'hub', 'lobby', 'study', 'micro', 'focus', 'play', 'companion', 'stats', 'settings',
-      'credential', 'bootcamp', 'challenge', 'blended', 'flipped', 'pbl', 'competency', 'scenario', 'media',
-      'studio', 'import', 'lesson', 'live', 'dictation', 'contrast',
+      'home',
+      'hub',
+      'lobby',
+      'study',
+      'micro',
+      'focus',
+      'play',
+      'companion',
+      'stats',
+      'settings',
+      'credential',
+      'bootcamp',
+      'challenge',
+      'blended',
+      'flipped',
+      'pbl',
+      'competency',
+      'scenario',
+      'media',
+      'studio',
+      'import',
+      'lesson',
+      'live',
+      'dictation',
+      'contrast',
     ];
-    check('kernel registers 25 modules', reg.ids.length === 25 && !reg.dup,
-      reg.ids.join(','));
-    check('registry ids match the contract', expectIds.every((id) => reg.ids.includes(id)));
+    check('kernel registers 25 modules', reg.ids.length === 25 && !reg.dup, reg.ids.join(','));
+    check(
+      'registry ids match the contract',
+      expectIds.every((id) => reg.ids.includes(id)),
+    );
     check('nav surface has 10 entries', reg.nav.length === 10, reg.nav.join(','));
-    check('every module declares mount+unmount',
-      await read(`window.Luma.list().every(function (m) { return typeof m.mount === 'function' && typeof m.unmount === 'function'; })`));
+    check(
+      'every module declares mount+unmount',
+      await read(
+        `window.Luma.list().every(function (m) { return typeof m.mount === 'function' && typeof m.unmount === 'function'; })`,
+      ),
+    );
 
     /* ------------------------------ 2. nav ------------------------------ */
 
@@ -114,7 +150,11 @@ app.whenReady().then(async () => {
     })`);
     check('nav renders 10 items', nav.items === 10, 'items=' + nav.items);
     check('nav has 4 group captions', nav.captions === 4, 'captions=' + nav.captions);
-    check('study badge shows due count', nav.badgeVisible && nav.badge === '28', 'badge=' + nav.badge);
+    check(
+      'study badge shows due count',
+      nav.badgeVisible && nav.badge === '28',
+      'badge=' + nav.badge,
+    );
     await shot('mod-01-home');
 
     /* --------------------------- 3. the hub ----------------------------- */
@@ -130,19 +170,25 @@ app.whenReady().then(async () => {
     })`);
     check('hub lists all 27 capabilities', hub.cards === 27, 'cards=' + hub.cards);
     check('hub has 5 category chips', hub.cats === 5, 'cats=' + hub.cats);
-    check('status pills split 16 live / 3 beta / 8 soon',
+    check(
+      'status pills split 16 live / 3 beta / 8 soon',
       hub.live === 16 && hub.beta === 3 && hub.soon === 8,
-      `live=${hub.live} beta=${hub.beta} soon=${hub.soon}`);
+      `live=${hub.live} beta=${hub.beta} soon=${hub.soon}`,
+    );
 
     // phase-2 modules are reachable from the hub but stay out of the nav
     await act(`document.querySelector('[data-status="planned"]').click()`);
     await wait(700);
-    check('planned filter narrows the hub to 8 cards',
-      await read(`document.querySelectorAll('#hub-grid .hub-card').length`) === 8);
+    check(
+      'planned filter narrows the hub to 8 cards',
+      (await read(`document.querySelectorAll('#hub-grid .hub-card').length`)) === 8,
+    );
     await act(`document.querySelector('[data-status="all"]').click()`);
     await wait(600);
-    check('all filter restores 27 cards',
-      await read(`document.querySelectorAll('#hub-grid .hub-card').length`) === 27);
+    check(
+      'all filter restores 27 cards',
+      (await read(`document.querySelectorAll('#hub-grid .hub-card').length`)) === 27,
+    );
 
     // roadmap sheet for a planned capability
     await act(`document.querySelector('[data-entry="immersive"]').click()`);
@@ -160,8 +206,10 @@ app.whenReady().then(async () => {
     // live entry jumps straight to its module
     await act(`window.UI.closeModal(); document.querySelector('[data-entry="game"]').click()`);
     await wait(800);
-    check('live entry navigates to its module',
-      await read(`!!(window.Luma.get('play') && document.querySelector('.gw-stage'))`));
+    check(
+      'live entry navigates to its module',
+      await read(`!!(window.Luma.get('play') && document.querySelector('.gw-stage'))`),
+    );
     await shot('mod-03-hub-jump');
 
     /* ----------------------------- 4. micro ----------------------------- */
@@ -189,7 +237,8 @@ app.whenReady().then(async () => {
     check('session shows a card front', run.front.length > 0, 'front=' + run.front);
     check('back and grades start hidden', run.backHidden && run.gradesHidden);
     const ticking = await waitFor(
-      `(function(){var el=document.getElementById('micro-time');return !!el && el.textContent!=='--:--';})()`);
+      `(function(){var el=document.getElementById('micro-time');return !!el && el.textContent!=='--:--';})()`,
+    );
     const shown = await read(`(document.getElementById('micro-time') || {}).textContent || ''`);
     check('countdown is running', ticking, shown);
     await shot('mod-05-micro-card');
@@ -215,16 +264,18 @@ app.whenReady().then(async () => {
       var c = pool.filter(function (x) { return x.id === '${before.id ? before.id : ''}'; })[0];
       return c ? { interval: c.interval, reps: c.reps } : null;
     })()`);
-    check('grading schedules the next review', after && after.interval >= 1 && after.reps >= 1,
-      JSON.stringify(after));
+    check(
+      'grading schedules the next review',
+      after && after.interval >= 1 && after.reps >= 1,
+      JSON.stringify(after),
+    );
 
     // leave mid-session, come back: must land on setup, no timers left
     await act(`App.go('hub')`);
     await wait(300);
     await act(`App.go('micro')`);
     await wait(400);
-    check('re-entering micro lands on setup',
-      await read(`!!document.getElementById('micro-go')`));
+    check('re-entering micro lands on setup', await read(`!!document.getElementById('micro-go')`));
 
     /* --------------------------- 5. companion --------------------------- */
 
@@ -237,16 +288,26 @@ app.whenReady().then(async () => {
     })`);
     check('companion builds a plan from real data', comp.plan >= 3, 'items=' + comp.plan);
     check('companion is labelled as a local beta', comp.betaPill);
-    check('plan includes the streak line', /streak|连续|Plant today/.test(comp.streak), comp.streak.trim());
+    check(
+      'plan includes the streak line',
+      /streak|连续|Plant today/.test(comp.streak),
+      comp.streak.trim(),
+    );
     await shot('mod-07-companion');
 
-    await act(`var q = document.getElementById('comp-q'); q.value = 'contrast'; q.dispatchEvent(new Event('input'));`);
+    await act(
+      `var q = document.getElementById('comp-q'); q.value = 'contrast'; q.dispatchEvent(new Event('input'));`,
+    );
     await waitFor(`document.querySelectorAll('.comp-hit').length > 0`);
     const hits = await read(`({
       n: document.querySelectorAll('.comp-hit').length,
       first: (document.querySelector('.comp-hit__front') || {}).textContent || '',
     })`);
-    check('lookup finds the matching card', hits.n >= 1 && hits.first === 'contrast', 'hits=' + hits.n);
+    check(
+      'lookup finds the matching card',
+      hits.n >= 1 && hits.first === 'contrast',
+      'hits=' + hits.n,
+    );
     await shot('mod-08-companion-ask');
 
     /* ------------------ 6. language switch & lifecycle ------------------ */
@@ -262,17 +323,22 @@ app.whenReady().then(async () => {
     await shot('mod-09-zh-hub');
 
     // rapid module switching must stay clean
-    await act(`App.go('study'); App.go('hub'); App.go('micro'); App.go('companion'); App.go('home');`);
+    await act(
+      `App.go('study'); App.go('hub'); App.go('micro'); App.go('companion'); App.go('home');`,
+    );
     await wait(900);
-    check('rapid switching leaves the home view mounted',
-      await read(`window.Luma.get('home') && !!document.querySelector('.hero')`));
+    check(
+      'rapid switching leaves the home view mounted',
+      await read(`window.Luma.get('home') && !!document.querySelector('.hero')`),
+    );
 
     const errReport = await read(`window.__e2eErrors ? window.__e2eErrors : []`);
     const allPass = results.every((r) => r.pass);
-    console.log(`\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`);
+    console.log(
+      `\n--- assertions ---  ${results.filter((r) => r.pass).length} / ${results.length} passed`,
+    );
     console.log('--- console errors ---');
-    console.log(errors.length || errReport.length
-      ? [...errors, ...errReport].join('\n') : 'none');
+    console.log(errors.length || errReport.length ? [...errors, ...errReport].join('\n') : 'none');
     console.log('RESULT: ' + (allPass && !errors.length ? 'OK' : 'FAILED'));
     setTimeout(() => app.exit(allPass && !errors.length ? 0 : 1), 300);
   } catch (err) {

@@ -3,11 +3,11 @@
 /**
  * hub — the Learning Hub.
  *
- * Renders the capability catalog (see js/catalog.js): everything Luma does
+ * Renders the capability catalog (see js/catalog.js): everything BAIStudy does
  * today, everything in beta, and everything on the roadmap — organised by
  * the four product pillars. Live entries navigate to their module; planned
  * entries open a roadmap sheet. This module owns *no* learning logic; it is
- * a window over Catalog + Luma.
+ * a window over Catalog + BAIStudy.
  */
 (function () {
   const state = { cat: 'all', q: '', status: 'all' };
@@ -73,7 +73,9 @@
 
   /** If a planned capability overlaps a shipped one, point the way. */
   function relatedSuggestion(entry) {
-    const overlap = { fragmented: 'micro', ondemand: 'companion', scenario: 'micro', game: 'play' }[entry.id];
+    const overlap = { fragmented: 'micro', ondemand: 'companion', scenario: 'micro', game: 'play' }[
+      entry.id
+    ];
     const mod = overlap && window.Luma.get(overlap);
     if (!mod) return '';
     return `
@@ -103,19 +105,30 @@
 
         <div class="hub__bar">
           <div class="chips" id="hub-cats">
-            ${cats.map((c) => `
+            ${cats
+              .map(
+                (c) => `
               <button class="chip ${state.cat === c.id ? 'is-active' : ''}" data-cat="${c.id}">
                 ${lang === 'zh' ? c.zh : c.en}
-              </button>`).join('')}
+              </button>`,
+              )
+              .join('')}
           </div>
           <input class="input hub__search" id="hub-search" type="search"
             placeholder="${window.t('hub.search')}" value="${window.Luma.esc(state.q)}" />
         </div>
 
         <div class="hub__filters" id="hub-status">
-          ${[['all', window.t('hub.filterAll')], ['available', window.t('hub.filterAvailable', { n: s.live + s.beta })], ['planned', window.t('hub.filterPlanned', { n: s.soon })]]
-            .map(([id, label]) => `
-              <button class="chip chip--sm ${state.status === id ? 'is-active' : ''}" data-status="${id}">${label}</button>`).join('')}
+          ${[
+            ['all', window.t('hub.filterAll')],
+            ['available', window.t('hub.filterAvailable', { n: s.live + s.beta })],
+            ['planned', window.t('hub.filterPlanned', { n: s.soon })],
+          ]
+            .map(
+              ([id, label]) => `
+              <button class="chip chip--sm ${state.status === id ? 'is-active' : ''}" data-status="${id}">${label}</button>`,
+            )
+            .join('')}
         </div>
 
         <div class="hub-grid" id="hub-grid">
@@ -144,7 +157,8 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         state.q = search.value;
-        grid.innerHTML = visible().map(card).join('') ||
+        grid.innerHTML =
+          visible().map(card).join('') ||
           `<div class="empty-state"><strong>${window.t('hub.noMatch')}</strong></div>`;
       }, 120);
     });
@@ -173,7 +187,10 @@
   function unmount() {
     clearTimeout(searchTimer);
     searchTimer = null;
-    if (offJump) { offJump(); offJump = null; }
+    if (offJump) {
+      offJump();
+      offJump = null;
+    }
     const root = document.getElementById('modal-root');
     if (root) root.removeEventListener('click', onModalClick);
   }

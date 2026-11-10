@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================
-rem  Luma Study - launcher with console (logs stay visible)
+rem  BAIStudy - launcher with console (logs stay visible)
 rem  Use this one if the app does not start, to see the error.
 rem ============================================================
 setlocal
@@ -9,7 +9,7 @@ set "ELECTRON_RUN_AS_NODE="
 
 set "ELECTRON_EXE=%~dp0node_modules\electron\dist\electron.exe"
 
-echo  Luma Study - console mode
+echo  BAIStudy - console mode
 echo  Folder: %CD%
 echo.
 
@@ -26,5 +26,5 @@ if not exist "%ELECTRON_EXE%" (
 
 "%ELECTRON_EXE%" "%CD%"
 echo.
-echo  Luma Study exited (code %ERRORLEVEL%).
+echo  BAIStudy exited (code %ERRORLEVEL%).
 pause

@@ -16,7 +16,6 @@
   const t = window.t;
   const icon = window.UI.icon;
   const P = window.Prefs;
-  const esc = window.Luma.esc;
 
   const st = { tab: 'look' };
 
@@ -49,10 +48,14 @@
   function segRow(key, options, value, labelFor) {
     return `
       <div class="seg seg--wide" data-seg="${key}">
-        ${options.map((o) => `
+        ${options
+          .map(
+            (o) => `
           <button class="seg__btn ${String(value) === String(o) ? 'is-active' : ''}" data-ap="${key}" data-val="${o}">
             ${labelFor ? labelFor(o) : o}
-          </button>`).join('')}
+          </button>`,
+          )
+          .join('')}
       </div>`;
   }
 
@@ -151,10 +154,12 @@
   /* -------------------------------- modes --------------------------------- */
 
   function optionLabel(moduleId, item, value) {
-    if (moduleId === 'blended' && item.key === 'rounds' && Number(value) === 0) return t('pref.blend.auto');
+    if (moduleId === 'blended' && item.key === 'rounds' && Number(value) === 0)
+      return t('pref.blend.auto');
     if (moduleId === 'media' && item.key === 'mode') return t('media.' + value);
     if (moduleId === 'media' && item.key === 'speed') return value + '×';
-    if (item.unit) return `${value} ${item.unit === 'min' || item.unit === 'cards' ? t('pref.unit.' + item.unit) : item.unit}`;
+    if (item.unit)
+      return `${value} ${item.unit === 'min' || item.unit === 'cards' ? t('pref.unit.' + item.unit) : item.unit}`;
     return String(value);
   }
 
@@ -163,9 +168,13 @@
     if (item.type === 'choice') {
       return `
         <div class="chips">
-          ${item.options.map((o) => `
+          ${item.options
+            .map(
+              (o) => `
             <button class="chip ${String(value) === String(o) ? 'is-active' : ''}"
-              data-pref="${moduleId}" data-key="${item.key}" data-val="${o}">${optionLabel(moduleId, item, o)}</button>`).join('')}
+              data-pref="${moduleId}" data-key="${item.key}" data-val="${o}">${optionLabel(moduleId, item, o)}</button>`,
+            )
+            .join('')}
         </div>`;
     }
     if (item.type === 'toggle') {
@@ -176,31 +185,35 @@
         <button class="stepper__btn" data-step="${-item.step}">${icon('minus', 13)}</button>
         <div class="stepper__field">
           <input class="stepper__input" type="number" value="${value}" min="${item.min}" max="${item.max}" step="${item.step}" />
-          <span class="stepper__unit">${item.unit === 'min' ? t('common.min') : (item.unit || '')}</span>
+          <span class="stepper__unit">${item.unit === 'min' ? t('common.min') : item.unit || ''}</span>
         </div>
         <button class="stepper__btn" data-step="${item.step}">${icon('plus', 13)}</button>
       </div>`;
   }
 
   function modesTab() {
-    const cards = Object.keys(P.MODULES).map((id) => {
-      const def = P.MODULES[id];
-      return `
+    const cards = Object.keys(P.MODULES)
+      .map((id) => {
+        const def = P.MODULES[id];
+        return `
         <div class="card studio-module">
           <div class="card__head">
             <span class="card__title">${icon(def.icon, 15)} ${t(def.label)}</span>
             <button class="linkbtn" data-reset-mod="${id}">${t('studio.resetModule')}</button>
           </div>
-          ${def.items.map((item) => {
-            const isSwitch = item.type === 'toggle';
-            return `
+          ${def.items
+            .map((item) => {
+              const isSwitch = item.type === 'toggle';
+              return `
               <div class="studio-row ${isSwitch ? 'is-switch' : ''}">
                 <span class="studio-row__label">${t(item.label)}</span>
                 ${control(id, item)}
               </div>`;
-          }).join('')}
+            })
+            .join('')}
         </div>`;
-    }).join('');
+      })
+      .join('');
 
     return `
       <p class="studio-note">${t('studio.learnHint')}</p>
@@ -216,7 +229,8 @@
         ${P.SCENES.map((s) => {
           const bg = P.BACKGROUNDS.find((b) => b.id === s.bg);
           const accent = P.ACCENTS.find((a) => a.id === s.accent);
-          const active = P.ap('bg') === s.bg && P.ap('accent') === s.accent && P.ap('radius') === s.radius;
+          const active =
+            P.ap('bg') === s.bg && P.ap('accent') === s.accent && P.ap('radius') === s.radius;
           return `
             <button class="scene ${active ? 'is-active' : ''}" data-scene-apply="${s.id}">
               <span class="scene__canvas" style="background:${bg.light}">
@@ -298,24 +312,35 @@
         P.setAp(key === 'bgCustom' ? 'bg' : 'accent', 'custom');
       };
       input.oninput = () => {
-        P.previewAp(key, input.value);      // live: rewrites the CSS variables
+        P.previewAp(key, input.value); // live: rewrites the CSS variables
         if (hexInput) hexInput.value = input.value;
         document.querySelectorAll(swatchSelector).forEach((n) => {
           n.style.background = input.value;
         });
       };
-      input.onchange = () => { commit(input.value); render(el); };
+      input.onchange = () => {
+        commit(input.value);
+        render(el);
+      };
       if (hexInput) {
         hexInput.onchange = () => {
           const v = hexInput.value.trim();
-          if (!/^#[0-9a-f]{6}$/i.test(v)) { hexInput.value = P.ap(key); return; }
+          if (!/^#[0-9a-f]{6}$/i.test(v)) {
+            hexInput.value = P.ap(key);
+            return;
+          }
           commit(v);
           render(el);
         };
       }
     };
     bindColor('#bg-color', '#bg-hex', 'bgCustom', '.sw__chip--custom');
-    bindColor('#accent-color', '#accent-hex', 'accentCustom', '.sw--accent[data-val="custom"] .sw__dot');
+    bindColor(
+      '#accent-color',
+      '#accent-hex',
+      'accentCustom',
+      '.sw--accent[data-val="custom"] .sw__dot',
+    );
 
     const resetLook = el.querySelector('#studio-reset-look');
     if (resetLook) {
@@ -352,7 +377,10 @@
       const item = P.MODULES[mod].items.find((x) => x.key === key);
       const input = wrap.querySelector('.stepper__input');
       const set = (v) => {
-        const clamped = Math.min(item.max, Math.max(item.min, Math.round(Number(v) / item.step) * item.step));
+        const clamped = Math.min(
+          item.max,
+          Math.max(item.min, Math.round(Number(v) / item.step) * item.step),
+        );
         P.setMod(mod, key, clamped);
         input.value = clamped;
       };
@@ -381,13 +409,15 @@
     const resetAll = el.querySelector('#studio-reset-all');
     if (resetAll) {
       resetAll.onclick = () => {
-        window.UI.confirm(t('studio.resetAll'), t('studio.resetAllHint'), t('common.confirm')).then((ok) => {
-          if (!ok) return;
-          P.resetAppearance();
-          P.resetModules();
-          render(el);
-          window.UI.toast(t('studio.resetDone'));
-        });
+        window.UI.confirm(t('studio.resetAll'), t('studio.resetAllHint'), t('common.confirm')).then(
+          (ok) => {
+            if (!ok) return;
+            P.resetAppearance();
+            P.resetModules();
+            render(el);
+            window.UI.toast(t('studio.resetDone'));
+          },
+        );
       };
     }
   }
@@ -403,7 +433,9 @@
     status: 'live',
     phase: 2,
     capabilities: [],
-    mount(el) { render(el); },
+    mount(el) {
+      render(el);
+    },
     unmount() {},
   });
 })();

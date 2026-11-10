@@ -24,7 +24,8 @@
     return g.builtinKey ? window.t(g.builtinKey) : g.text;
   }
 
-  function weeklyProgress() {    const s = window.Store.data.settings;
+  function weeklyProgress() {
+    const s = window.Store.data.settings;
     const week = window.Store.weekStats();
     const done = week.reduce((sum, d) => sum + d.focusMin, 0);
     return { done, target: s.weeklyGoalMin || 150 };
@@ -32,9 +33,12 @@
 
   function moodRow(active) {
     const moods = ['calm', 'good', 'focus', 'tired', 'heavy'];
-    return moods.map((m) =>
-      `<button class="dot ${active === m ? 'is-active' : ''}" data-mood="${m}" title="${window.t('home.mood.' + m)}"><span></span></button>`
-    ).join('');
+    return moods
+      .map(
+        (m) =>
+          `<button class="dot ${active === m ? 'is-active' : ''}" data-mood="${m}" title="${window.t('home.mood.' + m)}"><span></span></button>`,
+      )
+      .join('');
   }
 
   const view = {
@@ -53,7 +57,6 @@
       const pct = Math.min(100, Math.round((wp.done / wp.target) * 100));
 
       const goals = data.goals.slice(0, 5);
-      const doneCount = goals.filter((g) => g.done).length;
 
       const dateLine = window.UI.fmtHeaderDate(new Date());
 
@@ -95,12 +98,16 @@
           <button class="linkbtn" data-module="hub">${t('home.explore', { n: window.Catalog.entries.length })}</button>
         </div>
         <div class="modules">
-          ${homeCards().map((m) => `
+          ${homeCards()
+            .map(
+              (m) => `
             <button class="module" data-module="${m.id}">
               <span class="module__ic ${TONES[m.id] ? 'module__ic--' + TONES[m.id] : ''}">${window.UI.icon(m.icon, 19)}</span>
               <span class="module__name">${t('module.' + m.id)}</span>
               <span class="module__desc">${t('module.' + m.id + 'Desc', { n: due })}</span>
-            </button>`).join('')}
+            </button>`,
+            )
+            .join('')}
         </div>
 
         <div class="grid-2" style="margin-top:16px">
@@ -122,12 +129,20 @@
               </div>
               <div class="goal-progress"><div class="goal-progress__fill" style="width:${pct}%"></div></div>
               <div style="margin-top:14px">
-                ${goals.length ? goals.map((g) => `
+                ${
+                  goals.length
+                    ? goals
+                        .map(
+                          (g) => `
                   <div class="goal-row ${g.done ? 'is-done' : ''}">
                     <button class="goal-check ${g.done ? 'is-done' : ''}" data-goal="${g.id}">${window.UI.icon('check', 12)}</button>
                     <span class="goal-text">${escapeHtml(goalText(g))}</span>
                     <button class="icon-btn" data-goal-del="${g.id}" style="width:24px;height:24px">${window.UI.icon('close', 13)}</button>
-                  </div>`).join('') : `<p class="card__hint" style="padding:6px 0">${t('home.goals')} · ${t('common.empty')}</p>`}
+                  </div>`,
+                        )
+                        .join('')
+                    : `<p class="card__hint" style="padding:6px 0">${t('home.goals')} · ${t('common.empty')}</p>`
+                }
                 <div class="goal-row">
                   <span class="goal-check" style="border-style:dashed;color:var(--ink-3)">${window.UI.icon('plus', 11)}</span>
                   <input class="input" id="goal-input" style="border:none;background:transparent;padding:4px 0;height:28px"
@@ -141,20 +156,30 @@
                 <span class="card__title">${t('home.reviewNext')}</span>
                 <button class="linkbtn" data-module="study">${t('nav.study')}</button>
               </div>
-              ${due > 0 ? `
+              ${
+                due > 0
+                  ? `
                 <div class="mini-list">
-                  ${data.decks.filter((d) => S.dueCards(d).length).slice(0, 2).map((d) => `
+                  ${data.decks
+                    .filter((d) => S.dueCards(d).length)
+                    .slice(0, 2)
+                    .map(
+                      (d) => `
                     <div class="mini-row">
                       <span class="badge-dot"></span>
                       <span class="mini-row__title">${escapeHtml(S.deckTitle(d))}</span>
                       <span class="mini-row__meta">${t('study.due', { n: S.dueCards(d).length })}</span>
                       <button class="btn btn--sm btn--soft" data-review="${d.id}">${t('study.review')}</button>
-                    </div>`).join('')}
-                </div>` : `
+                    </div>`,
+                    )
+                    .join('')}
+                </div>`
+                  : `
                 <div class="empty-state" style="padding:18px 8px">
                   <strong>${t('home.noDue')}</strong>
                   <p>${t('home.noDueHint')}</p>
-                </div>`}
+                </div>`
+              }
             </div>
           </div>
         </div>
@@ -162,7 +187,9 @@
 
       /* ------------------------------- wiring ------------------------------ */
 
-      el.querySelector('[data-act="focus"]').addEventListener('click', () => window.App.go('focus', { start: true }));
+      el.querySelector('[data-act="focus"]').addEventListener('click', () =>
+        window.App.go('focus', { start: true }),
+      );
       el.querySelector('[data-act="continue"]').addEventListener('click', () => {
         const deck = window.Store.data.decks.find((d) => window.Store.dueCards(d).length);
         if (deck) window.App.go('study', { mode: 'review', deckId: deck.id });
@@ -179,7 +206,9 @@
         });
       });
       el.querySelectorAll('[data-review]').forEach((b) => {
-        b.addEventListener('click', () => window.App.go('study', { mode: 'review', deckId: b.dataset.review }));
+        b.addEventListener('click', () =>
+          window.App.go('study', { mode: 'review', deckId: b.dataset.review }),
+        );
       });
 
       // journal autosave
@@ -194,7 +223,9 @@
           window.Store.touch();
           window.Store.save();
           state.textContent = window.t('common.saved');
-          setTimeout(() => { if (state.textContent === window.t('common.saved')) state.textContent = ''; }, 1600);
+          setTimeout(() => {
+            if (state.textContent === window.t('common.saved')) state.textContent = '';
+          }, 1600);
         }, 500);
       });
 
@@ -205,27 +236,41 @@
           window.Store.data.moods[todayKey] = next;
           window.Store.touch();
           window.Store.save();
-          el.querySelectorAll('[data-mood]').forEach((x) => x.classList.toggle('is-active', x.dataset.mood === next));
+          el.querySelectorAll('[data-mood]').forEach((x) =>
+            x.classList.toggle('is-active', x.dataset.mood === next),
+          );
         });
       });
 
       el.querySelectorAll('[data-goal]').forEach((b) => {
         b.addEventListener('click', () => {
           const g = window.Store.data.goals.find((x) => x.id === b.dataset.goal);
-          if (g) { g.done = !g.done; window.Store.save(); window.App.render(); }
+          if (g) {
+            g.done = !g.done;
+            window.Store.save();
+            window.App.render();
+          }
         });
       });
       el.querySelectorAll('[data-goal-del]').forEach((b) => {
         b.addEventListener('click', () => {
           const list = window.Store.data.goals;
           const i = list.findIndex((x) => x.id === b.dataset.goalDel);
-          if (i >= 0) { list.splice(i, 1); window.Store.save(); window.App.render(); }
+          if (i >= 0) {
+            list.splice(i, 1);
+            window.Store.save();
+            window.App.render();
+          }
         });
       });
       const gi = el.querySelector('#goal-input');
       gi.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || !gi.value.trim()) return;
-        window.Store.data.goals.push({ id: window.Store.uid(), text: gi.value.trim(), done: false });
+        window.Store.data.goals.push({
+          id: window.Store.uid(),
+          text: gi.value.trim(),
+          done: false,
+        });
         gi.value = '';
         window.Store.save();
         window.UI.toast(window.t('toast.goalAdded'));
@@ -244,6 +289,8 @@
     status: 'live',
     phase: 1,
     capabilities: [],
-    mount(el, ctx) { view.render(el, ctx.params); },
+    mount(el, ctx) {
+      view.render(el, ctx.params);
+    },
   });
 })();

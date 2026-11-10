@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================
-rem  Luma Study - one click launcher
+rem  BAIStudy - one click launcher
 rem  Double click this file (or the desktop shortcut) to start.
 rem ============================================================
 setlocal
@@ -15,14 +15,14 @@ set "ICON=%~dp0assets\img\icon.ico"
 if not exist "%ELECTRON_EXE%" goto INSTALL
 
 rem Extra args are forwarded to Electron, e.g.
-rem     "Start Luma Study.bat" --remote-debugging-port=9223
+rem     "Start BAIStudy.bat" --remote-debugging-port=9223
 :LAUNCH
 start "" "%ELECTRON_EXE%" "%CD%" %*
 exit /b 0
 
 :INSTALL
 echo.
-echo  Luma Study: Electron runtime not found in node_modules.
+echo  BAIStudy: Electron runtime not found in node_modules.
 echo  Running "npm install" once, this may take a few minutes...
 echo.
 call npm install --no-audit --no-fund

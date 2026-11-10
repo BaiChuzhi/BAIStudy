@@ -1,4 +1,4 @@
-# 更新日志 · Luma Study
+# 更新日志 · BAIStudy
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
@@ -11,6 +11,38 @@
 
 - 单测套件与 CI 门禁（QA 负责）
 - 存储版本化迁移与存档容错契约（架构师 / 后端负责）
+
+---
+
+## [2.1.0] - 2026-11-10
+
+### 改名：Luma Study → BAIStudy
+
+项目名与同名项目冲突，对外品牌整体换成 **BAIStudy**；内部数据格式与模块契约保持不动。
+
+- 界面与文档全量改名：窗口标题、侧边栏、引导页、i18n 双语词条、README、品牌规范、构建产物
+- `package.json`：`name` → `baistudy`、`productName` → `BAIStudy`、`author` → `BaiChuzhi`
+- `electron-builder.yml`：`appId` → `com.baistudy.app`；安装包 → `baistudy-2.1.0-Setup.exe`
+- 启动脚本改名：`Start BAIStudy.bat` / `Start BAIStudy (debug).bat`（脚本仍用 `%~dp0` 自定位）
+- 快捷方式脚本改为生成 `BAIStudy.lnk`
+- **存档迁移**：`userData` 从 `%APPDATA%\Luma Study` 变为 `%APPDATA%\BAIStudy`，
+  首次启动自动搬迁 `luma-data.json` 与轮转备份，新目录已有存档则跳过
+- 有意保留：`window.Luma` / `window.luma` 命名空间、`luma-data.json` 文件名、`luma.study.v1` 键
+  （数据格式与模块契约，改名只会制造迁移风险）
+
+### 新 Logo
+
+- 图标改为「藏青圆角砖 + 金色幼苗」，字标为几何无衬线 **BAIStudy**
+- `tools/build-brand.js` 改为面向无水印源图：去掉 `fillPlane` 回填、去掉"竖版剥离 STUDY 行"的步骤
+- 重新导出 9 档 PNG、`.ico`（16–256）、横版 / 竖版组合
+- 吉祥物素材 `mascot-luma*.png` → `mascot-sprout*.png`
+
+### 可选 MySQL 镜像
+
+- 新增 `main/db/`：连接池、DPAPI 加密配置、按序迁移、整份存档事务同步
+- 设置页新增「数据」卡片：测试连接 / 保存并建表 / 自动同步 / 立即同步 / 从数据库恢复
+- 库 `bai_study`，表前缀 `bai_`；密码错 / 服务未起 / 库不存在分别报错
+- `npm run test:db` 端到端连通测试（另建 `bai_test`，不碰正式库）
 
 ---
 
@@ -30,7 +62,7 @@
 - lockfile 的 `resolved` 指向官方 `registry.npmjs.org`；
   国内开发者本地 `npm ci` 仍走 npmmirror（npm 的 `replace-registry-host=npmjs` 自动替换）
 - 新增 `.gitattributes`：仓库统一 LF，`*.bat` / `*.cmd` 强制 CRLF
-  （`cmd.exe` 解析 LF 结尾的 batch 标签会出错，`Start Luma Study.bat` 依赖这个）
+  （`cmd.exe` 解析 LF 结尾的 batch 标签会出错，`Start BAIStudy.bat` 依赖这个）
 - 完善 `.gitignore`：补齐 `release/`、`test/shots/`、密钥文件、编辑器配置
 
 **打包与分发**

@@ -20,15 +20,13 @@
       card.interval = 0;
       card.dueAt = Date.now() + 10 * 60 * 1000; // back in 10 minutes
     } else if (g === 'good') {
-      card.interval = card.interval > 0
-        ? Math.min(180, Math.round(card.interval * (card.ease || 2.5)))
-        : 1;
+      card.interval =
+        card.interval > 0 ? Math.min(180, Math.round(card.interval * (card.ease || 2.5))) : 1;
       card.dueAt = Date.now() + card.interval * DAY;
     } else {
       card.ease = Math.min(3.2, (card.ease || 2.5) + 0.15);
-      card.interval = card.interval > 0
-        ? Math.min(365, Math.round(card.interval * (card.ease + 0.8)))
-        : 3;
+      card.interval =
+        card.interval > 0 ? Math.min(365, Math.round(card.interval * (card.ease + 0.8))) : 3;
       card.dueAt = Date.now() + card.interval * DAY;
     }
     return card;

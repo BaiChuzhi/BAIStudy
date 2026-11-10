@@ -314,7 +314,7 @@
 
         <div class="lb__stage">
           <header class="lb-top">
-            <span class="lb-top__brand">${CREST}<span class="lb-top__name">LUMA</span></span>
+            <span class="lb-top__brand">${CREST}<span class="lb-top__name">BAISTUDY</span></span>
             <span class="lb-top__spacer"></span>
             <div class="lb-tools">
               <button class="lb-tool" data-tool="settings" aria-label="${esc(t('lobby.tool.settings'))}">

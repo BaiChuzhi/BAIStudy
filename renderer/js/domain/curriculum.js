@@ -26,9 +26,9 @@
   /* ------------------------------- storage -------------------------------- */
 
   const DEFAULTS = {
-    courses: [],   // { id, title, source, createdAt, lessons: [lesson] }
-    notes: {},     // lessonId -> [{ id, at, text, createdAt }]
-    sessions: [],  // live classroom session logs
+    courses: [], // { id, title, source, createdAt, lessons: [lesson] }
+    notes: {}, // lessonId -> [{ id, at, text, createdAt }]
+    sessions: [], // live classroom session logs
     confusions: [], // contrast pairs collected by the 对比辨析 drill
   };
 
@@ -58,7 +58,7 @@
 
   /** One note row: a missing field is filled, an existing one is kept. */
   function migrateNote(note, index) {
-    const src = (note && typeof note === 'object' && !Array.isArray(note)) ? note : {};
+    const src = note && typeof note === 'object' && !Array.isArray(note) ? note : {};
     const out = Object.assign({}, NOTE, src);
     if (!src.id) out.id = legacyId('note', index, src);
     if (typeof src.text !== 'string') out.text = '';
@@ -69,7 +69,7 @@
 
   /** One lesson: the steps and checkpoints are lists, the rest is scalar. */
   function migrateLesson(lesson, index) {
-    const src = (lesson && typeof lesson === 'object' && !Array.isArray(lesson)) ? lesson : {};
+    const src = lesson && typeof lesson === 'object' && !Array.isArray(lesson) ? lesson : {};
     const out = Object.assign({}, LESSON, src);
     if (!src.id) out.id = legacyId('lesson', index, src);
     if (typeof src.title !== 'string') out.title = 'Untitled';
@@ -82,7 +82,7 @@
 
   /** One course and the lessons inside it. */
   function migrateCourse(course, index) {
-    const src = (course && typeof course === 'object' && !Array.isArray(course)) ? course : {};
+    const src = course && typeof course === 'object' && !Array.isArray(course) ? course : {};
     const out = Object.assign({}, COURSE, src);
     if (!src.id) out.id = legacyId('course', index, src);
     if (typeof src.title !== 'string') out.title = 'Untitled course';
@@ -98,21 +98,22 @@
    * own — the top level version decides whether this runs at all.
    */
   function migrate(c) {
-    const src = (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
+    const src = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
     const out = Object.assign({}, src);
     out.courses = (Array.isArray(src.courses) ? src.courses : []).map(migrateCourse);
     const notes = {};
-    const rawNotes = (src.notes && typeof src.notes === 'object' && !Array.isArray(src.notes)) ? src.notes : {};
+    const rawNotes =
+      src.notes && typeof src.notes === 'object' && !Array.isArray(src.notes) ? src.notes : {};
     Object.keys(rawNotes).forEach((lessonId) => {
       const list = rawNotes[lessonId];
       // a note list may have been written as a single note
-      const rows = Array.isArray(list) ? list : (list && typeof list === 'object' ? [list] : []);
+      const rows = Array.isArray(list) ? list : list && typeof list === 'object' ? [list] : [];
       notes[lessonId] = rows.map(migrateNote);
     });
     out.notes = notes;
     out.sessions = Array.isArray(src.sessions) ? src.sessions.slice() : [];
     out.confusions = Array.isArray(src.confusions) ? src.confusions.slice() : [];
-    delete out.version;   // the top level version is the only truth
+    delete out.version; // the top level version is the only truth
     return out;
   }
 
@@ -134,7 +135,7 @@
     const notes = {};
     Object.keys(c.notes).forEach((lessonId) => {
       const list = c.notes[lessonId];
-      const rows = Array.isArray(list) ? list : (list && typeof list === 'object' ? [list] : []);
+      const rows = Array.isArray(list) ? list : list && typeof list === 'object' ? [list] : [];
       notes[lessonId] = rows.map(migrateNote);
     });
     c.notes = notes;
@@ -143,11 +144,16 @@
 
   /* ------------------------------- helpers -------------------------------- */
 
-  const norm = (s) => String(s == null ? '' : s).trim().toLowerCase();
+  const norm = (s) =>
+    String(s == null ? '' : s)
+      .trim()
+      .toLowerCase();
 
   /** First sentence of a text block, used as the meaning behind a term. */
   function firstSentence(text, max) {
-    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    const clean = String(text || '')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!clean) return '';
     const m = clean.match(/^[^.!?。！？]*[.!?。！？]?/);
     const out = (m ? m[0] : clean).trim();
@@ -164,7 +170,8 @@
   function parse(text, filename) {
     const name = String(filename || 'material.md');
     const lower = name.toLowerCase();
-    if (lower.endsWith('.csv') || lower.endsWith('.tsv')) return parseTable(text, lower.endsWith('.tsv'));
+    if (lower.endsWith('.csv') || lower.endsWith('.tsv'))
+      return parseTable(text, lower.endsWith('.tsv'));
     if (lower.endsWith('.json')) return parseJson(text);
     return parseMarkdown(text, name);
   }
@@ -198,9 +205,16 @@
       if (!line) continue;
 
       const q = line.match(/^(?:Q[:：]|问[:：])\s*(.+)$/i);
-      if (q) { current = current || { title: 'Q&A', body: [], steps: [] }; qa.push({ q: q[1].trim(), a: '' }); continue; }
+      if (q) {
+        current = current || { title: 'Q&A', body: [], steps: [] };
+        qa.push({ q: q[1].trim(), a: '' });
+        continue;
+      }
       const a = line.match(/^(?:A[:：]|答[:：])\s*(.+)$/i);
-      if (a && qa.length) { qa[qa.length - 1].a = a[1].trim(); continue; }
+      if (a && qa.length) {
+        qa[qa.length - 1].a = a[1].trim();
+        continue;
+      }
 
       if (!current) current = { title: '', body: [], steps: [] };
       const bullet = line.match(/^[-*•]\s+(.*)$/);
@@ -218,7 +232,11 @@
         while ((m = re.exec(b))) {
           const term = m[1].trim();
           if (!term || term.length > 40) continue;
-          terms.push({ front: term, back: firstSentence(b.replace(/\*\*[^*\n]{1,40}\*\*/g, '').trim(), 70), source: l.title });
+          terms.push({
+            front: term,
+            back: firstSentence(b.replace(/\*\*[^*\n]{1,40}\*\*/g, '').trim(), 70),
+            source: l.title,
+          });
         }
       });
     });
@@ -235,16 +253,22 @@
 
   /** CSV / TSV → cards. */
   function parseTable(text, isTsv) {
-    const rows = String(text || '').split(/\r?\n/).filter((l) => l.trim());
+    const rows = String(text || '')
+      .split(/\r?\n/)
+      .filter((l) => l.trim());
     const sep = isTsv ? '\t' : ',';
     const split = (line) => line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
-    if (!rows.length) return { kind: 'table', title: 'Imported table', lessons: [], terms: [], qa: [], cards: [] };
+    if (!rows.length)
+      return { kind: 'table', title: 'Imported table', lessons: [], terms: [], qa: [], cards: [] };
 
     const head = split(rows[0]).map((h) => h.toLowerCase());
-    const hasHeader = head.some((h) => /^(front|term|word|词|正面)$/.test(h))
-      && head.some((h) => /^(back|meaning|definition|释义|背面)$/.test(h));
+    const hasHeader =
+      head.some((h) => /^(front|term|word|词|正面)$/.test(h)) &&
+      head.some((h) => /^(back|meaning|definition|释义|背面)$/.test(h));
     const frontIdx = hasHeader ? head.findIndex((h) => /^(front|term|word|词|正面)$/.test(h)) : 0;
-    const backIdx = hasHeader ? head.findIndex((h) => /^(back|meaning|definition|释义|背面)$/.test(h)) : 1;
+    const backIdx = hasHeader
+      ? head.findIndex((h) => /^(back|meaning|definition|释义|背面)$/.test(h))
+      : 1;
     const deckIdx = hasHeader ? head.findIndex((h) => /^(deck|group|卡组|分类)$/.test(h)) : -1;
 
     const cards = [];
@@ -276,30 +300,54 @@
     try {
       data = JSON.parse(text);
     } catch (err) {
-      return { kind: 'json', error: 'invalid json', title: 'Invalid JSON', lessons: [], terms: [], qa: [], cards: [] };
+      return {
+        kind: 'json',
+        error: 'invalid json',
+        title: 'Invalid JSON',
+        lessons: [],
+        terms: [],
+        qa: [],
+        cards: [],
+      };
     }
     const list = Array.isArray(data) ? data : null;
     const obj = !list && typeof data === 'object' ? data : null;
 
-    const cardsOf = (arr) => (arr || [])
-      .map((x) => {
-        if (typeof x === 'string') return null;
-        if (!x) return null;
-        const front = x.front || x.term || x.word || x.q || '';
-        const back = x.back || x.meaning || x.definition || x.a || '';
-        if (!front) return null;
-        return { front: String(front), back: String(back), deck: x.deck || x.group || '' };
-      })
-      .filter(Boolean);
+    const cardsOf = (arr) =>
+      (arr || [])
+        .map((x) => {
+          if (typeof x === 'string') return null;
+          if (!x) return null;
+          const front = x.front || x.term || x.word || x.q || '';
+          const back = x.back || x.meaning || x.definition || x.a || '';
+          if (!front) return null;
+          return { front: String(front), back: String(back), deck: x.deck || x.group || '' };
+        })
+        .filter(Boolean);
 
     if (list) {
       const cards = cardsOf(list);
-      if (cards.length) return { kind: 'json', title: 'Imported JSON', lessons: [], terms: [], qa: [], cards: dedupeTerms(cards) };
+      if (cards.length)
+        return {
+          kind: 'json',
+          title: 'Imported JSON',
+          lessons: [],
+          terms: [],
+          qa: [],
+          cards: dedupeTerms(cards),
+        };
     }
     if (obj) {
       if (Array.isArray(obj.cards)) {
         const cards = cardsOf(obj.cards);
-        return { kind: 'json', title: obj.title || 'Imported JSON', lessons: [], terms: [], qa: [], cards: dedupeTerms(cards) };
+        return {
+          kind: 'json',
+          title: obj.title || 'Imported JSON',
+          lessons: [],
+          terms: [],
+          qa: [],
+          cards: dedupeTerms(cards),
+        };
       }
       if (Array.isArray(obj.lessons)) {
         const lessons = obj.lessons.map((l) => ({
@@ -307,18 +355,41 @@
           body: l.body || l.text || '',
           steps: Array.isArray(l.steps) ? l.steps.map(String) : [],
         }));
-        return { kind: 'json', title: obj.title || 'Imported course', lessons, terms: [], qa: [], cards: [] };
+        return {
+          kind: 'json',
+          title: obj.title || 'Imported course',
+          lessons,
+          terms: [],
+          qa: [],
+          cards: [],
+        };
       }
       if (obj.title || obj.steps) {
         return {
           kind: 'json',
           title: obj.title || 'Imported lesson',
-          lessons: [{ title: obj.title || 'Imported lesson', body: obj.body || obj.text || '', steps: (obj.steps || []).map(String) }],
-          terms: [], qa: [], cards: [],
+          lessons: [
+            {
+              title: obj.title || 'Imported lesson',
+              body: obj.body || obj.text || '',
+              steps: (obj.steps || []).map(String),
+            },
+          ],
+          terms: [],
+          qa: [],
+          cards: [],
         };
       }
     }
-    return { kind: 'json', error: 'unrecognised shape', title: 'Unrecognised JSON', lessons: [], terms: [], qa: [], cards: [] };
+    return {
+      kind: 'json',
+      error: 'unrecognised shape',
+      title: 'Unrecognised JSON',
+      lessons: [],
+      terms: [],
+      qa: [],
+      cards: [],
+    };
   }
 
   function dedupeTerms(list) {
@@ -352,7 +423,8 @@
     }));
 
     const total = terms.length + cards.length;
-    const duplicates = terms.filter((t) => t.duplicate).length + cards.filter((c) => c.duplicate).length;
+    const duplicates =
+      terms.filter((t) => t.duplicate).length + cards.filter((c) => c.duplicate).length;
 
     return {
       title: parsed.title,
@@ -403,15 +475,25 @@
 
       incoming.forEach((item) => {
         const key = norm(item.front);
-        if (!item.front || !item.back) { report.skipped += 1; return; }
-        if (known.has(key)) { report.skipped += 1; return; }
+        if (!item.front || !item.back) {
+          report.skipped += 1;
+          return;
+        }
+        if (known.has(key)) {
+          report.skipped += 1;
+          return;
+        }
         known.add(key);
         deck.cards.push({
           id: S.uid(),
           front: item.front,
           back: item.back,
-          ease: 2.5, interval: 0, dueAt: Date.now() - 1000,
-          reps: 0, lapses: 0, lastReview: null,
+          ease: 2.5,
+          interval: 0,
+          dueAt: Date.now() - 1000,
+          reps: 0,
+          lapses: 0,
+          lastReview: null,
         });
         report.cards += 1;
       });
@@ -447,8 +529,12 @@
   /* -------------------------------- courses ------------------------------- */
 
   const courses = {
-    list() { return ensure().courses; },
-    get(id) { return ensure().courses.find((c) => c.id === id) || null; },
+    list() {
+      return ensure().courses;
+    },
+    get(id) {
+      return ensure().courses.find((c) => c.id === id) || null;
+    },
     /** Create a course from scratch (used by the lesson player and the demo builder). */
     create({ title, source, lessons }) {
       const c = ensure();
@@ -457,14 +543,19 @@
         title: title || 'Untitled course',
         source: source || 'local',
         createdAt: now(),
-        lessons: (lessons || []).map((l) => Object.assign({
-          id: uid(),
-          title: 'Untitled',
-          body: '',
-          steps: [],
-          checkpoints: [],
-          progress: 0,
-        }, l)),
+        lessons: (lessons || []).map((l) =>
+          Object.assign(
+            {
+              id: uid(),
+              title: 'Untitled',
+              body: '',
+              steps: [],
+              checkpoints: [],
+              progress: 0,
+            },
+            l,
+          ),
+        ),
       };
       c.courses.unshift(course);
       save();
@@ -474,12 +565,19 @@
     remove(id) {
       const c = ensure();
       const i = c.courses.findIndex((x) => x.id === id);
-      if (i >= 0) { c.courses.splice(i, 1); save(); }
+      if (i >= 0) {
+        c.courses.splice(i, 1);
+        save();
+      }
     },
     /** Every lesson across every course, newest first. */
     lessons() {
       const out = [];
-      ensure().courses.forEach((c) => c.lessons.forEach((l) => out.push(Object.assign({ courseId: c.id, courseTitle: c.title }, l))));
+      ensure().courses.forEach((c) =>
+        c.lessons.forEach((l) =>
+          out.push(Object.assign({ courseId: c.id, courseTitle: c.title }, l)),
+        ),
+      );
       return out;
     },
     lesson(id) {
@@ -503,11 +601,18 @@
   /* --------------------------------- notes -------------------------------- */
 
   const notes = {
-    for(lessonId) { return (ensure().notes[lessonId] || []).slice(); },
+    for(lessonId) {
+      return (ensure().notes[lessonId] || []).slice();
+    },
     add(lessonId, note) {
       const c = ensure();
       if (!c.notes[lessonId]) c.notes[lessonId] = [];
-      const row = { id: uid(), at: note.at || 0, text: String(note.text || '').slice(0, 400), createdAt: now() };
+      const row = {
+        id: uid(),
+        at: note.at || 0,
+        text: String(note.text || '').slice(0, 400),
+        createdAt: now(),
+      };
       c.notes[lessonId].push(row);
       save();
       return row;
@@ -516,7 +621,10 @@
       const list = ensure().notes[lessonId];
       if (!list) return;
       const i = list.findIndex((n) => n.id === id);
-      if (i >= 0) { list.splice(i, 1); save(); }
+      if (i >= 0) {
+        list.splice(i, 1);
+        save();
+      }
     },
   };
 
@@ -532,10 +640,14 @@
       return {
         filename: `${slug(title)}.json`,
         mime: 'application/json',
-        content: JSON.stringify({
-          title,
-          cards: deck.cards.map((c) => ({ front: c.front, back: c.back })),
-        }, null, 2),
+        content: JSON.stringify(
+          {
+            title,
+            cards: deck.cards.map((c) => ({ front: c.front, back: c.back })),
+          },
+          null,
+          2,
+        ),
       };
     }
     if (fmt === 'markdown') {
@@ -558,7 +670,11 @@
       l.steps.forEach((s) => lines.push(`- ${s}`));
       if (l.steps.length) lines.push('');
     });
-    return { filename: `${slug(course.title)}.md`, mime: 'text/markdown', content: lines.join('\n') };
+    return {
+      filename: `${slug(course.title)}.md`,
+      mime: 'text/markdown',
+      content: lines.join('\n'),
+    };
   }
 
   function csvCell(value) {
@@ -567,16 +683,23 @@
   }
 
   function slug(s) {
-    return String(s || 'export').toLowerCase()
-      .replace(/[^a-z0-9一-龥]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'export';
+    return (
+      String(s || 'export')
+        .toLowerCase()
+        .replace(/[^a-z0-9一-龥]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || 'export'
+    );
   }
 
   /* ------------------------------- sessions ------------------------------- */
 
   const sessions = {
-    list() { return ensure().sessions.slice().sort((a, b) => b.startedAt - a.startedAt); },
+    list() {
+      return ensure()
+        .sessions.slice()
+        .sort((a, b) => b.startedAt - a.startedAt);
+    },
     record(session) {
       const c = ensure();
       const row = Object.assign({ id: uid(), startedAt: now() }, session);
@@ -590,7 +713,9 @@
   /* ----------------------------- confusions ------------------------------- */
 
   const confusions = {
-    list() { return ensure().confusions.slice(); },
+    list() {
+      return ensure().confusions.slice();
+    },
     remember(pair) {
       const c = ensure();
       const key = [pair.a, pair.b].sort().join('|');
@@ -610,14 +735,25 @@
     remove(id) {
       const c = ensure();
       const i = c.confusions.findIndex((x) => x.id === id);
-      if (i >= 0) { c.confusions.splice(i, 1); save(); }
+      if (i >= 0) {
+        c.confusions.splice(i, 1);
+        save();
+      }
     },
   };
 
   window.Curriculum = {
-    ensure, migrate, parse, preview, commit, confusions,
-    courses, notes, sessions,
-    exportDeck, exportCourse,
+    ensure,
+    migrate,
+    parse,
+    preview,
+    commit,
+    confusions,
+    courses,
+    notes,
+    sessions,
+    exportDeck,
+    exportCourse,
     helpers: { norm, firstSentence, slug },
   };
 })();

@@ -19,7 +19,8 @@
 
   const SCENES = [
     {
-      id: 'cafe', icon: 'bulb',
+      id: 'cafe',
+      icon: 'bulb',
       zh: { name: '咖啡店', setting: '靠窗的位置，你在点单。' },
       en: { name: 'Café', setting: 'A table by the window. You are ordering.' },
       lines: [
@@ -30,7 +31,8 @@
       ],
     },
     {
-      id: 'airport', icon: 'globe',
+      id: 'airport',
+      icon: 'globe',
       zh: { name: '机场', setting: '边检柜台，队伍在你身后。' },
       en: { name: 'Airport', setting: 'At the border desk, a queue behind you.' },
       lines: [
@@ -41,7 +43,8 @@
       ],
     },
     {
-      id: 'interview', icon: 'users',
+      id: 'interview',
+      icon: 'users',
       zh: { name: '面试', setting: '会议室的第二十分钟。' },
       en: { name: 'Interview', setting: 'Minute twenty in the meeting room.' },
       lines: [
@@ -52,7 +55,8 @@
       ],
     },
     {
-      id: 'clinic', icon: 'heartShield',
+      id: 'clinic',
+      icon: 'heartShield',
       zh: { name: '诊所', setting: '诊室，医生在写病历。' },
       en: { name: 'Clinic', setting: 'The consulting room. The doctor is taking notes.' },
       lines: [
@@ -65,16 +69,16 @@
   ];
 
   const st = {
-    phase: 'pick',       // pick | run | done
+    phase: 'pick', // pick | run | done
     sceneId: '',
     deckId: 'all',
     cards: [],
     index: 0,
     correct: 0,
-    step: 'ask',         // ask | feedback
+    step: 'ask', // ask | feedback
     lastRight: false,
     lastAnswer: '',
-    results: [],         // [{ cardId, right }]
+    results: [], // [{ cardId, right }]
   };
 
   const pick = (obj) => (window.I18N.lang === 'zh' ? obj.zh : obj.en);
@@ -82,7 +86,9 @@
   /* ------------------------------- helpers -------------------------------- */
 
   function norm(s) {
-    return String(s || '').trim().toLowerCase()
+    return String(s || '')
+      .trim()
+      .toLowerCase()
       .replace(/[.,!?;:'"`’“”。，！？；：]/g, '')
       .replace(/\s+/g, ' ');
   }
@@ -97,7 +103,7 @@
         dp[i][j] = Math.min(
           dp[i - 1][j] + 1,
           dp[i][j - 1] + 1,
-          dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+          dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
         );
       }
     }
@@ -111,9 +117,10 @@
   }
 
   function poolFor(deckId) {
-    const decks = deckId === 'all'
-      ? window.Store.data.decks
-      : window.Store.data.decks.filter((d) => d.id === deckId);
+    const decks =
+      deckId === 'all'
+        ? window.Store.data.decks
+        : window.Store.data.decks.filter((d) => d.id === deckId);
     return window.Quiz.poolFrom(decks);
   }
 
@@ -139,8 +146,12 @@
           <span class="setup-row__label">${t('scen.deck')}</span>
           <div class="chips" id="scen-deck">
             <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('scen.allDecks')}</button>
-            ${S.data.decks.map((d) => `
-              <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`).join('')}
+            ${S.data.decks
+              .map(
+                (d) => `
+              <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
+              )
+              .join('')}
           </div>
         </div>
 
@@ -175,15 +186,21 @@
               <span class="card__title">${t('scen.recent')}</span>
               <span class="card__hint">${runs.length ? '' : t('scen.noRuns')}</span>
             </div>
-            ${runs.length ? runs.map((r) => {
-              const scene = SCENES.find((s) => s.id === r.sceneId);
-              return `<div class="scen-run">
+            ${
+              runs.length
+                ? runs
+                    .map((r) => {
+                      const scene = SCENES.find((s) => s.id === r.sceneId);
+                      return `<div class="scen-run">
                   <span>${esc(scene ? pick(scene).name : r.sceneId)}</span>
                   <span class="card__hint">${r.correct}/${r.total}</span>
                   <span class="pill ${r.accuracy >= 80 ? 'is-live' : ''}">${r.accuracy}%</span>
                   <span class="card__hint">${window.UI.fmtDate(new Date(r.at), { month: 'short', day: 'numeric' })}</span>
                 </div>`;
-            }).join('') : `<p class="card__hint">${t('scen.noRunsHint')}</p>`}
+                    })
+                    .join('')
+                : `<p class="card__hint">${t('scen.noRunsHint')}</p>`
+            }
           </div>
         </div>
       </section>`;
@@ -200,11 +217,21 @@
       b.onclick = () => {
         const scene = SCENES.find((s) => s.id === b.dataset.scene);
         const pool = poolFor(st.deckId);
-        if (pool.length < 3) { window.UI.toast(t('scen.notEnough')); return; }
+        if (pool.length < 3) {
+          window.UI.toast(t('scen.notEnough'));
+          return;
+        }
         const cards = window.Quiz.shuffle(pool.slice()).slice(0, scene.lines.length);
         Object.assign(st, {
-          phase: 'run', sceneId: scene.id, cards, index: 0, correct: 0,
-          step: 'ask', lastRight: false, lastAnswer: '', results: [],
+          phase: 'run',
+          sceneId: scene.id,
+          cards,
+          index: 0,
+          correct: 0,
+          step: 'ask',
+          lastRight: false,
+          lastAnswer: '',
+          results: [],
         });
         render(el);
       };
@@ -217,7 +244,10 @@
     const scene = SCENES.find((s) => s.id === st.sceneId);
     const meta = pick(scene);
     const card = st.cards[st.index];
-    if (!card) { finish(el); return; }
+    if (!card) {
+      finish(el);
+      return;
+    }
     const line = pick(scene.lines[st.index]);
 
     el.innerHTML = `
@@ -237,14 +267,17 @@
             <span class="scen-bubble__text">${esc(line)}</span>
           </div>
 
-          ${st.step === 'feedback' ? `
+          ${
+            st.step === 'feedback'
+              ? `
             <div class="scen-bubble scen-bubble--you ${st.lastRight ? 'is-right' : 'is-wrong'}">
               <span class="scen-bubble__who">${t('scen.you')}</span>
               <span class="scen-bubble__text">${esc(st.lastAnswer || '—')}</span>
             </div>
             <div class="scen-feedback ${st.lastRight ? 'is-right' : 'is-wrong'}">
               ${st.lastRight ? icon('check', 15) + ' ' + t('scen.right') : icon('close', 15) + ' ' + t('scen.wrong', { a: card.front })}
-            </div>` : `
+            </div>`
+              : `
             <div class="scen-task">
               <span class="scen-task__label">${t('scen.sayIt')}</span>
               <span class="scen-task__meaning">${esc(card.back)}</span>
@@ -255,7 +288,8 @@
                 placeholder="${t('scen.typePlaceholder')}" />
               <button class="btn btn--primary" id="scen-submit">${t('scen.say')} ${icon('arrowRight', 14)}</button>
             </div>
-            <button class="linkbtn" id="scen-skip">${t('scen.skip')}</button>`}
+            <button class="linkbtn" id="scen-skip">${t('scen.skip')}</button>`
+          }
         </div>
 
         <div class="scen-progress">
@@ -264,20 +298,33 @@
         <p class="card__hint" style="text-align:center;margin-top:10px">${t('scen.frameNote')}</p>
       </section>`;
 
-    el.querySelector('#scen-quit').onclick = () => { st.phase = 'pick'; render(el); };
+    el.querySelector('#scen-quit').onclick = () => {
+      st.phase = 'pick';
+      render(el);
+    };
 
     if (st.step === 'feedback') {
       const advance = () => {
         st.index += 1;
         st.step = 'ask';
-        if (st.index >= st.cards.length) { finish(el); return; }
+        if (st.index >= st.cards.length) {
+          finish(el);
+          return;
+        }
         render(el);
       };
       const tmr = setTimeout(advance, st.lastRight ? 750 : 1500);
       const host = el.querySelector('.scen-stage');
-      host.onclick = () => { clearTimeout(tmr); advance(); };
+      host.onclick = () => {
+        clearTimeout(tmr);
+        advance();
+      };
       document.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clearTimeout(tmr); advance(); }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          clearTimeout(tmr);
+          advance();
+        }
       };
       return;
     }
@@ -285,7 +332,9 @@
     const input = el.querySelector('#scen-answer');
     if (input) {
       input.focus();
-      input.onkeydown = (e) => { if (e.key === 'Enter') submit(el); };
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') submit(el);
+      };
     }
     el.querySelector('#scen-submit').onclick = () => submit(el);
     el.querySelector('#scen-skip').onclick = () => grade(el, false, '');
@@ -297,8 +346,9 @@
     const value = input.value;
     const card = st.cards[st.index];
     const strict = window.Prefs.mod('scenario', 'strict') === true;
-    const ok = norm(value) === norm(card.front)
-      || (!strict && norm(card.front).length > 4 && dist(norm(value), norm(card.front)) <= 1);
+    const ok =
+      norm(value) === norm(card.front) ||
+      (!strict && norm(card.front).length > 4 && dist(norm(value), norm(card.front)) <= 1);
     grade(el, ok, value.trim());
   }
 
@@ -320,7 +370,10 @@
   function finish(el) {
     if (st.phase !== 'done') {
       window.Programs.scenario.record({
-        sceneId: st.sceneId, deckId: st.deckId, correct: st.correct, total: st.cards.length,
+        sceneId: st.sceneId,
+        deckId: st.deckId,
+        correct: st.correct,
+        total: st.cards.length,
       });
       st.phase = 'done';
       window.chime && window.chime();
@@ -348,15 +401,17 @@
           <div class="scen-done__score">${accuracy}<small>%</small></div>
           <div class="mastery-track" style="height:8px"><div class="mastery-fill" style="width:${accuracy}%"></div></div>
           <div class="scen-transcript">
-            ${st.cards.map((c, i) => {
-              const r = st.results[i];
-              const right = r && r.right;
-              return `<div class="scen-transcript__row ${right ? 'is-right' : 'is-wrong'}">
+            ${st.cards
+              .map((c, i) => {
+                const r = st.results[i];
+                const right = r && r.right;
+                return `<div class="scen-transcript__row ${right ? 'is-right' : 'is-wrong'}">
                   <span class="scen-transcript__i">${right ? icon('check', 12) : icon('close', 12)}</span>
                   <span class="scen-transcript__front">${esc(c.front)}</span>
                   <span class="card__hint">${esc(c.back)}</span>
                 </div>`;
-            }).join('')}
+              })
+              .join('')}
           </div>
           <p class="card__hint">${t('scen.doneHint')}</p>
           <div class="boot-report__actions">
@@ -372,7 +427,10 @@
       const card = el.querySelector(`[data-scene="${st.sceneId}"]`);
       if (card) card.click();
     };
-    el.querySelector('#scen-list').onclick = () => { st.phase = 'pick'; render(el); };
+    el.querySelector('#scen-list').onclick = () => {
+      st.phase = 'pick';
+      render(el);
+    };
   }
 
   /* --------------------------------- entry -------------------------------- */
@@ -393,7 +451,10 @@
     status: 'live',
     phase: 2,
     capabilities: ['scenario'],
-    mount(el) { st.phase = 'pick'; render(el); },
+    mount(el) {
+      st.phase = 'pick';
+      render(el);
+    },
     unmount() {
       document.onkeydown = null;
       st.phase = 'pick';
