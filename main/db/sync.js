@@ -144,7 +144,10 @@ async function push(data, meta) {
   // append another identical snapshot — the auto-sync would otherwise grow the
   // table by one row every minute.
   try {
-    const prevRows = await p.query(
+    // NB: `p.query` is the mysql2 pool (returns [rows, fields]); the wrapper in
+    // pool.js is what unwraps it. Using the wrong one silently compared the
+    // checksum against a fields array, so "nothing changed" never matched.
+    const prevRows = await pool.query(
       'SELECT checksum FROM bai_snapshots WHERE device_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
       [device],
     );

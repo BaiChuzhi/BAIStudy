@@ -82,7 +82,7 @@
             autocomplete: 'current-password',
             placeholder: s.hasPassword ? window.t('db.passwordKept') : '',
           })}
-          ${field('db-database', window.t('db.database'), s.database, { placeholder: 'luma_study' })}
+          ${field('db-database', window.t('db.database'), s.database, { placeholder: 'bai_study' })}
         </div>
         <div class="db-form__actions">
           <button class="btn btn--soft btn--sm" data-db="test">${window.t('db.test')}</button>
