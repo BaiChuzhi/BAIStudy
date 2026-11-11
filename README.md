@@ -52,7 +52,8 @@ npm start
 | 学习卡片 + 间隔重复 | 可用 | Study |
 | **微学习 / 短格式学习** | 可用 | Micro：3 / 5 / 10 分钟自评快刷 |
 | **碎片化学习** | 可用 | Micro（同一引擎，任何一分钟都能推进一张卡） |
-| **游戏化学习** | 可用 | Play：词语花园 2.0，18 关 × 3 模式 |
+| **游戏化学习** | 可用 | 游戏大厅 → 词语花园 2.0，18 关 × 3 模式 |
+| **内置课程库** | 可用 | Courses：数据结构 / 计算机组成原理 / 操作系统 / 计算机网络 |
 | 锁机专注 | 可用 | Focus：1–240 分钟，可暂停其它播放 |
 | **AI 学伴** | 内测 | Companion：由真实学习数据生成今日计划 |
 | **按需学习** | 内测 | Companion：想到什么就检索什么，答案带出处卡片 |
@@ -188,7 +189,8 @@ renderer/js/
   domain/    store.js  srs.js  quiz.js  programs.js  prefs.js  curriculum.js
              持久化 · 调度 · 出题 · 项目型状态 · 外观偏好 · 课程/讲义
   catalog.js                                   能力目录（纯数据，唯一"产品真相"）
-  modules/   25 个模块：10 个主界面（nav）+ 14 个隐藏项目（hidden，从 Hub 进入）+ 1 个设置页脚（footer）
+  content/    courses/*.js                     四门内置课程（纯数据：章节 + 内容块）
+  modules/   26 个模块：10 个主界面（nav）+ 15 个隐藏项目（hidden，从 Hub / 大厅进入）+ 1 个设置页脚（footer）
   app.js                                       外壳：路由、导航、主题、语言、引导
 ```
 
@@ -234,7 +236,7 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 | 改了 | 没改（有意保留） |
 | --- | --- |
-| 窗口标题、侧边栏、引导页、i18n 全部文案 | 内核命名空间 `window.Luma`（25 个模块的注册契约） |
+| 窗口标题、侧边栏、引导页、i18n 全部文案 | 内核命名空间 `window.Luma`（26 个模块的注册契约） |
 | `package.json` name `baistudy` / productName / appId `com.baistudy.app` | IPC 桥 `window.luma`（`preload.js` + 契约文档） |
 | 安装包产物 `baistudy-<ver>-Setup.exe`、快捷方式名 | 存档文件名 `luma-data.json`（**重命名等于让用户丢档**） |
 | 用户数据目录 `%APPDATA%\BAIStudy` | localStorage 键 `luma.study.v1`（浏览器模式的兜底） |
@@ -243,6 +245,35 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 内部标识不动是刻意的：它们是数据格式与模块契约的一部分，改名只会制造迁移风险，
 对"和别人重名"这件事没有任何帮助。旧目录 `%APPDATA%\Luma Study` 里的存档会在
 首次启动时自动搬到新目录（只搬 JSON 存档，不搬 Chromium 缓存），见"数据"一节。
+
+---
+
+## 内置课程库（侧边栏「课程 / Courses」）
+
+四门计算机基础课，按章阅读：**数据结构**（6 章）、**计算机组成原理**（5 章）、
+**操作系统**（6 章）、**计算机网络**（5 章）—— 22 章、286 个内容块、66 段可运行代码。
+
+内容不是 UI 文案，走的是 `catalog.js` 那条先例：**纯数据 + 由模块渲染**。
+一门课一个文件放在 `renderer/js/content/courses/`，规范见
+**[docs/courses-content-schema.md](docs/courses-content-schema.md)**。
+
+| 读的地方 | 做法 |
+| --- | --- |
+| 书库 | 四张卡，卡片左侧一道课程强调色，标章数 / 学时 / 代码段数；读过之后顶部出现「继续：操作系统 · 调度」 |
+| 目录 | 左侧固定栏，六章一眼看完，读过的一章序号会变色，滚正文时目录不动 |
+| 正文 | **17.5px / 1.85 行高**（紧凑模式也有 17px），行宽约 68ch，一屏不超过 35 个汉字 |
+| 强调 | 三级：`**术语**` 加粗染强调色、`==结论==` 强调色 + 2px 粗下划线、`` `代码` `` 浅底等宽 |
+| 代码 | 自带四语言（JS / Python / C / SQL）tokenizer，注释斜体、字符串绿、数字赭、关键字染强调色；顶栏标语言 + 复制 |
+| 提示 | `key` / `warn` / `tip` 三种旁注，左图标 + 底色，不打断正文节奏 |
+| 章末 | 「本章带走」虚线卡 3 条结论 + 上一章 / 下一章翻页 |
+
+**浅色 / 深色是两套配色而不是一个滤镜**：每门课的强调色在浅色下是深色墨水
+（如 indigo `#45578f`），在深色下换成同色系高亮（`#a8baf3`），代码块底色、
+下划线、表格表头、目录选中态全部跟着 `[data-theme]` 走。切换主题时不需要重渲染。
+
+**和 MySQL 的关系**：阅读永远读本地打包的内容（服务器挂了照样能看），
+MySQL 里那份是**镜像**，由 `npm run seed:courses` 写入，供查询/导出/将来做全文检索。
+两份同源——脚本读的就是渲染层那几个文件，不会漂移。
 
 ---
 
@@ -268,9 +299,13 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 一张沉浸式的入口大厅：进去后侧边栏让位给大厅自己的竖栏，六张金框卡把散落的练习收在一个屏里。
 
+**词语花园从这里进**：它原来占一个侧边栏位置（`nav.play`），现在那个位置给了「课程」，
+游戏本身改成 `surface: 'hidden'`——大厅的第一张卡就是它，路由 `play` 不变，
+所以旧的书签式跳转和 `e2e-game` 都不受影响。
+
 | 卡片 | 去哪（模块 id） | 卡面数字 |
 | --- | --- | --- |
-| 词语花园 | `play`（词语花园，18 关 / 无限 / 每日） | 历史最高分 |
+| 词语花园 | `play`（不再占侧边栏，只从这里进） | 历史最高分 |
 | 记忆卡片 | `study`（复习模式，带 `deckId` 直达） | 今日到期张数 |
 | 听写训练 | `dictation` | 今日已复习张数 |
 | 情境对话 | `scenario` | 今日练习次数 |
@@ -330,6 +365,7 @@ renderer/
   index.html                应用外壳 + 脚本装配顺序
   css/app.css               设计系统：色板、圆角、浅/深色、各模块样式
   css/lobby-hall.css        游戏大厅：金框九宫格、三态、流式布局（类名全 `lb-*`）
+  css/courses.css           课程阅读：书库卡片、目录、正文排版、代码块（类名全 `co-*`）
   js/core/kernel.js         模块注册表 / 事件总线 / 唯一转义实现
   js/core/i18n.js           中英词条（默认 en）
   js/core/ui.js             图标、toast、modal、时间格式化
@@ -340,7 +376,9 @@ renderer/
   js/domain/prefs.js        外观 + 各模式默认值的 schema 与 CSS token 推导
   js/domain/curriculum.js   讲义解析/预览/写入、课程、课时、笔记、课堂记录、易混本
   js/catalog.js             27 项能力目录（双语 + 状态 + 阶段 + 计划）
-  js/modules/*/index.js     25 个功能模块，各自带 manifest
+  js/content/courses/*.js   四门内置课程：一门一个文件，章节 + 内容块（见 docs/courses-content-schema.md）
+  js/modules/*/index.js     26 个功能模块，各自带 manifest
+  js/modules/courses/index.js └ 课程（id `courses`）：书库网格 + 章节阅读器
   js/modules/lobby/index.js └ 游戏大厅（id `lobby`）：6 张入口卡、通用弹窗、吉祥物
   js/app.js                 路由 / 导航 / 主题 / 语言 / 引导
 assets/lobby/               大厅素材：bg_lobby / card_frame / btn_frame / mascot（webm + 海报）
@@ -350,9 +388,10 @@ assets/img/wallpaper-glass.jpg  内置背景图（去水印后 1600×899，105 K
 assets/img/frame-select.png     选中态高亮框（245×103，白底已反解为透明）
 tools/lib/png.js            PNG 编解码与像素操作（唯一实现）
 tools/build-brand.js        品牌导出：抠圆角砖/去水印/多尺寸/ICO（日间 + 夜间两套）
+tools/seed-courses.js       把内置课程写进 MySQL 镜像（幂等，可反复跑）
 tools/prepare-assets.js     插画去水印
 docs/                       ARCHITECTURE.md · BRAND.md
-test/                       smoke + 7 个 e2e
+test/                       smoke + 10 个 e2e + 单测
 ```
 
 ---
@@ -390,6 +429,24 @@ test/                       smoke + 7 个 e2e
 结构（库 `bai_study`，表前缀 `bai_`）：`bai_devices` `bai_snapshots` `bai_sync_runs`
 `bai_decks` `bai_cards` `bai_focus_sessions` `bai_daily` `bai_schema_migrations`。
 只把值得在 Navicat 里直接查的东西拆成表，其余整份 JSON 进 `bai_snapshots`，恢复时无损。
+
+课程是**内容**不是用户数据，所以单独两张表、不带 `device_id`、也不进快照：
+
+| 表 | 一行是什么 | 关键列 |
+| --- | --- | --- |
+| `bai_courses` | 一门课 | `id` `title` `level` `icon` `accent` `hours` `chapter_count` `block_count` `checksum` |
+| `bai_course_chapters` | 一章 | `(course_id, id)` `ordinal` `title` `intro` `blocks`(JSON) `takeaways`(JSON) `checksum` |
+
+`blocks` 存 JSON 而不是拆成第三范式：渲染层消费的就是「有序的判别式块数组」，
+拆成行只会多一个 join 并丢掉顺序，而顺序正是它存在的理由。
+
+```bash
+# 建库/建号（首次）：BAI_DB_ADMIN_PASSWORD=… BAI_DB_PASSWORD=… node tools/init-db.js
+npm run seed:courses            # 读 BAI_DB_* 环境变量，幂等：内容没变就一行不写
+```
+
+`seed-courses.js` 顺带执行 `002_courses.sql`（`CREATE TABLE IF NOT EXISTS`，与迁移互不冲突），
+并把打包内容里已经删掉的课程 / 章节从库里清掉，不留幽灵行。
 
 首次建库（用管理员账号跑一次，之后应用用低权限账号即可）：
 

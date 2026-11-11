@@ -28,7 +28,7 @@
 ┌──────────────────────────────────────────────────────────┐
 │ shell      app.js          路由 / 侧边导航 / 主题 / 语言 / 引导 │
 ├──────────────────────────────────────────────────────────┤
-│ modules    home hub study micro focus play companion …    │  24 个功能模块
+│ modules    home hub study courses micro focus …           │  26 个功能模块
 ├──────────────────────────────────────────────────────────┤
 │ catalog.js                 能力目录（纯数据，不含 UI）        │
 ├──────────────────────────────────────────────────────────┤
@@ -105,8 +105,8 @@ window.Luma.define({
 | `hub` | learn | live | — | 能力地图：分类 + 状态筛选、搜索、路线图弹窗 |
 | `study` | learn | live | `study` | 卡片组 CRUD、间隔重复复习 |
 | `micro` | learn | live | `micro`、`fragmented` | 3/5/10 分钟自评快刷 |
+| `courses` | learn | live | — | 内置课程库：书库网格 + 章节阅读器（内容在 `js/content/courses/`） |
 | `focus` | practice | live | — | 锁机专注（主进程权威计时） |
-| `play` | practice | live | `game` | 词语花园 2.0 |
 | `companion` | practice | beta | `ai-companion`、`ondemand` | 规则版学伴：今日计划 + 检索 |
 | `stats` | reflect | live | — | 专注、掌握度、战绩 |
 | `settings` | system | live | — | 语言、主题、背景、数据 |
@@ -124,8 +124,9 @@ window.Luma.define({
 | `competency` | reflect | `competency` | 技能 ↔ 卡组映射、等级、雷达图 | 等级 = 掌握度分档，不靠自评 |
 | `scenario` | practice | `scenario` | 四个情境脚本，按释义**写出**单词 | 生产型练习，与 Micro 的识别型互补 |
 | `media` | learn | `media` | 系统语音播客 + 自动翻页卡片影像 | 离线 TTS；卸载即取消朗读 |
+| `play` | practice | `game` | 词语花园 2.0（侧边栏位置让给课程后，只从游戏大厅第一张卡进入） | 关卡数据写死，卡池只读用户自己的卡片组 |
 
-这九个模块不占导航位——它们共用 `practice` / `learn` / `reflect` 三个分组，
+这十个模块不占导航位——它们共用 `practice` / `learn` / `reflect` 三个分组，
 但从 Hub 的能力卡片进入，避免侧边栏堆满。`surface: 'hidden'` 就是这条边界。
 
 ### 个性化（`studio`，进导航）

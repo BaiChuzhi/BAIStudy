@@ -1,0 +1,767 @@
+/* ============================================================
+   courses — the built-in reading library
+   ------------------------------------------------------------
+   This screen is about reading, not scanning, so it deliberately
+   steps out of the app's 14px shell: body copy is 17.5px with 1.85
+   leading, the measure is capped near 68ch, and the table of contents
+   stays put while the chapter scrolls.
+
+   Emphasis is a three-level scale, all driven by the course accent:
+     .co-strong  accent + 600 weight   (term beats the sentence)
+     .co-mark    accent + 2px underline (the thing to memorise)
+     .co-k       accent on a soft plate (inline code)
+
+   Every token below is overridden for [data-theme='dark'] — the accent
+   has to get *lighter*, not darker, or it disappears on the dark plate.
+   ============================================================ */
+
+/* ---- accent palettes: one per course, readable on both plates ---- */
+
+[data-accent='indigo'] {
+  --co: #45578f;
+  --co-soft: #eaedf8;
+  --co-line: #c6cfe8;
+}
+
+[data-accent='jade'] {
+  --co: #3c7a62;
+  --co-soft: #e4f0ea;
+  --co-line: #bcd9cb;
+}
+
+[data-accent='amber'] {
+  --co: #9a6d24;
+  --co-soft: #f7eeda;
+  --co-line: #e3cfa5;
+}
+
+[data-accent='rose'] {
+  --co: #9c5265;
+  --co-soft: #f7e7ea;
+  --co-line: #e3c2c9;
+}
+
+[data-theme='dark'] [data-accent='indigo'] {
+  --co: #a8baf3;
+  --co-soft: rgba(116, 141, 214, 0.16);
+  --co-line: rgba(168, 186, 243, 0.3);
+}
+
+[data-theme='dark'] [data-accent='jade'] {
+  --co: #8dcfb2;
+  --co-soft: rgba(96, 168, 136, 0.16);
+  --co-line: rgba(141, 207, 178, 0.28);
+}
+
+[data-theme='dark'] [data-accent='amber'] {
+  --co: #e2bd7d;
+  --co-soft: rgba(190, 148, 84, 0.17);
+  --co-line: rgba(226, 189, 125, 0.28);
+}
+
+[data-theme='dark'] [data-accent='rose'] {
+  --co: #e7a8b6;
+  --co-soft: rgba(190, 106, 126, 0.17);
+  --co-line: rgba(231, 168, 182, 0.28);
+}
+
+/* ---- library grid ---- */
+
+.co-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 16px;
+}
+
+.co-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 20px 18px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 0.22s var(--ease),
+    box-shadow 0.22s var(--ease),
+    border-color 0.22s var(--ease);
+}
+
+.co-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: var(--r-md) 0 0 var(--r-md);
+  background: var(--co);
+  opacity: 0.75;
+}
+
+.co-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--co-line);
+  box-shadow: var(--shadow-md);
+}
+
+.co-card:active {
+  transform: translateY(0);
+}
+
+.co-card__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--co-soft);
+  color: var(--co);
+  margin-bottom: 6px;
+}
+
+.co-card__level {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--co);
+  background: var(--co-soft);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.co-card__title {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.co-card__sub {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.co-card__tag {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  line-height: 1.65;
+  margin-top: 2px;
+}
+
+.co-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+}
+
+.co-resume {
+  max-width: 46%;
+  height: auto;
+  padding: 7px 12px;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+}
+
+/* ---- reader shell: sticky toc + article ---- */
+
+.co-shell {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 30px;
+  align-items: start;
+  padding-top: 6px;
+}
+
+.co-toc {
+  position: sticky;
+  top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.co-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  padding: 4px 2px;
+  border-radius: 6px;
+  transition: color 0.18s var(--ease);
+}
+
+.co-back:hover {
+  color: var(--co);
+}
+
+.co-toc__head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.co-toc__course {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.co-toc__count {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.co-toc__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.co-toc__item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 9px;
+  text-align: left;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+  transition:
+    background 0.18s var(--ease),
+    color 0.18s var(--ease);
+}
+
+.co-toc__item:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.co-toc__num {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.co-toc__item.is-seen .co-toc__num {
+  color: var(--co);
+}
+
+.co-toc__item.is-active {
+  background: var(--co-soft);
+  color: var(--co);
+  font-weight: 600;
+}
+
+.co-toc__item.is-active .co-toc__num {
+  color: var(--co);
+}
+
+/* ---- article ---- */
+
+.co-article {
+  min-width: 0;
+  max-width: 68ch;
+  padding-bottom: 40px;
+}
+
+.co-article__head {
+  padding-bottom: 20px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--line);
+}
+
+.co-kicker {
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--co);
+  margin-bottom: 10px;
+}
+
+.co-article__title {
+  font-size: 27px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.co-lead {
+  margin-top: 12px;
+  font-size: 15.5px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+
+.co-body p {
+  margin: 0 0 18px;
+  font-size: 17.5px;
+  line-height: 1.85;
+  color: var(--ink);
+}
+
+.co-h {
+  margin: 34px 0 12px;
+  font-size: 20.5px;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+}
+
+.co-h::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 15px;
+  margin-right: 9px;
+  border-radius: 2px;
+  background: var(--co);
+  vertical-align: -2px;
+}
+
+/* three-level emphasis */
+
+.co-strong {
+  font-weight: 650;
+  color: var(--co);
+}
+
+.co-mark {
+  background: none;
+  color: var(--co);
+  font-weight: 600;
+  border-bottom: 2px solid var(--co);
+  padding-bottom: 1px;
+}
+
+.co-k {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 0.9em;
+  color: var(--co);
+  background: var(--co-soft);
+  border-radius: 5px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+/* ---- lists ---- */
+
+.co-list {
+  margin: 0 0 18px;
+  padding-left: 22px;
+  font-size: 17px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+
+.co-list li {
+  margin-bottom: 6px;
+}
+
+.co-list li::marker {
+  color: var(--co);
+}
+
+.co-list--ol li::marker {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
+}
+
+/* ---- code ---- */
+
+.co-code {
+  margin: 22px 0;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--co);
+  border-radius: 13px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.co-code__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-3);
+}
+
+.co-code__lang {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--co);
+  font-weight: 600;
+}
+
+.co-code__title {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.co-copy {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition:
+    color 0.18s var(--ease),
+    border-color 0.18s var(--ease);
+}
+
+.co-copy:hover {
+  color: var(--co);
+  border-color: var(--co-line);
+}
+
+.co-pre {
+  margin: 0;
+  padding: 15px 16px 16px;
+  overflow-x: auto;
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 12.5px;
+  line-height: 1.72;
+  tab-size: 2;
+  color: var(--ink);
+  /* the longest snippets are wider than the reading column — a visible thin
+     scrollbar is the affordance that says "there is more to the right". */
+  scrollbar-width: thin;
+}
+
+.co-pre::-webkit-scrollbar {
+  height: 8px;
+}
+
+.co-pre::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+
+.co-pre code {
+  font: inherit;
+}
+
+.co-tk-c {
+  color: #8a8d93;
+  font-style: italic;
+}
+
+.co-tk-s {
+  color: #4a7a5f;
+}
+
+.co-tk-n {
+  color: #9a6b2f;
+}
+
+.co-tk-k {
+  color: #45578f;
+  font-weight: 600;
+}
+
+[data-theme='dark'] .co-pre {
+  color: #e6e5e0;
+}
+
+[data-theme='dark'] .co-tk-c {
+  color: #7b7f88;
+}
+
+[data-theme='dark'] .co-tk-s {
+  color: #8fc7a6;
+}
+
+[data-theme='dark'] .co-tk-n {
+  color: #dcb27a;
+}
+
+[data-theme='dark'] .co-tk-k {
+  color: #a8baf3;
+}
+
+/* ---- notes ---- */
+
+.co-note {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  margin: 22px 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--co-soft);
+  border: 1px solid var(--co-line);
+}
+
+.co-note p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.75;
+  color: var(--ink);
+}
+
+.co-note__mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--co);
+  border: 1px solid var(--co-line);
+  background: var(--surface);
+  margin-top: 2px;
+}
+
+.co-note__title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--co);
+  margin-bottom: 4px;
+}
+
+.co-note--warn {
+  background: var(--bad-bg);
+  border-color: transparent;
+}
+
+.co-note--warn .co-note__title,
+.co-note--warn .co-note__mark {
+  color: var(--bad-ink);
+}
+
+.co-note--warn .co-note__mark {
+  border-color: transparent;
+}
+
+.co-note--tip {
+  background: var(--sage-soft);
+  border-color: transparent;
+}
+
+.co-note--tip .co-note__title,
+.co-note--tip .co-note__mark {
+  color: var(--sage-deep);
+}
+
+.co-note--tip .co-note__mark {
+  border-color: transparent;
+}
+
+/* ---- table ---- */
+
+.co-table {
+  margin: 22px 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.co-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.co-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  color: var(--ink-2);
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.co-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+.co-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* ---- takeaways ---- */
+
+.co-takeaways {
+  margin: 34px 0 8px;
+  padding: 18px 20px;
+  border: 1px dashed var(--co-line);
+  border-radius: 13px;
+  background: var(--co-soft);
+}
+
+.co-takeaways__title {
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--co);
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+
+.co-takeaways ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.co-takeaways li {
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+
+.co-takeaways li::marker {
+  color: var(--co);
+}
+
+/* ---- pager ---- */
+
+.co-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 30px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.co-pager__btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 47%;
+  padding: 11px 15px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  text-align: left;
+  background: var(--surface);
+  transition:
+    border-color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+
+.co-pager__btn:hover {
+  border-color: var(--co-line);
+  transform: translateY(-1px);
+}
+
+.co-pager__btn--next {
+  margin-left: auto;
+  text-align: right;
+  align-items: flex-end;
+}
+
+.co-pager__dir {
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.co-pager__title {
+  font-size: 13.5px;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+/* ---- layout adaptations ---- */
+
+@media (max-width: 940px) {
+  .co-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .co-toc {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .co-toc__head {
+    display: none;
+  }
+
+  .co-toc__list {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+
+  .co-toc__item {
+    width: auto;
+    grid-template-columns: auto auto;
+    white-space: nowrap;
+    border: 1px solid var(--line);
+  }
+
+  .co-article {
+    max-width: none;
+  }
+}
+
+/* Density is a preference about chrome, not about reading: body copy keeps its
+   size here and only the title and code step down, so compact mode does not undo
+   the whole reason for opening a chapter. */
+[data-density='compact'] .co-body p,
+[data-density='compact'] .co-list {
+  font-size: 17px;
+  line-height: 1.8;
+}
+
+[data-density='compact'] .co-article__title {
+  font-size: 25px;
+}
+
+[data-density='compact'] .co-h {
+  font-size: 19.5px;
+}
+
+[data-density='compact'] .co-pre {
+  font-size: 12.5px;
+  line-height: 1.68;
+}

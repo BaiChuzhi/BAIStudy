@@ -103,8 +103,8 @@ app.whenReady().then(async () => {
         .join(','),
     );
     check(
-      '25 modules in total, 10 in the nav',
-      reg.modules === 25 && reg.nav === 10,
+      '26 modules in total, 10 in the nav',
+      reg.modules === 26 && reg.nav === 10,
       `modules=${reg.modules} nav=${reg.nav}`,
     );
     check('catalog grew to 27 capabilities', reg.catalog.total === 27, JSON.stringify(reg.catalog));

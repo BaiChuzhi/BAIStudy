@@ -2287,15 +2287,19 @@
   }
 
   /* ------------------------------ manifest ------------------------------- */
+  // `surface: 'hidden'` on purpose: the game is reached through the Game Lobby
+  // card, not from the rail. The rail slot it used to hold now belongs to
+  // Courses; keeping a second, unlabelled doorway here would just be a
+  // duplicate entrance to the same screen.
   window.Luma.define({
     id: 'play',
     group: 'practice',
-    surface: 'nav',
+    surface: 'hidden',
     icon: 'leaf',
     order: 20,
     status: 'live',
     phase: 1,
-    homeCard: true,
+    homeCard: false,
     capabilities: ['game'],
     mount(el, ctx) {
       view.render(el, ctx.params);

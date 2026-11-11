@@ -108,6 +108,7 @@ app.whenReady().then(async () => {
       'micro',
       'focus',
       'play',
+      'courses',
       'companion',
       'stats',
       'settings',
@@ -127,7 +128,7 @@ app.whenReady().then(async () => {
       'dictation',
       'contrast',
     ];
-    check('kernel registers 25 modules', reg.ids.length === 25 && !reg.dup, reg.ids.join(','));
+    check('kernel registers 26 modules', reg.ids.length === 26 && !reg.dup, reg.ids.join(','));
     check(
       'registry ids match the contract',
       expectIds.every((id) => reg.ids.includes(id)),

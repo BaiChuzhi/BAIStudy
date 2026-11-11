@@ -19,6 +19,7 @@
     "dev": "electron . --dev",
     "brand": "node tools/build-brand.js",
     "assets": "node tools/prepare-assets.js",
+    "seed:courses": "node tools/seed-courses.js",
     "test:ui": "electron test/smoke.js",
     "test:focus": "electron test/e2e-focus.js",
     "test:features": "electron test/e2e-features.js",
