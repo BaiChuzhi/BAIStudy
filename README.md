@@ -203,18 +203,24 @@ renderer/js/
 
 ## 品牌
 
-App 图标与字标由**图像生成**产出（藏青砖 + 金色幼苗 / 几何字标 "BAIStudy"），
-经纯 Node 管线去角标、抠白底、归一化后导出 9 档尺寸与 `.ico`。
+App 图标与字标由**图像生成**产出（圆角砖 + "BAi" 压在书页上 + 一朵玫瑰 / 几何字标 "BAIStudy"），
+经纯 Node 管线抠砖、去水印、归一化后导出 9 档尺寸与 `.ico`。
+
+图标是**一对**：日间（暖白→浅蓝玻璃砖）与夜间（深藏青砖）是两幅画，不是一张加滤镜。
+运行中跟随应用主题切换 —— 侧边栏与欢迎卡片的 `<img>` 换 `src`，任务栏/Alt-Tab
+由主进程换窗口图标；桌面快捷方式与安装包只认一份 `.ico`，用日间那套。
 
 | 元素 | 尺寸 | 用在哪 |
 | --- | --- | --- |
-| `assets/brand/png/icon-16/24/32/48/64/128/256/512/1024.png` | 16²–1024² | 标题栏、侧边栏、欢迎页、关于页 |
-| `assets/img/icon.ico` | 16–256（PNG in ICO） | 窗口 / 任务栏 / 快捷方式 |
+| `assets/brand/png/icon-16/24/32/48/64/128/256/512/1024.png` | 16²–1024² | 日间：标题栏、侧边栏、欢迎页、关于页 |
+| `assets/brand/png/icon-night-16…1024.png` | 16²–1024² | 夜间，与上一行一一对应 |
+| `assets/img/icon.ico` / `icon-night.ico` | 16–256（PNG in ICO） | 窗口 / 任务栏 / 快捷方式 |
 | `assets/brand/png/lockup.png` | 963×273 | 字标：README、文档头图 |
 | `assets/brand/png/lockup-stacked.png` | 720×508 | 竖版：欢迎卡片、Hub 页头 |
 
-主色：Tile Navy `#0E1A2F` → `#1A2B45`（图标砖），Seedling Gold `#D4AF37`（幼苗，唯一强调色），
-字标深藏青 `#1B2438`。深色主题下字标需要提亮（已内置 CSS）。
+主色：Tile Cream `#F9F5F2` → Tile Sky `#BDDAF8`（日间砖），Tile Navy `#122F5A` → `#2B4C78`（夜间砖），
+Book Blue `#5698D9`（书页），Rose Blush `#E3B8BA`（玫瑰，全图唯一暖色），字标深藏青 `#1B2438`。
+深色主题下字标需要提亮（已内置 CSS）。
 
 规范、最小尺寸、禁止事项、重新生成与提示词：**[docs/BRAND.md](docs/BRAND.md)**
 
@@ -338,12 +344,12 @@ renderer/
   js/modules/lobby/index.js └ 游戏大厅（id `lobby`）：6 张入口卡、通用弹窗、吉祥物
   js/app.js                 路由 / 导航 / 主题 / 语言 / 引导
 assets/lobby/               大厅素材：bg_lobby / card_frame / btn_frame / mascot（webm + 海报）
-assets/brand/png/           图标 9 档 + 横版/竖版组合
+assets/brand/png/           图标 9 档 × 日/夜 + 横版/竖版组合
 assets/img/                 插画、关卡背景、icon.ico、生成原图（_brand/）
 assets/img/wallpaper-glass.jpg  内置背景图（去水印后 1600×899，105 KB）
 assets/img/frame-select.png     选中态高亮框（245×103，白底已反解为透明）
 tools/lib/png.js            PNG 编解码与像素操作（唯一实现）
-tools/build-brand.js        品牌导出：去角标/抠底/多尺寸/ICO
+tools/build-brand.js        品牌导出：抠圆角砖/去水印/多尺寸/ICO（日间 + 夜间两套）
 tools/prepare-assets.js     插画去水印
 docs/                       ARCHITECTURE.md · BRAND.md
 test/                       smoke + 7 个 e2e

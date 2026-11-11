@@ -1021,6 +1021,25 @@ ipcMain.on('win:close', () => {
 });
 ipcMain.handle('win:is-maximized', () => Boolean(win && !win.isDestroyed() && win.isMaximized()));
 
+/**
+ * The window icon follows the app theme.
+ *
+ * The window is frameless, so the picture the user sees in the title bar is
+ * drawn by the renderer — but the taskbar and Alt-Tab still take the icon from
+ * the window, and a pale tile sitting in a dark taskbar reads as a glitch. The
+ * renderer sends the resolved theme here after every `Prefs.apply()`; both
+ * files ship with the app, so this is a path swap, not an encode.
+ */
+ipcMain.on('win:icon', (_e, dark) => {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.setIcon(path.join(__dirname, 'assets', 'img', dark ? 'icon-night.ico' : 'icon.ico'));
+  } catch (err) {
+    // an icon is decoration: never let it take the window down
+    console.warn('win:icon', err.message);
+  }
+});
+
 ipcMain.handle('focus:start', (_e, payload) =>
   focus.start(
     payload && payload.minutes,

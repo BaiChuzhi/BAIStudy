@@ -12,6 +12,22 @@
 - 单测套件与 CI 门禁（QA 负责）
 - 存储版本化迁移与存档容错契约（架构师 / 后端负责）
 
+### 图标换成「一本书 + 一支笔 + 一朵玫瑰」，并拆成日间 / 夜间两套
+
+- 新图标：圆角玻璃砖，**"BAi"** 压在摊开的书页上，右下角一朵粉玫瑰；日间为暖白→浅蓝，
+  夜间为深藏青砖 + 白字 —— **两幅画**，不是一张加滤镜
+- `tools/build-brand.js` 重写图标段：改用**几何遮罩**（砖自己的圆角矩形 + 抗锯齿）抠图，
+  不再 `keyWhite` —— 日间砖本身就接近纸白，抠白底会把砖一起吃掉；边缘颜色取内侧 2px，
+  避免白底混进来变成浅色描边
+- 两张源图的「AI 生成」角标都落在**砖外的白纸**上，随遮罩一起去掉，无需修补画面
+- 新增 `assets/img/_brand/icon-{day,night}-source.png`；删除旧母版 `icon-source.png` / `icon-master.png`
+- 产物翻倍：`icon-*` 与 `icon-night-*` 各 16–1024 九档、`icon-night.ico`、
+  `brand-mark-night.png`；`icon.ico` 仍是日间（桌面快捷方式/安装包只认一份）
+- 界面：侧边栏与欢迎卡片的 `<img>` 带 `data-mark-day` / `data-mark-night`，
+  `App.applyBrandIcon()` 在 `prefs:applied` 时换 `src`；新增 IPC `win:icon`，
+  让任务栏 / Alt-Tab 的窗口图标跟着主题走
+- 文档：`docs/BRAND.md` 重写（色板、日/夜用法、遮罩管线、提示词），README 与契约同步
+
 ### 背景改为图片，纯色变成开关
 
 - 新增内置背景图 `assets/img/wallpaper-glass.jpg`（1600×899，去水印）；主界面、欢迎页、锁屏统一使用

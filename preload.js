@@ -85,6 +85,12 @@ contextBridge.exposeInMainWorld('luma', {
     maximize: () => ipcRenderer.send('win:maximize'),
     close: () => ipcRenderer.send('win:close'),
     isMaximized: () => ipcRenderer.invoke('win:is-maximized'),
+    /**
+     * Swap the window icon between the day and the night artwork. The shell
+     * calls this on every theme change; the main process owns the file choice,
+     * so the renderer never names a path.
+     */
+    setIcon: (dark) => ipcRenderer.send('win:icon', Boolean(dark)),
     onState: (cb) => ipcRenderer.on('win:state', (_e, v) => cb(v)),
   },
 

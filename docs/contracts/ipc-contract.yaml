@@ -1,6 +1,6 @@
 contract: baistudy-ipc
 version: 1.0.0
-updated: 2026-11-07
+updated: 2026-11-10
 transport: electron-ipc
 preload: preload.js
 contextIsolation: true
@@ -244,6 +244,18 @@ channels:
     mode: invoke
     request: null
     response: { type: boolean }
+
+  win:icon:
+    direction: renderer -> main
+    mode: send
+    request:
+      type: boolean
+      notes: true = 夜间图标，false = 日间图标（已解析过的主题，不是偏好值）
+    response: null
+    notes: |
+      窗口是无边框的，标题栏里的标记由渲染层画；任务栏与 Alt-Tab 仍取窗口图标，
+      所以主题变更后由渲染层转发一次。「system」在这里已经解析成 light / dark ——
+      主进程不认识主题偏好，只认识两套文件。
 
   win:state:
     direction: main -> renderer

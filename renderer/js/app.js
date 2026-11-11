@@ -24,6 +24,9 @@
     current: null,
   };
 
+  /** Last theme the brand mark was drawn for — the window icon only re-sends on a change. */
+  let brandIconDark = null;
+
   /* --------------------------------- nav --------------------------------- */
 
   function navModules() {
@@ -539,6 +542,31 @@
       if (onbBg) onbBg.style.backgroundImage = custom ? `url("${custom}")` : '';
     },
 
+    /**
+     * Brand mark: day and night are two separate drawings, not a tint.
+     *
+     * The pale tile and the navy tile are different artwork, so CSS cannot
+     * derive one from the other — the shell swaps the `src` on the same
+     * `prefs:applied` beat the backdrop uses. Every element that carries a
+     * `data-mark-day` / `data-mark-night` pair takes part, which keeps the
+     * sidebar and the welcome card in step without naming them here.
+     *
+     * The window icon (taskbar, Alt-Tab) is a separate surface: it lives in the
+     * main process, so the resolved theme is forwarded once per change.
+     */
+    applyBrandIcon(dark) {
+      const key = dark ? 'night' : 'day';
+      document.querySelectorAll(`[data-mark-${key}]`).forEach((el) => {
+        const src = el.getAttribute(`data-mark-${key}`);
+        if (src && el.getAttribute('src') !== src) el.setAttribute('src', src);
+      });
+      if (brandIconDark === dark) return;
+      brandIconDark = dark;
+      if (window.luma && window.luma.win && window.luma.win.setIcon) {
+        window.luma.win.setIcon(dark);
+      }
+    },
+
     setLanguage(lang) {
       if (!lang || lang === window.I18N.lang) return;
       window.I18N.setLang(lang);
@@ -588,6 +616,7 @@
     window.I18N.setLang(window.Store.data.settings.lang || 'en');
     App.applyTheme();
     App.applyWallpaper();
+    App.applyBrandIcon(document.documentElement.getAttribute('data-theme') === 'dark');
 
     bindChrome();
     renderNav();
@@ -597,7 +626,10 @@
 
     // Theme and "solid background" both change how the backdrop reads, and both
     // land as `prefs:applied` — re-derive the veil instead of duplicating rules.
-    window.Luma.bus.on('prefs:applied', () => App.applyWallpaper());
+    window.Luma.bus.on('prefs:applied', ({ dark }) => {
+      App.applyWallpaper();
+      App.applyBrandIcon(dark);
+    });
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener('change', () => {
