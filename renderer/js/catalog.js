@@ -100,20 +100,20 @@
       phase: 2,
       zh: {
         t: '模拟 / 情境学习',
-        d: '把卡片放进对话与情景剧本里，在"用"的场景中完成记忆。',
+        d: '咖啡店、机场、面试与诊所，在连贯对话的完整回答中填好一个词。',
         plan: [
-          '角色扮演对话训练（点餐 / 问路 / 面试）',
-          '情境剧本由卡片自动改编',
-          '情境完成度计入掌握度',
+          '选择图片场景，完成四轮英文对话',
+          '根据语境填写缺词，查看正确整句后继续',
+          '回顾成绩与作答，已有同词卡同步更新复习进度',
         ],
       },
       en: {
         t: 'Scenario & Simulation',
-        d: 'Drops your cards into dialogues and role-plays so memory forms through use.',
+        d: 'Complete replies one word at a time in café, airport, interview and clinic conversations.',
         plan: [
-          'Role-play drills (ordering, directions, interviews)',
-          'Scripts auto-adapted from your decks',
-          'Scenario performance feeds mastery',
+          'Choose a photo scene and follow four English exchanges',
+          'Fill the missing word and read the complete reply before continuing',
+          'Review your results; existing matching cards receive an SRS update',
         ],
       },
     },

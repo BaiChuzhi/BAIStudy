@@ -38,7 +38,7 @@
     const tone = TONES[entry.cat] || 'sage';
     return `
       <button class="hub-card ${entry.module ? '' : 'is-static'}" data-entry="${entry.id}">
-        <span class="hub-card__ic hub-card__ic--${tone}">${window.UI.icon(entry.icon, 20)}</span>
+        <span class="hub-card__ic ${entry.id === 'scenario' ? 'hub-card__ic--photo' : 'hub-card__ic--' + tone}">${entry.id === 'scenario' ? '<img src="../assets/scenarios/cafe.png" alt="" loading="lazy" />' : window.UI.icon(entry.icon, 20)}</span>
         <span class="hub-card__body">
           <span class="hub-card__title">${window.Luma.esc(c.t)} ${pill(entry.status)}</span>
           <span class="hub-card__desc">${window.Luma.esc(c.d)}</span>

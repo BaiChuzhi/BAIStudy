@@ -73,6 +73,8 @@ app.whenReady().then(async () => {
   const waitFor = makeWaitFor(read, wait, { defaultMs: 4000 });
 
   const shot = async (name) => {
+    // Keep transient language/test toasts out of visual review captures.
+    await act(`document.getElementById('toasts').replaceChildren()`);
     // the compositor keeps a stale layer for overlays we just hid; force a repaint
     await win.webContents.executeJavaScript(
       "(function(){var r=document.documentElement.style;r.setProperty('--repaint','1');" +
@@ -393,33 +395,91 @@ app.whenReady().then(async () => {
 
     /* ----------------------------- 9. scenario ----------------------------- */
 
+    await act(`App.go('hub')`);
+    await waitFor(`(() => {
+      const image = document.querySelector('[data-entry="scenario"] img');
+      return image && image.complete && image.naturalWidth > 0;
+    })()`);
+    check(
+      'the hub scenario entry uses a loaded photo',
+      await read(`!!document.querySelector('[data-entry="scenario"] .hub-card__ic--photo img')`),
+    );
+    await act(
+      `document.querySelector('[data-entry="scenario"]').scrollIntoView({ block: 'center' })`,
+    );
+    await shot('scenario-entry-hub');
+    await act(`App.go('lobby')`);
+    check(
+      'the lobby scenario entry uses a photo',
+      await read(`!!document.querySelector('[data-card="scenario"] .lb-card__scene-image')`),
+    );
+    await waitFor(
+      `document.querySelector('.lb-card__scene-image').complete && document.querySelector('.lb-card__scene-image').naturalWidth > 0`,
+    );
+    await shot('scenario-entry-lobby');
     await act(`App.go('scenario')`);
     await wait(500);
     check(
       'four scenes are offered',
       await read(`document.querySelectorAll('[data-scene]').length === 4`),
     );
+    await waitFor(
+      `Array.from(document.querySelectorAll('.scen-card img')).every(image => image.complete && image.naturalWidth > 0)`,
+    );
+    check(
+      'all four scene cards use loaded photos',
+      await read(`document.querySelectorAll('.scen-card img').length === 4 &&
+        Array.from(document.querySelectorAll('.scen-card img')).every(image => image.complete && image.naturalWidth > 0)`),
+    );
+    await shot('scenario-01-scenes-light');
+    const scenarioReviewsBefore = await read(`window.Store.today().reviewed`);
     await click('[data-scene="cafe"]');
     await wait(600);
     check('a scene opens with an input', await read(`!!document.getElementById('scen-answer')`));
 
-    for (let i = 0; i < 4; i++) {
-      const meaning = await read(
-        `(document.querySelector('.scen-task__meaning') || {}).textContent || ''`,
+    check(
+      'scene photos load and the blank is inside a complete reply',
+      await read(`(() => {
+        const room = document.querySelector('.scen-room');
+        const image = room.querySelector('img');
+        const form = document.getElementById('scen-form');
+        return image.complete && image.naturalWidth > 0 &&
+          getComputedStyle(room).backgroundImage.includes('cafe.png') &&
+          form.contains(document.getElementById('scen-answer')) &&
+          form.textContent.includes("I'd like a");
+      })()`),
+    );
+    await click('#scen-submit');
+    check(
+      'an empty reply does not consume a turn',
+      await read(`document.querySelector('.scen-room').dataset.step === 'ask' &&
+        !document.getElementById('scen-next')`),
+    );
+    await act(`
+      const input = document.getElementById('scen-answer');
+      input.value = 'lat';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      App.setLanguage('zh');`);
+    check(
+      'changing language preserves the current turn and draft',
+      await read(`document.getElementById('scen-answer').value === 'lat' &&
+        document.querySelector('.scen-room').dataset.turn === '1' &&
+        document.querySelectorAll('.scen-translation').length === 2`),
+    );
+    await act(`App.setLanguage('en')`);
+    await shot('scenario-02-cafe-light');
+    const cafeAnswers = ['latte', 'iced', 'croissant', 'card'];
+    for (let i = 0; i < cafeAnswers.length; i++) {
+      await act(`
+        document.getElementById('scen-answer').value = ${JSON.stringify(cafeAnswers[i])};
+        document.getElementById('scen-submit').click();`);
+      check(
+        'turn ' + (i + 1) + ' preserves its dialogue and waits for next',
+        await read(`document.querySelectorAll('.scen-message--npc').length === ${i + 1} &&
+          document.querySelectorAll('.scen-answer-line--correct').length === ${i + 1} &&
+          !!document.getElementById('scen-next')`),
       );
-      const typed = await act(`
-        var card = window.Quiz.poolFrom(window.Store.data.decks).find(function (c) { return c.back === ${JSON.stringify(meaning)}; });
-        if (!card) return 'noc';
-        document.getElementById('scen-answer').value = card.front;
-        document.getElementById('scen-submit').click();
-        return 'ok';`);
-      if (typed !== 'ok') {
-        check('could answer turn ' + (i + 1), false, typed);
-        break;
-      }
-      await wait(600);
-      await act(`var stage = document.querySelector('.scen-stage'); if (stage) stage.click();`);
-      await wait(400);
+      await click('#scen-next');
     }
     const scen = await read(`({
       done: !!document.querySelector('.scen-done'),
@@ -430,6 +490,214 @@ app.whenReady().then(async () => {
     check('a perfect run scores 100%', scen.score.indexOf('100') === 0, scen.score);
     check('the run is recorded', scen.runs === 1, 'runs=' + scen.runs);
     await shot('p2-12-scenario-done');
+    check(
+      'built-in-only vocabulary does not inflate card review totals',
+      (await read(`window.Store.today().reviewed`)) === scenarioReviewsBefore,
+    );
+    await act(`App.setLanguage('zh'); App.setLanguage('en')`);
+    check(
+      'redrawing a completed scene does not record it twice',
+      await read(
+        `!!document.querySelector('.scen-done') && window.Programs.scenario.runs().length === 1`,
+      ),
+    );
+
+    const otherScenes = [
+      {
+        id: 'airport',
+        words: ['passport', 'suitcase', 'aisle', 'gate'],
+        theme: 'dark',
+        lang: 'zh',
+      },
+      {
+        id: 'interview',
+        words: ['team', 'deadline', 'feedback', 'training'],
+        theme: 'light',
+        lang: 'en',
+      },
+      {
+        id: 'clinic',
+        words: ['cough', 'yesterday', 'allergic', 'rest'],
+        theme: 'dark',
+        lang: 'zh',
+      },
+    ];
+    for (const [index, scene] of otherScenes.entries()) {
+      await click('#scen-list');
+      await act(
+        `Prefs.setAp('theme', ${JSON.stringify(scene.theme)}); App.setLanguage(${JSON.stringify(scene.lang)});`,
+      );
+      await click(`[data-scene="${scene.id}"]`);
+      await waitFor(
+        `document.querySelector('.scen-room__image').complete && document.querySelector('.scen-room__image').naturalWidth > 0`,
+      );
+      check(
+        scene.id + ' has its own background and readable themed bubbles',
+        await read(`(() => {
+          const room = document.querySelector('.scen-room');
+          const bubble = document.querySelector('.scen-bubble');
+          return getComputedStyle(room).backgroundImage.includes(${JSON.stringify(scene.id + '.png')}) &&
+            document.documentElement.dataset.theme === ${JSON.stringify(scene.theme)} &&
+            getComputedStyle(bubble).backgroundColor === ${JSON.stringify(scene.theme === 'dark' ? 'rgb(40, 49, 46)' : 'rgb(252, 251, 248)')} &&
+            getComputedStyle(bubble).color !== getComputedStyle(bubble).backgroundColor;
+        })()`),
+      );
+      await shot(
+        'scenario-' + String(index + 3).padStart(2, '0') + '-' + scene.id + '-' + scene.theme,
+      );
+      for (const word of scene.words) {
+        await act(
+          `document.getElementById('scen-answer').value = ${JSON.stringify(word)}; document.getElementById('scen-form').requestSubmit();`,
+        );
+        await click('#scen-next');
+      }
+      check(
+        scene.id + ' completes four replies with exactly one result record',
+        await read(`document.querySelectorAll('.scen-transcript__row').length === 4 &&
+          document.querySelector('.scen-done__score').textContent.startsWith('100') &&
+          window.Programs.scenario.runs().filter(run => run.sceneId === ${JSON.stringify(scene.id)}).length === 1 &&
+          window.Programs.scenario.runs().length === ${index + 2}`),
+      );
+    }
+
+    // Exercise spelling, IME, skipping, live theme changes and real SRS cards.
+    await click('#scen-list');
+    await act(
+      `App.setLanguage('en'); Prefs.setAp('theme', 'light'); Prefs.setMod('scenario', 'strict', false); Prefs.setMod('scenario', 'hint', false);`,
+    );
+    await click('[data-scene="cafe"]');
+    check(
+      'the first-letter hint preference is respected',
+      await read(`!document.getElementById('scen-hint')`),
+    );
+    await act(`
+      const input = document.getElementById('scen-answer');
+      input.value = 'latte';
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      document.getElementById('scen-form').requestSubmit();`);
+    check(
+      'IME composition does not submit prematurely',
+      await read(`document.querySelector('.scen-room').dataset.step === 'ask'`),
+    );
+    await act(`
+      document.getElementById('scen-answer').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      document.getElementById('scen-answer').value = 'latte';
+      document.getElementById('scen-form').requestSubmit();`);
+    check(
+      'composition can be followed by one normal submission',
+      await read(`document.querySelectorAll('.scen-answer-line--correct').length === 1`),
+    );
+    await act(
+      `document.getElementById('scen-next').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));`,
+    );
+    check(
+      'holding Enter does not advance another turn',
+      await read(`document.querySelector('.scen-room').dataset.turn === '1'`),
+    );
+    await act(`App.setLanguage('zh'); App.setLanguage('en'); Prefs.setAp('theme', 'dark')`);
+    check(
+      'feedback and progress survive language and live theme changes',
+      await read(
+        `document.querySelector('.scen-room').dataset.step === 'feedback' && document.querySelectorAll('.scen-answer-line--correct').length === 1 && document.documentElement.dataset.theme === 'dark'`,
+      ),
+    );
+    await click('#scen-next');
+    await act(
+      `document.getElementById('scen-answer').value = '<img src=x onerror=alert(1)>'; document.getElementById('scen-form').requestSubmit();`,
+    );
+    check(
+      'wrong input is shown as text beside the correct complete reply',
+      await read(
+        `!!document.querySelector('.scen-bubble--you.is-wrong') && !document.querySelector('.scen-stage img') && document.querySelector('.scen-stage').textContent.includes('<img src=x onerror=alert(1)>') && document.querySelector('.scen-stage').textContent.includes("I'd like it iced, please.")`,
+      ),
+    );
+    await click('#scen-next');
+    await act(
+      `document.getElementById('scen-answer').value = 'croisant'; document.getElementById('scen-form').requestSubmit();`,
+    );
+    check(
+      'relaxed spelling accepts one missing letter in a long word',
+      await read(`document.querySelectorAll('.scen-bubble--you.is-right').length === 2`),
+    );
+    await click('#scen-next');
+    await click('#scen-skip');
+    await shot('scenario-06-feedback-dark');
+    check(
+      'skipping reveals a complete reply and waits for results',
+      await read(
+        `document.querySelector('.scen-room').dataset.step === 'feedback' && document.querySelectorAll('.scen-answer-line--correct').length === 4`,
+      ),
+    );
+    await click('#scen-next');
+    check(
+      'mixed answers produce the expected 50 percent result',
+      await read(
+        `document.querySelector('.scen-done__score').textContent.startsWith('50') && window.Programs.scenario.runs().length === 5`,
+      ),
+    );
+
+    await click('#scen-again');
+    check(
+      'try again starts a fresh conversation without recording another result',
+      await read(`document.querySelector('.scen-room').dataset.turn === '1' &&
+        document.querySelectorAll('.scen-message--npc').length === 1 &&
+        !document.querySelector('.scen-answer-line--correct') && window.Programs.scenario.runs().length === 5`),
+    );
+    await click('#scen-quit');
+    await act(`Prefs.setMod('scenario', 'strict', true); Prefs.setMod('scenario', 'hint', true);`);
+    await click('[data-scene="cafe"]');
+    await act(
+      `document.getElementById('scen-answer').value = 'latte'; document.getElementById('scen-form').requestSubmit();`,
+    );
+    await click('#scen-next');
+    await click('#scen-skip');
+    await click('#scen-next');
+    await act(
+      `document.getElementById('scen-answer').value = 'croisant'; document.getElementById('scen-form').requestSubmit();`,
+    );
+    check(
+      'strict spelling rejects the same typo',
+      await read(`document.querySelectorAll('.scen-bubble--you.is-wrong').length === 2`),
+    );
+    const runsBeforeQuit = await read(`window.Programs.scenario.runs().length`);
+    await act(
+      `App.go('home'); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); App.go('scenario');`,
+    );
+    check(
+      'leaving a partial run removes its controls without a phantom result',
+      await read(
+        `document.querySelectorAll('.scen-card').length === 4 && !document.getElementById('scen-answer') && window.Programs.scenario.runs().length === ${runsBeforeQuit}`,
+      ),
+    );
+
+    await act(`
+      const base = window.Store.data.decks[0].cards[0];
+      window.Store.data.decks[0].cards.push({ ...base, id: 'scenario-srs-probe', front: 'latte', back: '拿铁', reps: 0, interval: 0 });`);
+    const matchedReviewBefore = await read(`window.Store.today().reviewed`);
+    await click('[data-scene="cafe"]');
+    await act(
+      `document.getElementById('scen-answer').value = ' LATTE! '; document.getElementById('scen-form').requestSubmit();`,
+    );
+    check(
+      'normalized answers update an existing matching card exactly once',
+      await read(
+        `window.Store.data.decks[0].cards.find(card => card.id === 'scenario-srs-probe').reps === 1 && window.Store.today().reviewed === ${matchedReviewBefore + 1}`,
+      ),
+    );
+    await click('#scen-quit');
+    await act(`Prefs.setAp('theme', 'light'); Prefs.setMod('scenario', 'strict', false);`);
+    await win.setContentSize(960, 780);
+    await click('[data-scene="interview"]');
+    check(
+      'the conversation stays within a narrow desktop viewport',
+      await read(`(() => {
+      const room = document.querySelector('.scen-room').getBoundingClientRect();
+      const input = document.getElementById('scen-answer').getBoundingClientRect();
+      return room.right <= innerWidth && room.left >= 0 && input.right <= room.right;
+    })()`),
+    );
+    await shot('scenario-07-interview-narrow');
+    await win.setContentSize(1200, 780);
 
     /* ------------------------------- 10. media ----------------------------- */
 

@@ -8,7 +8,7 @@
 - 界面全量中英双语，**默认英文**，设置页切换并长期保留
 - 数据默认只存在本地：无账号、无强制联网；可选接入自己的 MySQL 做镜像备份（设置 → 数据）
 - **16 项可用 · 3 项内测 · 8 项规划**；25 个功能模块
-- `e2e-modules` 32 + `e2e-programs` 42 + `e2e-studio` 27 + `e2e-modes` 49 + `e2e-game` 36 + `e2e-storage` 77 条断言全绿，存储层契约 112/112、领域层单测 110/110，`smoke` 0 console error
+- 本轮回归：`e2e-modules` **32/32**、`e2e-programs` **74/74**、领域层单测 **110/110**；视觉规则、改动文件 ESLint / Prettier 检查通过，桌面测试 0 console error
 
 安装位置：`D:\BAIStudy`
 
@@ -75,11 +75,30 @@ npm start
 | 翻转课堂 | Flipped | 预习包四步：预习 → 提问 → 课堂 → 收尾；课堂评分照常进入调度 |
 | 项目式学习 | Projects | 项目 + 可交付里程碑（可挂卡组）+ 复盘 |
 | 技能本位学习 | Competency | 技能 = 卡组 + 目标；等级与雷达图随掌握度更新，不靠自评 |
-| 模拟 / 情境学习 | Scenarios | 四个情境脚本，按释义**写出**单词；生产型练习，与微学习互补 |
+| 模拟 / 情境学习 | Scenario practice | 咖啡店 / 机场 / 面试 / 诊所各 4 轮固定自然英文对话，在完整回答中内联填写挖空单词；保留对话历史并提供结果复盘 |
 | 播客 / 视频学习 | Listening | 系统语音播客（离线）+ 自动翻页卡片影像 |
 
 > 九项共享一个状态域 `domain/programs.js`：默认值、旧存档合并、保存都在一处，
 > 所以删掉其中任何一项都不会影响其它项的数据。
+
+### 情境练习（Scenario practice）
+
+从 **Hub（学习中心）→ 模拟 / 情境学习** 或 **游戏大厅 → 情境对话** 进入；两处入口卡均使用真实图片素材作图标。
+四个场景 `cafe`（咖啡店）、`airport`（机场）、`interview`（面试）、`clinic`（诊所）各有 **4 轮固定、连贯自然的英文对话**。
+每轮先读 NPC 的话，再在用户完整英文回答的句内输入框中补齐一个挖空单词。
+
+- **NPC 在左、用户在右**，练习过程中保留已完成轮次的对话历史。
+- 提交后停留在反馈状态，答错或跳过都会显示正确的完整英文回答；点击「下一轮」才推进，最后一轮点击查看结果。
+- 结果页显示正确率、逐轮正确整句、作答或跳过记录，支持再次练习或返回场景列表。
+- **个性化 → 情境**可切换首字母提示与严格拼写；非严格模式对长度超过 4 的目标词允许一个字符的拼写误差，短词仍须准确拼写。
+- 支持中英界面与浅色 / 深色主题；对话和完整回答始终为英文，中文界面附中文译文。
+
+**场景词汇内置以保证语义**，不会随机抽取个人卡片拼成对话，无卡组也能完成练习。
+只有个人卡组中已有与目标词同词的卡片时，才更新该卡的 SRS 和卡片复习数；没有同词卡不会创建卡片，也不会增加卡片复习数。
+场景练习记录独立保存。
+
+场景图片为预先实际生成的本地素材，存放在 `assets/scenarios/`；**应用运行时离线读取素材，不调用模型**。
+生成来源、凭据配置与重新生成的计费说明见下文「素材 → 情境练习素材」。
 
 ## 第三阶段：五种新的学习方式（不再只是卡片）
 
@@ -380,8 +399,11 @@ renderer/
   js/modules/*/index.js     26 个功能模块，各自带 manifest
   js/modules/courses/index.js └ 课程（id `courses`）：书库网格 + 章节阅读器
   js/modules/lobby/index.js └ 游戏大厅（id `lobby`）：6 张入口卡、通用弹窗、吉祥物
+  js/modules/scenario/index.js └ 情境练习：四场景各 4 轮内置对话、句内挖空、反馈与复盘
+  css/scenario.css           情境练习：图片场景卡、左右对话气泡、浅/深色主题
   js/app.js                 路由 / 导航 / 主题 / 语言 / 引导
 assets/lobby/               大厅素材：bg_lobby / card_frame / btn_frame / mascot（webm + 海报）
+assets/scenarios/           情境图片：cafe.png / airport.png / interview.png / clinic.png（各 1536×1024）
 assets/brand/png/           图标 9 档 × 日/夜 + 横版/竖版组合
 assets/img/                 插画、关卡背景、icon.ico、生成原图（_brand/）
 assets/img/wallpaper-glass.jpg  内置背景图（去水印后 1600×899，105 KB）
@@ -390,6 +412,7 @@ tools/lib/png.js            PNG 编解码与像素操作（唯一实现）
 tools/build-brand.js        品牌导出：抠圆角砖/去水印/多尺寸/ICO（日间 + 夜间两套）
 tools/seed-courses.js       把内置课程写进 MySQL 镜像（幂等，可反复跑）
 tools/prepare-assets.js     插画去水印
+tools/generate-scenario-images.js  情境图片生成：环境变量凭据、调用图像 API（重新运行会再次计费）
 docs/                       ARCHITECTURE.md · BRAND.md
 test/                       smoke + 10 个 e2e + 单测
 ```
@@ -480,7 +503,7 @@ npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
 npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 77 条
 npm run test:banner     # 存档告警横幅 — 15 条
 npm run test:modules    # 内核/导航/Hub/大厅/微学习/学伴/双语 — 32 条
-npm run test:programs   # 第二阶段九项全流程 — 42 条
+npm run test:programs   # 第二阶段九项 + 四场景完整流程与异常交互 — 74 条
 npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 31 条
 npm run test:modes      # 五种新学习方式全流程 — 49 条
 npm run test:game       # 词语花园全流程 — 36 条
@@ -495,19 +518,21 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
-当前状态（5 连跑实测 PASS 数）：contract 112/112、unit 110/110、storage 77/77、banner 15/15、
-modules 32/32、programs 42/42、studio 27/27、modes 49/49、game 36/36、focus 14/14、
-features 14/14，`e2e` 全套 10/10 通过（每个套件的共享 profile 守护均为 `isolated=true`），
-`smoke`（逐页截图）0 console error。
+Scenario practice 本轮回归：**programs 74/74、modules 32/32、unit 110/110**，
+两套桌面端测试均使用隔离的临时用户目录，console error 为 0；视觉规则与改动文件的 ESLint / Prettier 检查通过。
+覆盖四场景完整四轮、图片加载、浅深主题、窄窗口、空提交、错答、跳过、严格 / 宽松拼写、
+输入法组合状态、重复按键、语言切换保留草稿、再次练习、路由卸载、一次记录与匹配卡片的 SRS 更新。
 
-`programs` 静态定义 44 条断言，其中 2 条只在答题失败路径触发；成功路径实跑 42 条。
-上表统一采用实跑 PASS 数，不用静态计数。
+此前完整套件的实测基线：contract 112/112、storage 77/77、banner 15/15、studio 27/27、
+modes 49/49、game 36/36、focus 14/14、features 14/14；当时 `e2e` 全套 10/10 通过，
+每个套件的共享 profile 守护均为 `isolated=true`，`smoke` 0 console error。
+本轮未重跑这些未涉及改动的完整套件。
 
 ---
 
 ## 素材
 
-界面插画、关卡背景、品牌图标均由图像生成模型产出，再用本地脚本二次处理：
+界面插画、关卡背景、品牌图标与情境图片均由图像生成模型产出；其中品牌与既有插画再用本地脚本二次处理：
 
 | 脚本 | 处理 |
 | --- | --- |
@@ -515,6 +540,24 @@ features 14/14，`e2e` 全套 10/10 通过（每个套件的共享 profile 守�
 | `node tools/prepare-assets.js` | 裁掉生成器右下角水印（hero / welcome / 三张关卡） |
 
 两套脚本共用 `tools/lib/png.js`，所以 PNG 编解码在这个仓库里只有一份实现。
+
+### 情境练习素材（`assets/scenarios/`）
+
+四张 PNG 已通过 `https://foropencode.com/v1` 使用 **`gpt-image-2.6-sunburst` 实际生成**，尺寸均为 **1536×1024**：
+
+| 素材 | 场景与用途 |
+| --- | --- |
+| `cafe.png` | 咖啡店；同时用作 Hub 与游戏大厅情境入口卡的图片图标 |
+| `airport.png` | 机场 |
+| `interview.png` | 面试会议室 |
+| `clinic.png` | 诊所 |
+
+四张图用于场景选择卡与对话界面。**应用运行时只离线读取这些本地素材，不调用图像模型或对话模型。**
+
+生成脚本为 `tools/generate-scenario-images.js`，仅从 **`FOROPENCODE_API_KEY` 环境变量**读取凭据；
+可选 `FOROPENCODE_BASE_URL` 覆盖默认 API 地址 `https://foropencode.com/v1`。
+密钥不写入脚本、文档或运行时应用。
+**重新运行脚本会再次调用 API 并产生计费，覆盖对应图片；不要将其作为启动或测试步骤。**
 
 ### 游戏大厅素材（`assets/lobby/`）
 
