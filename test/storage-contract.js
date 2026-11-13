@@ -325,11 +325,11 @@ section('T26 — a migration is written back, and the pre-migration file survive
   const r = mLoad();
   check('a v1 file is read', r.status === 'ok', r.status);
   // the renderer migrates and writes back; drive the same write here
-  mSave({ version: 2, decks: [{ id: 'legacy' }], profile: { name: 'Legacy' } });
+  mSave({ version: 3, decks: [{ id: 'legacy' }], profile: { name: 'Legacy' } });
   const onDisk = JSON.parse(readIfExists(dataFile));
   check(
     'the disk now carries the new version',
-    onDisk && onDisk.version === 2,
+    onDisk && onDisk.version === 3,
     'version=' + (onDisk && onDisk.version),
   );
   const ringHasV1 = listFiles()

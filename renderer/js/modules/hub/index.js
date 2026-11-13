@@ -33,12 +33,21 @@
     });
   }
 
+  /** Entries whose outside icon is a photograph instead of a line icon. */
+  const PHOTO_ICONS = {
+    scenario: '../assets/scenarios/cafe.png',
+    micro: '../assets/micro/entry.png',
+  };
+
   function card(entry) {
     const c = window.Catalog.localize(entry, window.I18N.lang);
     const tone = TONES[entry.cat] || 'sage';
+    const photo = PHOTO_ICONS[entry.id];
     return `
       <button class="hub-card ${entry.module ? '' : 'is-static'}" data-entry="${entry.id}">
-        <span class="hub-card__ic ${entry.id === 'scenario' ? 'hub-card__ic--photo' : 'hub-card__ic--' + tone}">${entry.id === 'scenario' ? '<img src="../assets/scenarios/cafe.png" alt="" loading="lazy" />' : window.UI.icon(entry.icon, 20)}</span>
+        <span class="hub-card__ic ${photo ? 'hub-card__ic--photo' : 'hub-card__ic--' + tone}">${
+          photo ? `<img src="${photo}" alt="" loading="lazy" />` : window.UI.icon(entry.icon, 20)
+        }</span>
         <span class="hub-card__body">
           <span class="hub-card__title">${window.Luma.esc(c.t)} ${pill(entry.status)}</span>
           <span class="hub-card__desc">${window.Luma.esc(c.d)}</span>

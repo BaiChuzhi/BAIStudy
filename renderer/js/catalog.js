@@ -82,13 +82,21 @@
       phase: 1,
       zh: {
         t: '微学习 / 短格式学习',
-        d: '3 / 5 / 10 分钟的短会话，把等待与碎片时间变成一次小型复习。',
-        plan: ['语音朗读的"听一眼"模式', '锁屏小组件式的一分钟卡片'],
+        d: '3 / 5 / 10 分钟各抽一组词：先记、再选词、最后拼写，学完给出本轮词表。',
+        plan: [
+          '3 分钟 5 词 · 5 分钟 8 词 · 10 分钟 15 词',
+          '抽中的词下一组不再重复',
+          '语音朗读的"听一眼"模式',
+        ],
       },
       en: {
         t: 'Micro Learning',
-        d: '3 / 5 / 10 minute bursts that turn waiting time into a tiny review session.',
-        plan: ['A "listen-only" mode with speech', 'One-minute cards from a lock-screen widget'],
+        d: 'A burst of new words per slot: meet them, choose them, spell them — then see what you learned.',
+        plan: [
+          '5 words in 3 min · 8 in 5 min · 15 in 10 min',
+          'Words drawn once are not drawn again',
+          'A "listen-only" mode with speech',
+        ],
       },
     },
     {

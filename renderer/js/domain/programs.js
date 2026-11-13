@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * programs.js — the phase-2 "programs" domain: bootcamp sprints, weekly
- * challenges, credentials, projects, skills, flipped packs, blended plans,
- * media progress and scenario runs.
+ * programs.js — the "programs" domain: bootcamp sprints, weekly challenges,
+ * credentials, projects, skills, flipped packs, blended plans, media
+ * progress, scenario runs and the micro-burst word memory.
  *
  * Why one module instead of nine: all nine features persist small amounts of
  * structured state and all of them need the same three things — a default
@@ -30,6 +30,12 @@
     blended: null, // { day, deckId, blocks: [{ id, kind, minutes, done }] }
     media: { listened: {}, lastDeck: '' },
     scenario: [], // { id, sceneId, deckId, accuracy, total, at }
+    /**
+     * Micro sessions remember which cards they already drew, so the next
+     * burst asks for new words instead of repeating the same five:
+     * `seen` is cardId -> timestamp, `runs` is the last 60 finished bursts.
+     */
+    micro: { seen: {}, runs: [] },
   };
 
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -756,6 +762,73 @@
     },
   };
 
+  /* -------------------------------- micro --------------------------------- */
+
+  /**
+   * Micro bursts have no scheduling math of their own — they grade cards
+   * through SRS. What they do own is a memory of *which* cards were already
+   * drawn: a card written here is skipped by the next burst, which is the
+   * whole point of "5 new words every 3 minutes".
+   */
+  const micro = {
+    /** The slice, repaired in place: a corrupt save still yields usable shapes. */
+    slice() {
+      const s = ensure().micro;
+      if (!s.seen || typeof s.seen !== 'object' || Array.isArray(s.seen)) s.seen = {};
+      if (!Array.isArray(s.runs)) s.runs = [];
+      return s;
+    },
+
+    /** cardId -> timestamp of the burst that drew it. */
+    seen() {
+      return micro.slice().seen;
+    },
+
+    /** Remember the cards of a finished burst; never resets the older ones. */
+    markSeen(cardIds) {
+      const seen = micro.seen();
+      const at = Date.now();
+      (cardIds || []).forEach((id) => {
+        if (id) seen[id] = at;
+      });
+      save();
+      return seen;
+    },
+
+    /** How many of these cards already appeared in a finished burst. */
+    learnedIn(cards) {
+      const seen = micro.seen();
+      return (cards || []).filter((card) => card && seen[card.id]).length;
+    },
+
+    record({ deckId, minutes, words, picks, spells }) {
+      const p = micro.slice();
+      const run = {
+        id: uid(),
+        deckId: deckId || 'all',
+        minutes: Math.max(1, Math.round(minutes || 0)),
+        words: Math.max(0, Math.round(words || 0)),
+        picks: Math.max(0, Math.round(picks || 0)),
+        spells: Math.max(0, Math.round(spells || 0)),
+        at: Date.now(),
+      };
+      p.runs.unshift(run);
+      if (p.runs.length > 60) p.runs.length = 60;
+      save();
+      return run;
+    },
+
+    runs() {
+      return micro.slice().runs.slice();
+    },
+
+    /** "Start over" for the word memory (kept for settings / tests). */
+    resetSeen() {
+      micro.slice().seen = {};
+      save();
+    },
+  };
+
   window.Programs = {
     ensure,
     migrate,
@@ -770,6 +843,7 @@
     blended,
     media,
     scenario,
+    micro,
     defaults: () => clone(DEFAULTS),
   };
 })();

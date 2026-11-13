@@ -209,7 +209,7 @@ app.whenReady().then(async () => {
     );
     check(
       'the saved file carries the schema version',
-      exists(file) && readJson(file).version === 2,
+      exists(file) && readJson(file).version === 3,
     );
 
     const restarted = await restart();
@@ -455,8 +455,8 @@ app.whenReady().then(async () => {
       };
     })()`);
     check(
-      'the top level version is migrated to 2',
-      migrated.version === 2,
+      'the top level version is migrated to 3',
+      migrated.version === 3,
       'version=' + migrated.version,
     );
     check(

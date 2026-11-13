@@ -27,31 +27,66 @@
 
   /* ------------------------------ deck modal ----------------------------- */
 
+  /** How many card rows the manage dialog prints at once. */
+  const CARD_PAGE = 60;
+
   function openDeckModal(deck) {
     const S = window.Store;
-    const body = () => `
-      <div style="display:flex;gap:8px;margin-bottom:14px">
-        <input class="input" id="new-front" placeholder="${t('study.frontPlaceholder')}" maxlength="80" />
-        <input class="input" id="new-back" placeholder="${t('study.backPlaceholder')}" maxlength="120" />
-        <button class="btn btn--primary btn--sm" id="add-card" style="height:38px">${icon('plus', 14)}</button>
-      </div>
-      <div class="mini-list" id="card-list" style="max-height:300px;overflow:auto">
-        ${
-          deck.cards.length
-            ? deck.cards
-                .map(
-                  (c) => `
+    // A built-in deck can hold 3000 cards. Printing every row would freeze
+    // the dialog, so the list is filtered and paged; the search box is the
+    // fast path to one word.
+    const ui = { query: '', limit: CARD_PAGE };
+
+    const matches = () => {
+      const q = ui.query.trim().toLowerCase();
+      if (!q) return deck.cards;
+      return deck.cards.filter(
+        (c) => c.front.toLowerCase().includes(q) || c.back.toLowerCase().includes(q),
+      );
+    };
+
+    const listHtml = () => {
+      const rows = matches();
+      if (!rows.length) {
+        return `<div class="empty-state" style="padding:20px"><p>${
+          ui.query ? t('study.noMatch', { q: escapeHtml(ui.query) }) : t('common.empty')
+        }</p></div>`;
+      }
+      return rows
+        .slice(0, ui.limit)
+        .map(
+          (c) => `
           <div class="mini-row">
             <span class="mini-row__title" style="flex:1.1">${escapeHtml(c.front)}</span>
             <span class="mini-row__meta" style="flex:1;text-align:right">${escapeHtml(c.back)}</span>
             <button class="icon-btn" data-del-card="${c.id}" style="width:26px;height:26px">${icon('close', 13)}</button>
           </div>`,
-                )
-                .join('')
-            : `<div class="empty-state" style="padding:20px"><p>${t('common.empty')}</p></div>`
-        }
+        )
+        .join('');
+    };
+
+    const body = () => {
+      const total = matches().length;
+      return `
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <input class="input" id="new-front" placeholder="${t('study.frontPlaceholder')}" maxlength="80" />
+        <input class="input" id="new-back" placeholder="${t('study.backPlaceholder')}" maxlength="120" />
+        <button class="btn btn--primary btn--sm" id="add-card" style="height:38px">${icon('plus', 14)}</button>
       </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <input class="input" id="card-search" type="search" autocomplete="off"
+          placeholder="${t('study.searchCards')}" value="${escapeHtml(ui.query)}" />
+        <span id="card-count" style="margin-left:auto;font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap">
+          ${t('study.showing', { shown: Math.min(ui.limit, total), total })}
+        </span>
+      </div>
+      <div class="mini-list" id="card-list" style="max-height:300px;overflow:auto">
+        ${listHtml()}
+      </div>
+      <button class="btn btn--soft btn--sm" id="more-cards" style="margin-top:8px"
+        ${total > ui.limit ? '' : 'hidden'}>${t('study.loadMore')}</button>
     `;
+    };
 
     window.UI.modal({
       title: S.deckTitle(deck),
@@ -69,6 +104,24 @@
     });
 
     const root = document.getElementById('modal-root');
+
+    /** Repaint only the rows and the counter: the search field keeps focus. */
+    const paint = () => {
+      const rows = matches();
+      const list = root.querySelector('#card-list');
+      if (!list) return;
+      list.innerHTML = listHtml();
+      const count = root.querySelector('#card-count');
+      if (count) {
+        count.textContent = t('study.showing', {
+          shown: Math.min(ui.limit, rows.length),
+          total: rows.length,
+        });
+      }
+      const more = root.querySelector('#more-cards');
+      if (more) more.hidden = rows.length <= ui.limit;
+    };
+
     const add = () => {
       const f = root.querySelector('#new-front');
       const b = root.querySelector('#new-back');
@@ -89,11 +142,18 @@
       });
       S.save();
       window.UI.toast(t('toast.cardAdded'));
-      root.querySelector('.modal__body').innerHTML = body();
-      wire();
-      root.querySelector('#new-front').focus();
+      f.value = '';
+      b.value = '';
+      // A new card belongs at the top of the list, not behind the filter.
+      ui.query = '';
+      ui.limit = CARD_PAGE;
+      const search = root.querySelector('#card-search');
+      if (search) search.value = '';
+      paint();
+      f.focus();
       window.App.refreshChrome();
     };
+
     const wire = () => {
       root.querySelector('#add-card').addEventListener('click', add);
       root.querySelectorAll('#new-front, #new-back').forEach((inp) => {
@@ -101,14 +161,26 @@
           if (e.key === 'Enter') add();
         });
       });
-      root.querySelectorAll('[data-del-card]').forEach((b) => {
-        b.addEventListener('click', () => {
-          const i = deck.cards.findIndex((c) => c.id === b.dataset.delCard);
-          if (i >= 0) deck.cards.splice(i, 1);
-          S.save();
-          root.querySelector('.modal__body').innerHTML = body();
-          wire();
-        });
+
+      const search = root.querySelector('#card-search');
+      search.addEventListener('input', () => {
+        ui.query = search.value;
+        ui.limit = CARD_PAGE;
+        paint();
+      });
+
+      root.querySelector('#more-cards').addEventListener('click', () => {
+        ui.limit += CARD_PAGE * 2;
+        paint();
+      });
+
+      root.querySelector('#card-list').addEventListener('click', (e) => {
+        const button = e.target.closest('[data-del-card]');
+        if (!button) return;
+        const i = deck.cards.findIndex((c) => c.id === button.dataset.delCard);
+        if (i >= 0) deck.cards.splice(i, 1);
+        S.save();
+        paint();
       });
     };
     wire();
@@ -351,6 +423,11 @@
         <div class="flashcard__word ${reviewState.flipped ? 'flashcard__word--answer' : ''}">
           ${escapeHtml(reviewState.flipped ? card.back : card.front)}
         </div>
+        ${
+          card.phonetic
+            ? `<div class="flashcard__phonetic" style="margin-top:-6px;font-size:14px;color:var(--ink-3);letter-spacing:0.02em">/${escapeHtml(card.phonetic)}/</div>`
+            : ''
+        }
         <div class="flashcard__hint">${reviewState.flipped ? t('study.again') + ' · ' + t('study.good') + ' · ' + t('study.easy') : t('study.flip')}</div>
       </div>
       <div class="grades" ${reviewState.flipped ? '' : 'hidden'}>

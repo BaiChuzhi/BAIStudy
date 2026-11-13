@@ -29,6 +29,19 @@ const path = require('path');
 const vm = require('vm');
 
 const DOMAIN_DIR = path.resolve(__dirname, '..', '..', '..', 'renderer', 'js', 'domain');
+// The generated wordbooks live next to the domain layer and are loaded by
+// index.html before store.js; the test realm has to mirror that order or the
+// factory seed would silently fall back to the three sample decks.
+const WORDBOOKS = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  'renderer',
+  'js',
+  'data',
+  'wordbooks.js',
+);
 
 // Installed inside the context: patches the *context's* Date, not Node's.
 const CLOCK_BOOTSTRAP = `
@@ -110,6 +123,10 @@ function loadDomain(files, opts) {
 
   vm.runInContext(CLOCK_BOOTSTRAP, sandbox, { filename: 'luma-test-clock.js' });
   sandbox.__clock.t = options.now === undefined ? 0 : options.now;
+
+  if (fs.existsSync(WORDBOOKS)) {
+    vm.runInContext(fs.readFileSync(WORDBOOKS, 'utf8'), sandbox, { filename: 'wordbooks.js' });
+  }
 
   for (const file of files) {
     const src = fs.readFileSync(path.join(DOMAIN_DIR, file), 'utf8');

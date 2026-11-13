@@ -35,7 +35,11 @@ async function load(loaded, opts) {
 test('store.load: a missing save yields the factory seed', async () => {
   const { data } = await load(null);
 
-  assert.strictEqual(data.decks.length, 3, 'the seed should ship three built-in decks');
+  assert.strictEqual(
+    data.decks.length,
+    5,
+    'the seed should ship the two exam decks plus three sample decks',
+  );
   assert.strictEqual(data.settings.lang, 'en', 'the seed language should be English');
   assert.strictEqual(data.settings.theme, 'light', 'the seed theme should be light');
   assert.strictEqual(data.settings.focusMinutes, 30, 'the seed focus length should be 30 minutes');
@@ -65,6 +69,73 @@ test('store.load: a missing save yields the factory seed', async () => {
   assert.deepStrictEqual(data.streak, { count: 0, lastDay: null }, 'the seed has no streak');
 });
 
+test('store.load: the bundled exam decks carry the full core lists', async () => {
+  const { data } = await load(null);
+  const cet4 = data.decks.find((deck) => deck.builtinKey === 'deck.cet4');
+  const cet6 = data.decks.find((deck) => deck.builtinKey === 'deck.cet6');
+
+  assert.ok(cet4, 'the CET-4 deck should ship with the seed');
+  assert.ok(cet6, 'the CET-6 deck should ship with the seed');
+  assert.strictEqual(cet4.cards.length, 2000, 'CET-4 should hold 2000 core words');
+  assert.strictEqual(cet6.cards.length, 3000, 'CET-6 should hold 3000 core words');
+
+  for (const card of cet4.cards.concat(cet6.cards)) {
+    assert.match(card.front, /^[a-z][a-z'-]*$/, 'a card front should be a single lowercase word');
+    assert.match(card.back, /[\u4e00-\u9fff]/, 'a card back should carry a Chinese meaning');
+    assert.strictEqual(typeof card.phonetic, 'string', 'the phonetic column should always exist');
+    assert.strictEqual(typeof card.interval, 'number', 'every card should carry SRS state');
+    assert.strictEqual(card.interval, 0, 'a bundled card should start unreviewed');
+  }
+
+  const cet4Words = new Set(cet4.cards.map((card) => card.front));
+  const repeated = cet6.cards.filter((card) => cet4Words.has(card.front));
+  assert.strictEqual(repeated.length, 0, 'the CET-6 deck should not repeat the CET-4 2000');
+});
+
+test('store.load: a v2 save gains the exam decks once, without duplicating one', async () => {
+  // The user already has a CET-4 deck (possibly edited): the migration must
+  // leave it alone and only add the deck that is missing.
+  const { data } = await load({
+    version: 2,
+    decks: [
+      { id: 'deck-cet4', builtinKey: 'deck.cet4', color: 'sand', createdAt: 1, cards: [] },
+      { id: 'deck-en', builtinKey: 'deck.en', color: 'sage', createdAt: 1, cards: [] },
+    ],
+  });
+
+  assert.strictEqual(data.version, 3, 'a v2 save should be lifted to v3');
+  assert.strictEqual(data.decks.length, 3, 'one existing deck plus the missing CET-6 deck');
+  assert.strictEqual(
+    data.decks.filter((deck) => deck.builtinKey === 'deck.cet4').length,
+    1,
+    'the existing CET-4 deck must not be duplicated or replaced',
+  );
+  assert.strictEqual(
+    data.decks.find((deck) => deck.builtinKey === 'deck.cet4').cards.length,
+    0,
+    'an edited built-in deck must keep its cards',
+  );
+});
+
+test('store.migrate: a save migrates to the same bytes whatever the clock says', () => {
+  // A migration step must not stamp the wall clock: the v2 -> v3 step used to
+  // create the exam decks with `createdAt: Date.now()`, so the same save
+  // migrated twice (or migrated and then compared against a backup) differed.
+  const ctx = store(null);
+  const raw = { version: 1, profile: { name: 'Legacy', joinedAt: T0 } };
+  const once = JSON.stringify(ctx.window.Store.migrate(raw));
+
+  ctx.setNow(T0 + 5 * 60000);
+  const again = JSON.stringify(ctx.window.Store.migrate(raw));
+
+  assert.strictEqual(again, once, 'the same save must migrate to the same result');
+  assert.strictEqual(
+    ctx.window.Store.migrate(raw).version,
+    ctx.window.Store.migrations.CURRENT_VERSION,
+    'a v1 save should still be lifted to the current version',
+  );
+});
+
 test('store.load: a corrupt save still gives the UI a usable shape', async () => {
   // The main process reports damage instead of handing over a broken object.
   const ctx = loadDomain(['srs.js', 'store.js'], {
@@ -75,7 +146,7 @@ test('store.load: a corrupt save still gives the UI a usable shape', async () =>
 
   assert.strictEqual(
     data.decks.length,
-    3,
+    5,
     'a damaged save should still leave the UI with the factory shape',
   );
   assert.strictEqual(

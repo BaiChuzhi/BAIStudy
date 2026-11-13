@@ -17,7 +17,7 @@
    * `migrate()` helpers) instead of keeping a version of their own, so the
    * save can never disagree with itself.
    */
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
   const now = () => Date.now();
@@ -42,6 +42,56 @@
       lapses: 0,
       lastReview: null,
     }));
+
+  /**
+   * The two exam decks that ship with the app.
+   *
+   * The word lists live in `renderer/js/data/wordbooks.js` (generated from
+   * ECDICT, MIT) instead of this file: 5000 cards are content, not schema,
+   * and keeping them out of the seed literal makes both files readable.
+   * If the data file is missing the app still boots with the three small
+   * sample decks — a broken wordbook must never block the whole store.
+   */
+  const WORDBOOK_DECKS = [
+    { key: 'cet4', id: 'deck-cet4', color: 'sand' },
+    { key: 'cet6', id: 'deck-cet6', color: 'sky' },
+  ];
+
+  /**
+   * The bundled exam decks, built on the fly from the generated wordbooks.
+   * `stamp` exists for the migration: a step has to be reproducible, so it
+   * cannot stamp the decks it adds with "now" (that made two runs over the
+   * same save differ). Callers that just need the factory seed omit it.
+   */
+  function wordbookDecks(stamp) {
+    const books = window.Wordbooks;
+    if (!books) return [];
+    const at = Number.isFinite(stamp) ? stamp : now();
+    const dueAt = at - 1000;
+    return WORDBOOK_DECKS.reduce((decks, meta) => {
+      const book = books[meta.key];
+      if (!book || !Array.isArray(book.words) || !book.words.length) return decks;
+      decks.push({
+        id: meta.id,
+        builtinKey: 'deck.' + meta.key,
+        color: meta.color,
+        createdAt: at,
+        cards: book.words.map(([front, phonetic, back]) => ({
+          id: meta.id + '-' + front,
+          front,
+          back,
+          phonetic: phonetic || '',
+          ease: 2.5,
+          interval: 0,
+          dueAt,
+          reps: 0,
+          lapses: 0,
+          lastReview: null,
+        })),
+      });
+      return decks;
+    }, []);
+  }
 
   /** The Word Garden state on its own — the game migration needs it too. */
   function seedGame() {
@@ -75,6 +125,7 @@
         background: { custom: '', name: '', dim: 0.58 },
       },
       decks: [
+        ...wordbookDecks(),
         {
           id: 'deck-en',
           builtinKey: 'deck.en',
@@ -177,6 +228,7 @@
    */
   const MIGRATIONS = {
     1: (data) => migrateV1toV2(data),
+    2: (data) => migrateV2toV3(data),
   };
 
   /**
@@ -198,6 +250,31 @@
       data.curriculum = window.Curriculum.migrate(data.curriculum);
     }
     data.version = 2;
+    return data;
+  }
+
+  /**
+   * v2 -> v3: add the bundled CET-4 / CET-6 decks.
+   *
+   * A migration, not a one-off seed edit, because an existing save already
+   * has a `decks` array and `mergeDefaults` would keep it wholesale. The
+   * step only fills the gap: a deck with the same id or builtinKey is left
+   * alone, so running it twice adds nothing (the migration contract).
+   */
+  function migrateV2toV3(raw) {
+    const data = Object.assign({}, raw);
+    const decks = Array.isArray(data.decks) ? data.decks.slice() : [];
+    const present = new Set(decks.map((deck) => deck.builtinKey || deck.id));
+    // Anchor the new decks to the save itself (join time, else the epoch):
+    // the same save must always migrate to the same bytes.
+    const stamp = Number(raw.profile && raw.profile.joinedAt) || 0;
+    for (const deck of wordbookDecks(stamp)) {
+      if (present.has(deck.builtinKey) || present.has(deck.id)) continue;
+      decks.push(deck);
+      present.add(deck.builtinKey);
+    }
+    data.decks = decks;
+    data.version = 3;
     return data;
   }
 

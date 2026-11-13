@@ -129,7 +129,8 @@ app.whenReady().then(async () => {
 
     // master one deck the honest way: give every card a stable interval
     await act(`
-      window.Store.data.decks[0].cards.forEach(function (c) { c.interval = 30; c.reps = 3; });
+      window.Store.data.decks.find(function (d) { return d.id === 'deck-en'; })
+        .cards.forEach(function (c) { c.interval = 30; c.reps = 3; });
       window.Store.save();`);
     await act(`App.go('credential')`);
     await wait(600);
@@ -671,8 +672,9 @@ app.whenReady().then(async () => {
     );
 
     await act(`
-      const base = window.Store.data.decks[0].cards[0];
-      window.Store.data.decks[0].cards.push({ ...base, id: 'scenario-srs-probe', front: 'latte', back: '拿铁', reps: 0, interval: 0 });`);
+      const deck = window.Store.data.decks.find(function (d) { return d.id === 'deck-en'; });
+      const base = deck.cards[0];
+      deck.cards.push({ ...base, id: 'scenario-srs-probe', front: 'latte', back: '拿铁', reps: 0, interval: 0 });`);
     const matchedReviewBefore = await read(`window.Store.today().reviewed`);
     await click('[data-scene="cafe"]');
     await act(
@@ -681,7 +683,7 @@ app.whenReady().then(async () => {
     check(
       'normalized answers update an existing matching card exactly once',
       await read(
-        `window.Store.data.decks[0].cards.find(card => card.id === 'scenario-srs-probe').reps === 1 && window.Store.today().reviewed === ${matchedReviewBefore + 1}`,
+        `window.Store.data.decks.find(function (d) { return d.id === 'deck-en'; }).cards.find(card => card.id === 'scenario-srs-probe').reps === 1 && window.Store.today().reviewed === ${matchedReviewBefore + 1}`,
       ),
     );
     await click('#scen-quit');

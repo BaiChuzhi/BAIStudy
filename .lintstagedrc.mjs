@@ -35,7 +35,10 @@ export default {
     // file list to the commands it returns — a bare `eslint` would lint the
     // whole repository instead of just the staged files. Always pass them.
     const all = files.map((f) => `"${f}"`).join(' ');
-    const commands = [`eslint --max-warnings=0 ${all}`];
+    // `--no-warn-ignored`: a staged file that eslint.config.js deliberately
+    // ignores (the generated wordbooks.js) must not turn into a warning that
+    // --max-warnings=0 then treats as a failure.
+    const commands = [`eslint --max-warnings=0 --no-warn-ignored ${all}`];
 
     const added = files.filter((f) => gitStatus(f).includes('A'));
     if (added.length) {

@@ -273,7 +273,7 @@ test('T37: reset() in the recovered state lifts the block and writes the seed', 
   );
   assert.strictEqual(
     ctx.window.Store.data.decks.length,
-    3,
+    5,
     'reset() should leave the factory decks behind',
   );
   assert.strictEqual(written, true, 'the reset write should succeed');

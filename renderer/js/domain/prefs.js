@@ -143,7 +143,6 @@
           unit: 'min',
           label: 'pref.micro.length',
         },
-        { key: 'choices', type: 'choice', def: 2, options: [2, 3, 4], label: 'pref.micro.choices' },
       ],
     },
     challenge: {

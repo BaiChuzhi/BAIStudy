@@ -124,7 +124,13 @@
         <span class="lb-card__inner">
           <span class="lb-card__cover lb-cover--${c.cover}">
             <span class="lb-card__badge">${esc(t('lobby.type.' + c.id))}</span>
-            <span class="lb-card__glyph" aria-hidden="true">${c.id === 'scenario' ? '<img class="lb-card__scene-image" src="../assets/scenarios/cafe.png" alt="" />' : icon(c.icon, 76)}</span>
+            <span class="lb-card__glyph" aria-hidden="true">${
+              c.id === 'scenario'
+                ? '<img class="lb-card__scene-image" src="../assets/scenarios/cafe.png" alt="" />'
+                : c.id === 'micro'
+                  ? '<img class="lb-card__micro-image" src="../assets/micro/entry.png" alt="" />'
+                  : icon(c.icon, 76)
+            }</span>
             <span class="lb-card__kicker">${esc(kicker)}</span>
             <span class="lb-card__name">${esc(name)}</span>
             <span class="lb-card__play" aria-hidden="true">

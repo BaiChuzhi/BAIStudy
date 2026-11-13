@@ -153,10 +153,61 @@ app.whenReady().then(async () => {
     check('nav has 4 group captions', nav.captions === 4, 'captions=' + nav.captions);
     check(
       'study badge shows due count',
-      nav.badgeVisible && nav.badge === '28',
+      // 5000+ bundled cards are new on a fresh profile, so the badge renders
+      // its documented 99+ ceiling rather than the exact number.
+      nav.badgeVisible && nav.badge === '99+',
       'badge=' + nav.badge,
     );
     await shot('mod-01-home');
+
+    /* -------------------------- 2b. card library ------------------------- */
+
+    await act(`App.go('study')`);
+    await wait(600);
+    const library = await read(`({
+      decks: Array.from(document.querySelectorAll('.deck')).map(function (d) {
+        return d.querySelector('.deck__title').textContent + '|' +
+          d.querySelector('.deck__meta').textContent;
+      }),
+    })`);
+    check(
+      'card library ships the CET-4 and CET-6 core decks',
+      library.decks.length === 5 &&
+        library.decks[0] === 'CET-4 Core|2000 cards' &&
+        library.decks[1] === 'CET-6 Core|3000 cards',
+      library.decks.join(','),
+    );
+
+    await act(`document.querySelector('[data-manage="deck-cet4"]').click()`);
+    await wait(450);
+    const manage = await read(`({
+      rows: document.querySelectorAll('#card-list .mini-row').length,
+      more: !document.getElementById('more-cards').hidden,
+      count: document.getElementById('card-count').textContent.trim(),
+    })`);
+    check(
+      'a 2000-card deck opens as a paged list',
+      manage.rows === 60 && manage.more,
+      manage.count,
+    );
+
+    await act(`(function () {
+      var s = document.getElementById('card-search');
+      s.value = 'comp';
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await wait(300);
+    const found = await read(`({
+      rows: document.querySelectorAll('#card-list .mini-row').length,
+      first: (document.querySelector('#card-list .mini-row__title') || {}).textContent || '',
+    })`);
+    check(
+      'card search narrows a large deck',
+      found.rows > 0 && found.rows < 30 && found.first.toLowerCase().indexOf('comp') === 0,
+      'rows=' + found.rows + ' first=' + found.first,
+    );
+    await shot('mod-03-study-library');
+    await act(`document.querySelector('#modal-root [data-close]').click()`);
 
     /* --------------------------- 3. the hub ----------------------------- */
 
@@ -221,62 +272,312 @@ app.whenReady().then(async () => {
       lens: document.querySelectorAll('#micro-len .chip').length,
       decks: document.querySelectorAll('#micro-deck .chip').length,
       startEnabled: !document.getElementById('micro-go').disabled,
+      words: (document.querySelector('#micro-len .chip.is-active small') || {}).textContent || '',
+      preview: (function () {
+        var img = document.querySelector('.mcb-preview img');
+        return { src: img.getAttribute('src'), loaded: img.complete && img.naturalWidth > 0 };
+      })(),
     })`);
     check('micro setup offers 3 lengths', setup.lens === 3, 'lens=' + setup.lens);
-    check('micro setup offers all decks + 3 builtin', setup.decks === 4, 'decks=' + setup.decks);
+    check('micro setup offers all decks + 5 builtin', setup.decks === 6, 'decks=' + setup.decks);
     check('micro can start with the seed decks', setup.startEnabled);
+    check(
+      'the default slot shows its own photo and word count',
+      setup.preview.loaded &&
+        setup.preview.src.indexOf('focus-5.png') >= 0 &&
+        /8/.test(setup.words),
+      JSON.stringify(setup.preview) + ' words=' + setup.words,
+    );
     await shot('mod-04-micro-setup');
 
-    await act(`document.getElementById('micro-go').click()`);
-    await wait(500);
-    const run = await read(`({
-      front: document.getElementById('micro-front').textContent,
-      backHidden: document.getElementById('micro-back').hidden,
-      gradesHidden: document.getElementById('micro-grades').hidden,
-      time: document.getElementById('micro-time').textContent,
+    // nothing learned yet: the entry is there, the list is honest about it
+    await act(`document.getElementById('micro-seen').click()`);
+    await wait(350);
+    const blank = await read(`({
+      rows: document.querySelectorAll('.mcb-seenrow').length,
+      empty: (document.querySelector('.mcb-seen__empty') || {}).textContent || '',
+      toolbar: !!document.getElementById('mcb-seen-q'),
     })`);
-    check('session shows a card front', run.front.length > 0, 'front=' + run.front);
-    check('back and grades start hidden', run.backHidden && run.gradesHidden);
-    const ticking = await waitFor(
-      `(function(){var el=document.getElementById('micro-time');return !!el && el.textContent!=='--:--';})()`,
-    );
-    const shown = await read(`(document.getElementById('micro-time') || {}).textContent || ''`);
-    check('countdown is running', ticking, shown);
-    await shot('mod-05-micro-card');
-
-    const before = await read(`(function(){
-      var pool = window.Quiz.poolFrom(window.Store.data.decks);
-      var c = pool.filter(function (x) { return x.front === document.getElementById('micro-front').textContent; })[0];
-      return { id: c && c.id, interval: c && c.interval };
-    })()`);
-    await act(`document.getElementById('micro-card').click()`); // reveal
-    await wait(300);
-    const revealed = await read(`({
-      back: document.getElementById('micro-back').textContent,
-      gradesShown: !document.getElementById('micro-grades').hidden,
-    })`);
-    check('reveal shows the meaning', revealed.back.length > 0 && revealed.gradesShown);
-    await shot('mod-06-micro-reveal');
-
-    await act(`document.querySelector('[data-g="good"]').click()`);
-    await wait(400);
-    const after = await read(`(function(){
-      var pool = window.Quiz.poolFrom(window.Store.data.decks);
-      var c = pool.filter(function (x) { return x.id === '${before.id ? before.id : ''}'; })[0];
-      return c ? { interval: c.interval, reps: c.reps } : null;
-    })()`);
     check(
-      'grading schedules the next review',
-      after && after.interval >= 1 && after.reps >= 1,
-      JSON.stringify(after),
+      'the learned list starts empty and says so',
+      blank.rows === 0 && blank.empty.length > 0 && !blank.toolbar,
+      JSON.stringify(blank),
+    );
+    await shot('mod-04b-micro-learned-empty');
+    await act(`document.getElementById('mcb-seen-back').click()`);
+    await wait(300);
+
+    // picking a deck must actually narrow where the words come from
+    await act(`document.querySelector('#micro-deck [data-deck="deck-cet4"]').click()`);
+    await wait(220);
+    check(
+      'choosing a deck narrows the pool to it',
+      await read(`/2000/.test(document.getElementById('micro-pool').textContent)`),
+    );
+    await act(`document.getElementById('micro-go').click()`);
+    await wait(450);
+    check(
+      'the burst draws from the chosen deck',
+      await read(`(function () {
+        var word = document.querySelector('.mcb-word').textContent.trim();
+        var deck = window.Store.data.decks.filter(function (d) { return d.id === 'deck-cet4'; })[0];
+        return !!deck && deck.cards.some(function (c) { return c.front === word; });
+      })()`),
+    );
+    await act(`document.getElementById('mcb-quit').click()`);
+    await wait(250);
+
+    // the shortest slot must draw exactly five words
+    await act(`document.querySelector('#micro-len [data-min="3"]').click()`);
+    await wait(220);
+    check(
+      'picking three minutes swaps to the three-minute backdrop',
+      await read(
+        `(function(){var img=document.querySelector('.mcb-preview img');return img.getAttribute('src').indexOf('focus-3.png')>=0 && img.complete && img.naturalWidth>0;})()`,
+      ),
+    );
+
+    await act(`document.getElementById('micro-go').click()`);
+    await wait(600);
+    const learn = await read(`({
+      word: (document.querySelector('.mcb-word') || {}).textContent || '',
+      meaning: (document.querySelector('.mcb-meaning') || {}).textContent || '',
+      step: (document.querySelector('.mcb-foot span') || {}).textContent || '',
+      image: getComputedStyle(document.querySelector('.mcb--run')).backgroundImage,
+    })`);
+    check(
+      'a burst starts by showing a word to memorise',
+      learn.word.length > 0 && learn.meaning.length > 0,
+    );
+    check(
+      'the burst runs on its time-specific backdrop',
+      learn.image.indexOf('focus-3.png') >= 0,
+      learn.image,
+    );
+    check('three minutes means five words', /1 \/ 5|1 of 5/.test(learn.step), learn.step);
+    await shot('mod-05-micro-learn');
+
+    // remember all five, then the recognition round begins
+    for (let i = 0; i < 4; i++) {
+      await act(`document.getElementById('mcb-next').click()`);
+      await wait(120);
+    }
+    await act(`document.getElementById('mcb-next').click()`);
+    await wait(300);
+    check('memory hands over to choosing', await read(`!!document.querySelector('.mcb-options')`));
+    await shot('mod-05b-micro-choose');
+
+    // a language switch re-renders the module but must not restart the burst
+    await act(`App.setLanguage('zh')`);
+    await wait(350);
+    const switched = await read(`({
+      choosing: !!document.querySelector('.mcb-options'),
+      step: (document.querySelector('.mcb-foot span') || {}).textContent || '',
+    })`);
+    check(
+      'switching language keeps the burst in place',
+      switched.choosing && /1 \/ 5/.test(switched.step),
+      JSON.stringify(switched),
+    );
+    await act(`App.setLanguage('en')`);
+    await wait(350);
+
+    // the same screen must stay readable in the dark theme
+    await act(`Prefs.setAp('theme', 'dark')`);
+    await wait(450);
+    await shot('mod-05d-micro-dark');
+    await act(`Prefs.setAp('theme', 'light')`);
+    await wait(450);
+
+    const learned = [];
+    for (let i = 0; i < 5; i++) {
+      const picked = await read(`(function(){
+        var prompt = document.querySelector('.mcb-prompt').textContent.trim();
+        var pool = window.Quiz.poolFrom(window.Store.data.decks);
+        var card = pool.filter(function (c) { return c.back.trim() === prompt; })[0];
+        var buttons = Array.prototype.slice.call(document.querySelectorAll('.mcb-option'));
+        var index = buttons.findIndex(function (b) { return !!card && b.textContent.indexOf(card.front) >= 0; });
+        if (index >= 0) buttons[index].click();
+        return { index: index, word: card && card.front };
+      })()`);
+      check(
+        'recognition ' + (i + 1) + ' offers the right word',
+        picked.index >= 0,
+        JSON.stringify(picked),
+      );
+      learned.push(picked.word);
+      await wait(160);
+      await act(`document.getElementById('mcb-next').click()`);
+      await wait(160);
+    }
+    check('choosing hands over to spelling', await read(`!!document.getElementById('mcb-answer')`));
+
+    for (let i = 0; i < 5; i++) {
+      await act(`(function(){
+        var el = document.getElementById('mcb-answer');
+        el.value = ${JSON.stringify(learned[i] || '')};
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('mcb-form').requestSubmit();
+      })()`);
+      await wait(180);
+      check(
+        'spelling ' + (i + 1) + ' is accepted',
+        await read(`!!document.querySelector('.mcb-feedback.is-right')`),
+      );
+      if (i === 0) await shot('mod-05c-micro-spell');
+      await act(`document.getElementById('mcb-next').click()`);
+      await wait(180);
+    }
+
+    const report = await read(`({
+      rows: document.querySelectorAll('.mcb-wordrow').length,
+      title: (document.querySelector('#mcb-done-title') || {}).textContent || '',
+      seen: window.Programs.micro.learnedIn(window.Quiz.poolFrom(window.Store.data.decks)),
+      reps: window.Store.data.decks.reduce(function (n, deck) {
+        return n + deck.cards.filter(function (c) {
+          return ${JSON.stringify(learned)}.indexOf(c.front) >= 0 && (c.reps || 0) > 0;
+        }).length;
+      }, 0),
+      runs: window.Programs.micro.runs().length,
+    })`);
+    check('the report lists every word of the burst', report.rows === 5, 'rows=' + report.rows);
+    check('the report counts five learned words', /5/.test(report.title), report.title);
+    check('the drawn words are remembered', report.seen >= 5, 'seen=' + report.seen);
+    check('each word is graded in the shared SRS', report.reps >= 5, 'reps=' + report.reps);
+    check('the burst is recorded once', report.runs === 1, 'runs=' + report.runs);
+    await shot('mod-06-micro-report');
+
+    // a second burst must not repeat the five words we just learned
+    await act(`document.getElementById('micro-again').click()`);
+    await wait(600);
+    const second = await read(`({
+      word: (document.querySelector('.mcb-word') || {}).textContent || '',
+      step: (document.querySelector('.mcb-foot span') || {}).textContent || '',
+    })`);
+    check(
+      'the next burst draws fresh words',
+      second.word.length > 0 && JSON.stringify(learned).indexOf(second.word) < 0,
+      JSON.stringify(second),
     );
 
     // leave mid-session, come back: must land on setup, no timers left
+    await act(`document.getElementById('mcb-quit').click()`);
+    await wait(300);
+    check('leaving a burst returns to setup', await read(`!!document.getElementById('micro-go')`));
+
+    // the learned words stay readable after the burst is over
+    const entry = await read(`(document.getElementById('micro-seen') || {}).textContent || ''`);
+    check('setup counts the learned words', /5/.test(entry), entry.trim());
+    await act(`document.getElementById('micro-seen').click()`);
+    await wait(350);
+    const seenView = await read(`({
+      rows: document.querySelectorAll('.mcb-seenrow').length,
+      words: Array.prototype.map.call(document.querySelectorAll('.mcb-seenrow__w'), function (el) {
+        return el.textContent.trim();
+      }),
+      count: (document.getElementById('mcb-seen-count') || {}).textContent || '',
+      decks: document.querySelectorAll('#mcb-seen-decks .chip').length,
+      hasSearch: !!document.getElementById('mcb-seen-q'),
+    })`);
+    check('the learned list opens from setup', seenView.rows >= 5, 'rows=' + seenView.rows);
+    check(
+      'every word of the burst is in the learned list',
+      learned.every((word) => seenView.words.indexOf(word) >= 0),
+      JSON.stringify(seenView.words),
+    );
+    check(
+      'the learned list can be narrowed by deck',
+      seenView.hasSearch && seenView.decks >= 2 && seenView.count.length > 0,
+      JSON.stringify(seenView),
+    );
+    await shot('mod-06b-micro-learned');
+    await act(`Prefs.setAp('theme', 'dark')`);
+    await wait(450);
+    await shot('mod-06c-micro-learned-dark');
+    await act(`Prefs.setAp('theme', 'light')`);
+    await wait(450);
+    await act(`App.setLanguage('zh')`);
+    await wait(450);
+    await shot('mod-06d-micro-learned-zh');
+    const zhSeen = await read(`({
+      title: (document.getElementById('mcb-seen-title') || {}).textContent || '',
+      back: (document.getElementById('mcb-seen-back') || {}).textContent || '',
+    })`);
+    check(
+      'the learned list speaks Chinese too',
+      /学过的词/.test(zhSeen.title) && /返回设置/.test(zhSeen.back),
+      JSON.stringify(zhSeen),
+    );
+    await act(`App.setLanguage('en')`);
+    await wait(450);
+
+    // searching it narrows the list without leaving the page
+    await act(`(function () {
+      var el = document.getElementById('mcb-seen-q');
+      el.value = ${JSON.stringify(learned[0] || '')};
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await wait(300);
+    const hit = await read(`({
+      rows: document.querySelectorAll('.mcb-seenrow').length,
+      word: (document.querySelector('.mcb-seenrow__w') || {}).textContent || '',
+    })`);
+    check(
+      'searching the learned list narrows it to that word',
+      hit.rows >= 1 &&
+        hit.rows < seenView.rows &&
+        hit.word.toLowerCase().indexOf(learned[0].toLowerCase()) >= 0,
+      JSON.stringify(hit),
+    );
+    await act(`document.getElementById('mcb-seen-back').click()`);
+    await wait(300);
+    check(
+      'leaving the learned list returns to setup',
+      await read(`!!document.getElementById('micro-go')`),
+    );
+
     await act(`App.go('hub')`);
     await wait(300);
     await act(`App.go('micro')`);
     await wait(400);
     check('re-entering micro lands on setup', await read(`!!document.getElementById('micro-go')`));
+
+    // a wrong pick must be marked, with the right word still visible
+    await act(`document.querySelector('#micro-len [data-min="3"]').click()`);
+    await wait(200);
+    await act(`document.getElementById('micro-go').click()`);
+    await wait(500);
+    for (let i = 0; i < 5; i++) {
+      await act(`document.getElementById('mcb-next').click()`);
+      await wait(110);
+    }
+    const wrongIndex = await read(`(function(){
+      var prompt = document.querySelector('.mcb-prompt').textContent.trim();
+      var pool = window.Quiz.poolFrom(window.Store.data.decks);
+      var card = pool.filter(function (c) { return c.back.trim() === prompt; })[0];
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('.mcb-option'));
+      var index = buttons.findIndex(function (b) { return !!card && b.textContent.indexOf(card.front) < 0; });
+      if (index >= 0) buttons[index].click();
+      return index;
+    })()`);
+    await wait(250);
+    const marked = await read(`({
+      wrong: document.querySelectorAll('.mcb-option.is-wrong').length,
+      right: document.querySelectorAll('.mcb-option.is-right').length,
+      text: (document.querySelector('.mcb-feedback') || {}).textContent || '',
+      next: !!document.getElementById('mcb-next'),
+    })`);
+    check(
+      'a wrong pick is marked and the right word still shows',
+      wrongIndex >= 0 &&
+        marked.wrong === 1 &&
+        marked.right === 1 &&
+        marked.text.length > 0 &&
+        marked.next,
+      JSON.stringify(marked),
+    );
+    await act(`document.getElementById('mcb-quit').click()`);
+    await wait(250);
 
     /* --------------------------- 5. companion --------------------------- */
 
