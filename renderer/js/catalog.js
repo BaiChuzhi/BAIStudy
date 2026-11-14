@@ -134,16 +134,16 @@
       phase: 3,
       zh: {
         t: '视频演示课',
-        d: '带章节、检查点与时间轴笔记的演示课：讲解是被"播放"出来的，不是被"翻"出来的。',
-        plan: ['课件与本地视频双向绑定', '检查点自动插入随堂小测', '演示课一键导出为讲义'],
+        d: '用 ffmpeg 现场合成真实 MP4：单词或课程章节都能出片，带配音、进度条与历史记录。',
+        plan: ['单词卡组与课程章节两种片源', '渲染进度可见、可取消，成品可直接观看或下载', '检查点与时间轴笔记仍在大纲模式里'],
       },
       en: {
         t: 'Video Lessons',
-        d: 'Demonstrations with chapters, checkpoints and notes on a timeline — you play them, not flip them.',
+        d: 'Renders a real MP4 with ffmpeg: a deck or a course chapter, narrated, with a progress bar and a history.',
         plan: [
-          'Two-way binding with local video files',
-          'Checkpoints that spawn quick checks',
-          'One-click export of the deck as notes',
+          'Two sources: word decks and course chapters',
+          'Visible, cancellable renders — watch or download the result',
+          'Checkpoints and timeline notes stay in outline mode',
         ],
       },
     },

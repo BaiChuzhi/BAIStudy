@@ -43,6 +43,11 @@ unset ELECTRON_RUN_AS_NODE   # Git Bash；CMD 里用 set ELECTRON_RUN_AS_NODE=
 npm start
 ```
 
+> 视频演示课要用 ffmpeg 现场合成 MP4。先跑一次 `npm run fetch:ffmpeg`，它会把
+> `ffmpeg.exe / ffprobe.exe` 取到 `tools/ffmpeg/`（约 100 MB，已被 `.gitignore` 排除）。
+> 不取也能启动：那一页会显示「缺少 ffmpeg」并把命令写在旁边；系统里装了 ffmpeg
+> （在 `PATH` 上）同样会被找到，`BAI_FFMPEG` 环境变量可以指定任意路径。
+
 ---
 
 ## 现在就能用的（第一阶段）
@@ -136,7 +141,7 @@ python tools/build-wordbooks.py path/to/ecdict.csv
 
 | 学习方式 | 核心功能特点 | 适用场景 | 与现有系统的整合 |
 | --- | --- | --- | --- |
-| **视频演示课**（Video Lessons） | 时间轴播放器：章节刻度、自动推进、可绑定本地视频、**检查点**主动暂停提问、笔记钉在某一章节上 | 需要"跟着讲解走"的知识点：设计原理、公式推导、操作流程 | 内容来自导入材料或「从卡组生成演示课」；检查点答题走 SRS，笔记与课程进度存进 `Curriculum`；命中卡片即回到复习队列 |
+| **视频演示课**（Video Lessons） | **ffmpeg 现场合成真实 MP4**：单词卡组或课程章节二选一，四张实景背景、Ken Burns 推近、系统语音旁白、进度条与可取消的渲染，成品可在线观看 / 下载 / 回看历史；另有章节大纲模式（检查点、时间轴笔记） | 需要"跟着讲解走"的知识点：设计原理、公式推导、操作流程；也适合把一组单词做成可反复看的短片 | 章节来自 MySQL 镜像（`db:courses`，不可用时退回内置课程）；单词来自卡组；成片存进 `userData/videos` 并由 `bai-media://` 协议播放；检查点答题走 SRS，笔记与进度仍存 `Curriculum` |
 | **动态实时课堂**（Live Classroom） | 一节**会跑起来**的课：实时时钟、流程轨（开场→讲解→随堂测→答疑→收尾）、老师把词**写在白板上**、纪要逐行生成、中途一道快问快答、最后答疑并导出课堂笔记 | 有人带着讲、想被提问、想留下完整课堂记录的学习时段 | 白板与纪要由本地规则引擎驱动（不联网、不接模型，界面上明说）；讲义只来自你的卡组；课堂记录与笔记进 `Curriculum.sessions`，可导出 Markdown |
 | **自定义课堂内容导入**（Import） | 向导式：选文件/粘贴 → 解析预览（识别标题、术语、问答对、表格行）→ 选择转成卡片 / 课时 / 两者 → **去重对比**（新增几条、跳过几条）→ 写入并给出报告；反向还能把卡组/课程导出成 CSV / JSON / Markdown | 你手上已有讲义、课程大纲、词表、Markdown/CSV 讲义摘录，不想重新录入 | 解析与写入都在 `domain/curriculum.js`；新增卡片直接进卡组并进入调度，课时进课程库供演示课播放；导出让内容可以离开本应用 |
 | **听写与跟读**（Dictation） | 只出声不显示：听到什么写什么，**逐字比对**（接近的写法标黄、写错标红），可反复重播、只要首字母提示 | 拼写、发音、听辨；通勤或洗碗时的无视觉复习 | 系统语音离线可用；批改按字符距离分"全对/接近/没听出来"三档，分别走 good/again 写回复习队列；错词自动进"回到队列"清单 |
@@ -144,6 +149,48 @@ python tools/build-wordbooks.py path/to/ecdict.csv
 
 > 五个入口都在 **学习中心 → 能力卡片**（`surface: 'hidden'`，不进侧边栏，避免导航膨胀）。
 > 新增能力共 4 条目录项 + 1 条升级（`ai-classroom` 现在有本地课堂实现，状态 beta）。
+
+### 视频演示课：渲染管线
+
+这一页不再只是「幻灯片 + 播放按钮」——它真的产出一个 MP4。拆开看是这么几层：
+
+| 层 | 位置 | 做什么 |
+| --- | --- | --- |
+| 界面 | `renderer/js/modules/lesson/index.js` + `renderer/css/video.css` | 大播放器（16:9）、生成面板、进度条、历史记录、章节大纲 |
+| 片源 | `Store.deck()` / `CourseData` / `db:courses` | 单词卡组取 4/6/10 个词；课程章节取 1 个封面 + 至多 4 条要点 |
+| 渲染 | `main/video/render.js` | 每个场景一个 ffmpeg 进程，`-c copy` 拼接，截一帧当封面 |
+| 声音 | `main/video/tts.js` | 一次脚本进程调 `System.Speech`，所有场景的旁白一次合成 |
+| 播放 | `main/video/protocol.js` | `bai-media://video/<id>.mp4`，支持 Range 206 才能拖动进度 |
+| 存储 | `userData/videos/` | `<id>.mp4` + `<id>.jpg` + `index.json`（最多 60 条） |
+
+渲染参数是固定的，不做成旋钮：**1280×720 · 25 fps · H.264 (CRF 21) + AAC 128k**，每个场景
+由背景图 Ken Burns 推近（1.00 → 1.06）、一层 56% 的深绿遮罩、按语种自动选字体的文字、
+以及首尾 0.4 s 淡入淡出组成。720p 下一段 5 个场景的短片约 2–3 秒出片、500 KB 上下。
+
+几个必须知道的实现细节：
+
+- **字体要按行选**：`msyh.ttc` 有汉字没有 IPA，`segoeui.ttf` 反之。一行里出现汉字就用前者，
+  否则用后者——否则中文小标题会变成一排空心方块（tofu）。
+- **路径里不能有冒号**：ffmpeg 的滤镜语法用 `:` 分隔参数，`C:/…` 会被拆开。所以背景图和两种
+  字体都用硬链接放进任务目录，再把 ffmpeg 的 `cwd` 设成那里，滤镜里全是相对路径。
+- **滤镜脚本的写法随版本变**：ffmpeg 7 起 `-filter_complex_script` 被移除，改成 `-/filter_complex`。
+  启动时按 `ffmpeg version N` 的主版本号二选一。
+- **`file://` 放不了视频**：Chromium 会以 `Media load rejected by URL safety check` 拒绝。
+  自定义协议是唯一稳的路子，顺带把可访问范围限制成 `userData/videos` 里的 `<id>.mp4|jpg`。
+- **一次只跑一个任务**：第二个请求直接回 `BUSY`；生成按钮在渲染期间被替换成「取消」，
+  再加一层 `st.busy` 判断，双击也起不了第二个 ffmpeg。
+- **边界**：1–40 个场景、单个 2.5–16 秒、总长 ≤ 10 分钟；超出返回 `TOO_MANY` / `TOO_LONG`，
+  界面翻成一句人话，而不是让编码器跑到一半失败。
+- **装 ffmpeg 不需要命令行**：进页面就探测一次，找到就显示绿色 `ffmpeg 9.0.2`；没找到时这颗
+  chip 变成按钮，点开是应用内安装器——下载（约 115 MB，带百分比与已下载/总大小）、解压、
+  落到 `userData/ffmpeg`，全程可取消（取消不会留下半个文件或 zip），装完可「打开文件位置」。
+  下载任务在主进程里跑，关掉弹窗或离开页面都不会中断，回来时进度还在。
+- **解析顺序**：`BAI_FFMPEG` → 打包的 `resources/ffmpeg` → **`userData/ffmpeg`（应用内安装）**
+  → 仓库里的 `tools/ffmpeg` → `PATH`。只有命中会缓存，失败每次都重新探测——否则用户装完
+  还得重启应用才认。
+
+失败码一览：`NO_FFMPEG`（没装）· `BUSY`（已在渲染）· `EMPTY`（没内容）· `BAD_SCENE`（缺标题）·
+`TOO_MANY` / `TOO_LONG`（超限）· `FFMPEG_FAILED`（编码器报错）· `MISSING`（文件被删）· `CANCELLED`。
 
 ## 个性化（Studio · 侧边栏「个性化」）
 
@@ -430,7 +477,13 @@ renderer/
   js/modules/lobby/index.js └ 游戏大厅（id `lobby`）：6 张入口卡、通用弹窗、吉祥物
   js/modules/scenario/index.js └ 情境练习：四场景各 4 轮内置对话、句内挖空、反馈与复盘
   css/scenario.css           情境练习：图片场景卡、左右对话气泡、浅/深色主题
+  js/modules/lesson/index.js └ 视频演示课：ffmpeg 生成面板 + 播放器 + 历史 + 章节大纲
+  css/video.css              视频演示课：大播放器、进度条、历史卡片、浅/深色主题
   js/app.js                 路由 / 导航 / 主题 / 语言 / 引导
+main/video/                  视频渲染：ffmpeg.js（找二进制/字体）· scenes.js（场景规则）
+                             · tts.js（系统语音）· render.js（任务）· library.js（索引）
+                             · protocol.js（bai-media:// 播放协议）
+assets/lessons/             视频背景：lecture-hall / studio-desk / notes-wall / night-class（1536×1024）
 assets/lobby/               大厅素材：bg_lobby / card_frame / btn_frame / mascot（webm + 海报）
 assets/scenarios/           情境图片：cafe.png / airport.png / interview.png / clinic.png（各 1536×1024）
 assets/brand/png/           图标 9 档 × 日/夜 + 横版/竖版组合
@@ -524,7 +577,7 @@ unset ELECTRON_RUN_AS_NODE
 
 # 门禁（不启动 Electron，秒级）
 npm run test:guard      # 视觉/图标等硬规则
-npm run test:unit       # 领域层单测（node:test）— 113 条
+npm run test:unit       # 领域层单测（node:test）— 137 条
 npm run test:contract   # 存储层契约：主进程 + 渲染层 — 112 条
 
 # 端到端（真 Electron）
@@ -534,7 +587,7 @@ npm run test:banner     # 存档告警横幅 — 15 条
 npm run test:modules    # 内核/导航/卡片库/Hub/大厅/微学习/学伴/双语 — 66 条
 npm run test:programs   # 第二阶段九项 + 四场景完整流程与异常交互 — 74 条
 npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 31 条
-npm run test:modes      # 五种新学习方式全流程 — 49 条
+npm run test:modes      # 五种新学习方式全流程（含真实视频渲染）— 63 条
 npm run test:game       # 词语花园全流程 — 36 条
 npm run test:focus      # 真实锁机流程 — 14 条
 npm run test:features   # 自定义背景 / 媒体暂停 / 自由时长 — 14 条
@@ -547,7 +600,7 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
-Scenario practice、微学习与卡片库本轮回归：**modules 66/66、programs 74/74、unit 113/113**，
+Scenario practice、微学习与卡片库本轮回归：**modules 66/66、programs 74/74、modes 63/63、unit 137/137**，
 两套桌面端测试均使用隔离的临时用户目录，console error 为 0；视觉规则与改动文件的 ESLint / Prettier 检查通过。
 Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口、空提交、错答、跳过、严格 / 宽松拼写、
 输入法组合状态、重复按键、语言切换保留草稿、再次练习、路由卸载、一次记录与匹配卡片的 SRS 更新。
@@ -556,10 +609,13 @@ Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口�
 一次记录与 SRS 更新；已学词汇页覆盖空状态、词表内容、按卡组筛选、搜索收窄、返回设置、深浅主题与中文文案。
 卡片库覆盖 2000 / 3000 张卡的数量与字段、六级不重复四级、v2 → v3 迁移不重复不覆盖、
 卡组分页与搜索、音标显示。
+视频演示课覆盖两种片源（卡组 / 课程章节）、渲染进度与取消按钮、**真实 ffmpeg 出片**
+（单词片与章节片各一段，校验时长、体积、封面、kind 与落盘位置）、章节大纲的检查点与笔记、
+以及中英文案。
 
 本轮完整 `test:e2e` 实测 **10/10 套件通过**：contract 112/112、storage 77/77、banner 15/15、
-modules 66/66、programs 74/74、studio 31/31、modes 49/49、game 36/36、focus 14/14、
-features 14/14、unit 113/113；每个套件的共享 profile 守护均为 `isolated=true`。
+modules 66/66、programs 74/74、studio 31/31、modes 63/63、game 36/36、focus 14/14、
+features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isolated=true`。
 `ui` 截图套件也通过；测试环境没有注册 MySQL 面板的 IPC，因此会打印既有的
 `db:status` console error，不影响该套件结果。
 
@@ -609,6 +665,23 @@ features 14/14、unit 113/113；每个套件的共享 profile 守护均为 `isol
 （`gpt-image-2.6-sunburst`），凭据只从 `FOROPENCODE_API_KEY` 读取；
 **重新运行会再次调用 API 并计费**，不要把它当作启动或测试步骤。
 应用运行时只离线读取这些本地 PNG，不访问模型。
+
+### 视频演示课素材（`assets/lessons/`）
+
+| 素材 | 用途 |
+| --- | --- |
+| `entry.png` | 学习中心「视频演示课」卡片的照片图标（512×512，三分线构图：相机对着空黑板） |
+| `lecture-hall.png` | 阶梯教室：默认背景，也是页面顶部照片条 |
+| `studio-desk.png` | 夜间录音书桌：偏静、适合单词片 |
+| `notes-wall.png` | 便签墙：纸质感，适合章节要点 |
+| `night-class.png` | 黄昏教室：暗调，适合长片 |
+
+四张背景都是 1536×1024 的实拍风照片，**同时用作 ffmpeg 合成背景与页面视觉**：视频里被压到
+56% 遮罩之下，页面上只作为顶部一条 55% 不透明度的照片带。入口图 `entry.png` 只做 40px 的卡片
+图标，所以生成后由脚本自动缩到 512×512（2 MB → 300 KB，避免首屏解码时出现空白方块）。生成脚本
+`tools/generate-lesson-images.js`，与情境 / 微学习素材同一网关、同一模型
+（`gpt-image-2.6-sunburst`），凭据只从 `FOROPENCODE_API_KEY` 读取，**重跑会再次计费**。
+应用运行时只读本地 PNG，不访问模型。
 
 ### 游戏大厅素材（`assets/lobby/`）
 

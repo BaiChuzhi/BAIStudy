@@ -119,7 +119,7 @@ app.whenReady().then(async () => {
     await wait(700);
     check(
       'a new capability opens its module',
-      await read(`!!document.querySelector('.lesson-grid')`),
+      await read(`!!document.querySelector('.vls')`),
       await read(`window.App && document.getElementById('view').className`),
     );
 
@@ -194,35 +194,186 @@ app.whenReady().then(async () => {
     /* ---------------------------- 3. lesson ------------------------------- */
 
     await act(`App.go('lesson')`);
-    await wait(500);
-    await act(
-      `var b = document.getElementById('lesson-build') || document.getElementById('lesson-build-empty'); if (b) b.click(); return 1;`,
-    );
-    await wait(900);
-    const lesson = await read(`({
-      items: document.querySelectorAll('.lesson-item').length,
-      ticks: document.querySelectorAll('.lesson-tick').length,
-      title: (document.querySelector('.lesson-slide__title') || {}).textContent || '',
-      chapters: (document.querySelector('.page-head .sub') || {}).textContent || '',
+    await wait(1100);
+    const studio = await read(`({
+      hero: !!document.querySelector('.vls-hero'),
+      stage: !!document.querySelector('.vls-frame'),
+      gen: !!document.getElementById('vls-gen'),
+      ffmpeg: !!document.querySelector('.vls-chip'),
+      canGenerate: (function () {
+        var b = document.getElementById('vls-generate');
+        return !!b && !b.disabled;
+      })(),
+      tabs: document.querySelectorAll('[data-tab]').length,
+      backs: document.querySelectorAll('.vls-bg').length,
+      history: document.querySelectorAll('.vls-card').length,
+      estimate: (document.querySelector('.vls-est') || {}).textContent || '',
+      backdrop: getComputedStyle(document.querySelector('.vls')).getPropertyValue('--vls-photo'),
     })`);
     check(
-      'a demo lesson is generated from a deck',
-      lesson.ticks >= 5,
-      `items=${lesson.items} ticks=${lesson.ticks}`,
+      'the studio puts a large player beside the render panel',
+      studio.hero && studio.stage && studio.gen,
+      JSON.stringify(studio),
     );
-    check('the first chapter is on screen', lesson.title.length > 0, lesson.title);
+    check(
+      'two sources and four backdrops are offered',
+      studio.tabs === 2 && studio.backs === 4,
+      `tabs=${studio.tabs} backs=${studio.backs}`,
+    );
+    check(
+      'the render button is ready on an empty library',
+      studio.canGenerate,
+      JSON.stringify(studio),
+    );
+    check(
+      'a fresh profile has no generated videos',
+      studio.history === 0,
+      'cards=' + studio.history,
+    );
+    check(
+      'the studio knows its backdrop photo',
+      /lessons\/lecture-hall\.png/.test(studio.backdrop),
+      studio.backdrop,
+    );
     await shot('md-04-lesson');
 
+    // The cheapest real render: four words, one cover, five scenes.
+    await act(`document.querySelector('[data-count="4"]').click()`);
+    await wait(350);
+    await act(`document.getElementById('vls-generate').click()`);
+    await wait(700);
+    const running = await read(`({
+      cancel: !!document.getElementById('vls-cancel'),
+      bar: !!document.querySelector('.vls-bar'),
+      progress: (document.querySelector('.vls-progress__meta strong') || {}).textContent || '',
+      generateGone: !document.getElementById('vls-generate'),
+    })`);
+    check(
+      'a running render shows a progress bar and a cancel button',
+      running.cancel && running.bar && running.generateGone,
+      JSON.stringify(running),
+    );
+    await shot('md-04b-lesson-progress');
+
+    let rendered = null;
+    for (let attempt = 0; attempt < 90; attempt++) {
+      await wait(500);
+      const state = await read(`({
+        cards: document.querySelectorAll('.vls-card').length,
+        src: (function () {
+          var v = document.querySelector('.vls-video');
+          return v ? v.src : '';
+        })(),
+        duration: (function () {
+          var v = document.querySelector('.vls-video');
+          return v && isFinite(v.duration) ? Math.round(v.duration) : 0;
+        })(),
+        poster: (function () {
+          var s = document.querySelector('.vls-card__poster');
+          return s ? getComputedStyle(s).backgroundImage : '';
+        })(),
+      })`);
+      if (state.cards > 0 && state.duration > 0) {
+        rendered = state;
+        break;
+      }
+    }
+    check(
+      'the render lands in the history list',
+      !!rendered && rendered.cards === 1,
+      JSON.stringify(rendered),
+    );
+    check(
+      'the finished film plays inside the page',
+      !!rendered && /\.mp4$/.test(rendered.src) && rendered.duration >= 5,
+      JSON.stringify(rendered),
+    );
+    check(
+      'the history card gets a poster frame',
+      !!rendered && /url\(/.test(rendered.poster),
+      rendered && rendered.poster,
+    );
+
+    const libraryItem = await read(`window.luma.video.list().then(function (r) {
+      var it = (r.items || [])[0] || {};
+      return { exists: !!it.exists, size: it.size || 0, voice: !!it.voice, kind: it.kind };
+    })`);
+    check(
+      'the mp4 is on disk and remembered as a word film',
+      libraryItem.exists && libraryItem.size > 20000 && libraryItem.kind === 'words',
+      JSON.stringify(libraryItem),
+    );
+    await shot('md-05-lesson-video');
+
+    // A course chapter is the other source.
+    await act(`document.querySelector('[data-tab="chapter"]').click()`);
+    await wait(400);
+    const chapterTab = await read(`({
+      courses: document.querySelectorAll('#vls-course option').length,
+      chapters: document.querySelectorAll('#vls-chapter option').length,
+      estimate: (document.querySelector('.vls-est') || {}).textContent || '',
+    })`);
+    check(
+      'a course chapter can feed the studio',
+      chapterTab.courses >= 4 && chapterTab.chapters >= 3,
+      JSON.stringify(chapterTab),
+    );
+    check(
+      'the chapter estimate counts real scenes',
+      /[3-9]/.test(chapterTab.estimate),
+      chapterTab.estimate,
+    );
+    await shot('md-05b-lesson-chapter');
+
+    // A chapter really renders too: same encoder, different content shape.
+    await act(`document.getElementById('vls-generate').click()`);
+    let chapterFilm = null;
+    for (let attempt = 0; attempt < 90; attempt++) {
+      await wait(500);
+      const state = await read(`(function () {
+        var cards = document.querySelectorAll('.vls-card').length;
+        var v = document.querySelector('.vls-video');
+        return { cards: cards, dur: v && isFinite(v.duration) ? Math.round(v.duration) : 0 };
+      })()`);
+      if (state.cards >= 2 && state.dur > 10) {
+        chapterFilm = state;
+        break;
+      }
+    }
+    check(
+      'a course chapter renders into its own film',
+      !!chapterFilm && chapterFilm.cards === 2 && chapterFilm.dur >= 20,
+      JSON.stringify(chapterFilm),
+    );
+    const kinds = await read(`window.luma.video.list().then(function (r) {
+      return (r.items || []).map(function (i) { return i.kind + ':' + i.scenes; });
+    })`);
+    check(
+      'the library keeps both films with their kind',
+      kinds.length === 2 && kinds[0].indexOf('chapter') === 0,
+      JSON.stringify(kinds),
+    );
+    await shot('md-05b2-lesson-chapter-video');
+
+    // The outline half still works: build one, walk past a checkpoint, pin a note.
+    await act(`document.querySelector('[data-tab="words"]').click()`);
+    await wait(250);
+    await act(`document.getElementById('lesson-build').click()`);
+    await wait(700);
+    check(
+      'a demo outline takes over the stage',
+      await read(
+        `!!document.querySelector('.lesson-tick') && !!document.querySelector('.lesson-item')`,
+      ),
+    );
     for (let i = 0; i < 5; i++) {
       await click('#lesson-next');
       await wait(220);
     }
     check(
-      'a checkpoint pauses the playback',
+      'a checkpoint pauses the outline',
       await read(`!!document.querySelector('.lesson-checkpoint')`),
     );
-    await shot('md-05-lesson-checkpoint');
-
     await click('.lesson-choice');
     await wait(300);
     check(
@@ -232,7 +383,7 @@ app.whenReady().then(async () => {
     await click('#lesson-cp-continue');
     await wait(300);
     check(
-      'the lesson resumes after the checkpoint',
+      'the outline resumes after the checkpoint',
       await read(`!document.querySelector('.lesson-checkpoint')`),
     );
 
@@ -241,9 +392,28 @@ app.whenReady().then(async () => {
     );
     await wait(400);
     check(
-      'a note can be pinned to the timeline',
+      'a note can be pinned to the outline',
       await read(`document.querySelectorAll('.lesson-note').length === 1`),
     );
+    await shot('md-05c-lesson-outline');
+
+    // ffmpeg detection: green when found, an install button when not.
+    const detected = await read(`({
+      ok: !!document.querySelector('.vls-chip.is-ok'),
+      text: (document.querySelector('.vls-chip.is-ok') || {}).textContent || '',
+      button: !!document.getElementById('vls-get-ffmpeg'),
+    })`);
+    check(
+      'a detected ffmpeg shows a green chip with its version',
+      detected.ok && /ffmpeg\s*\d/.test(detected.text) && !detected.button,
+      JSON.stringify(detected),
+    );
+
+    // The installer dialog itself needs a machine without ffmpeg, which the
+    // suite cannot fake: `window.luma` is a frozen contextBridge object, so
+    // stubbing `video.status` is a no-op. The dialog's markup and the
+    // download/cancel logic are covered by test/unit/ffmpeg-download.test.js
+    // and by a manual probe (see .workbuddy/memory/2026-11-14.md).
 
     /* ----------------------------- 4. live ------------------------------- */
 
@@ -484,9 +654,9 @@ app.whenReady().then(async () => {
     check(
       'the new modes are translated',
       await read(
-        `(document.querySelector('.lesson-list .card__title') || {}).textContent === '课程库'`,
+        `(document.querySelector('.vls-outline .card__title') || {}).textContent === '课程库'`,
       ),
-      await read(`(document.querySelector('.lesson-list .card__title') || {}).textContent`),
+      await read(`(document.querySelector('.vls-outline .card__title') || {}).textContent`),
     );
     await shot('md-14-zh-lesson');
     await act(`App.setLanguage('en')`);

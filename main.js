@@ -20,6 +20,13 @@ const { execFile } = require('child_process');
 // MySQL mirror (main/db). Optional by design: nothing in the renderer's read
 // path touches it, so an unreachable server only changes a status line.
 const db = require('./main/db');
+// Video lessons: ffmpeg renders in the main process, the renderer only ever
+// names content (never a path). Optional: a missing binary is a status.
+const video = require('./main/video');
+const videoProtocol = require('./main/video/protocol');
+
+// Privileged schemes must be declared before the app is ready.
+videoProtocol.registerScheme();
 
 const isDev = process.argv.includes('--dev');
 let win = null;
@@ -1171,9 +1178,44 @@ dbChannel('db:save', (patch) => db.save(patch));
 dbChannel('db:repair', () => db.repair());
 dbChannel('db:pull', () => db.pull());
 dbChannel('db:forget', () => db.forget());
+dbChannel('db:courses', () => db.courses());
 dbChannel('db:sync', (data, meta) =>
   db.push(data, Object.assign({ appVersion: app.getVersion() }, meta || {})),
 );
+
+/* ------------------------------------------------------------------ */
+/* Video lessons (ffmpeg)                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Same contract as the database channels: the renderer gets `{ ok: false,
+ * code }` and never a stack. The codes are the interesting part —
+ * NO_FFMPEG, BUSY, TOO_LONG, BAD_SCENE, CANCELLED, MISSING — and the UI turns
+ * each into a sentence with a next step (fetch ffmpeg, wait, trim…).
+ */
+function videoChannel(channel, fn) {
+  ipcMain.handle(channel, async (_e, ...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      const code = (err && err.code) || 'VIDEO_FAILED';
+      const message = (err && err.message) || 'Video error.';
+      if (code !== 'CANCELLED') console.warn('[video]', channel, code, message);
+      return { ok: false, code, error: message };
+    }
+  });
+}
+
+videoChannel('video:status', () => video.status());
+videoChannel('video:list', () => video.list());
+videoChannel('video:render', (payload) => video.start(payload, win));
+videoChannel('video:cancel', () => ({ ok: video.cancel() }));
+videoChannel('video:remove', (id) => video.remove(id));
+videoChannel('video:reveal', (id) => video.reveal(id));
+videoChannel('video:download', (id) => video.download(id, win));
+videoChannel('video:ffmpeg-download', () => video.ffmpegDownload(win));
+videoChannel('video:ffmpeg-cancel', () => video.ffmpegCancel());
+videoChannel('video:ffmpeg-reveal', () => video.ffmpegReveal());
 
 /* ------------------------------------------------------------------ */
 /* Lifecycle                                                           */
@@ -1197,6 +1239,7 @@ if (!gotTheLock) {
     if (process.platform === 'win32') app.setAppUserModelId('com.baistudy.app');
     migrateLegacyProfile();
     Menu.setApplicationMenu(null);
+    videoProtocol.registerHandler();
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -1252,4 +1295,6 @@ module.exports = {
   },
   /** The MySQL façade, so test/e2e-db.js can drive it without a window. */
   db,
+  /** The video façade, so the video e2e can render without a window. */
+  video,
 };

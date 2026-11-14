@@ -133,6 +133,100 @@ async function pull() {
   return sync.pull();
 }
 
+/**
+ * The course library as the database has it.
+ *
+ * Used by the video generator: a chapter's scenes are built from the text in
+ * `bai_course_chapters`. The payload is deliberately small — the chapter's
+ * headline, its lead paragraph and its takeaways, not the code blocks — since
+ * a video frame can hold four short lines, not a lecture.
+ *
+ * An unreachable server is a normal answer here, not an error: the renderer
+ * falls back to the bundled course files and the feature keeps working.
+ */
+async function courses() {
+  const pub = config.readPublic();
+  if (!pub.configured) {
+    return { ok: true, connected: false, code: 'NOT_CONFIGURED', courses: [] };
+  }
+  try {
+    await migrate.run();
+    const rows = await pool.query(
+      'SELECT id, title, subtitle, level, hours, chapter_count FROM bai_courses ORDER BY title',
+    );
+    const chapters = await pool.query(
+      'SELECT course_id, id, ordinal, title, intro, blocks, takeaways FROM bai_course_chapters ORDER BY course_id, ordinal',
+    );
+    const byCourse = new Map();
+    for (const row of chapters) {
+      const blocks = typeof row.blocks === 'string' ? safeJson(row.blocks, []) : row.blocks || [];
+      const takeaways =
+        typeof row.takeaways === 'string' ? safeJson(row.takeaways, []) : row.takeaways || [];
+      if (!byCourse.has(row.course_id)) byCourse.set(row.course_id, []);
+      byCourse.get(row.course_id).push({
+        id: row.id,
+        ordinal: row.ordinal,
+        title: row.title,
+        intro: row.intro || '',
+        lines: chapterLines(blocks, takeaways),
+      });
+    }
+    return {
+      ok: true,
+      connected: true,
+      courses: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        subtitle: row.subtitle || '',
+        level: row.level || '',
+        hours: row.hours || 0,
+        chapters: byCourse.get(row.id) || [],
+      })),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      connected: false,
+      code: err.code || 'UNREACHABLE',
+      error: err.message || 'database unavailable',
+      courses: [],
+    };
+  }
+}
+
+function safeJson(text, fallback) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fallback;
+  }
+}
+
+/** Four short lines out of a chapter: its own headings and first paragraphs. */
+function chapterLines(blocks, takeaways) {
+  const strip = (text) =>
+    String(text || '')
+      .replace(/\*\*/g, '')
+      .replace(/==/g, '')
+      .replace(/`/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const out = [];
+  for (const block of blocks) {
+    if (!block || out.length >= 3) break;
+    if (block.t !== 'p' && block.t !== 'h') continue;
+    const text = strip(block.text);
+    if (!text) continue;
+    out.push(text.length > 90 ? text.slice(0, 88) + '…' : text);
+  }
+  for (const item of takeaways) {
+    if (out.length >= 5) break;
+    const text = strip(item);
+    if (text) out.push(text.length > 90 ? text.slice(0, 88) + '…' : text);
+  }
+  return out;
+}
+
 async function forget() {
   await pool.close();
   config.clear();
@@ -143,4 +237,4 @@ async function close() {
   await pool.close();
 }
 
-module.exports = { status, test, save, repair, push, pull, forget, close };
+module.exports = { status, test, save, repair, push, pull, courses, forget, close };

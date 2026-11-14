@@ -52,6 +52,17 @@ files:
   # Nothing else from the repo is packaged: test/, design/, tools/, docs/,
   # production/ and .workbuddy/ are all absent by construction.
 
+# --- extra resources -------------------------------------------------------
+# ffmpeg cannot read inside the asar archive, so the static build travels as
+# a plain folder next to app.asar. `npm run fetch:ffmpeg` fills tools/ffmpeg;
+# an empty folder simply packages nothing and the app falls back to PATH.
+extraResources:
+  - from: tools/ffmpeg
+    to: ffmpeg
+    filter:
+      - '*.exe'
+      - 'LICENSE.txt'
+
 # --- packaging mechanics ---------------------------------------------------
 asar: true
 compression: normal

@@ -69,6 +69,12 @@ Desktop.ini
 # Frames / shots pulled out of the mascot video while keying it.
 .workbuddy/tmp-preview/
 
+# ---- ffmpeg (fetched, not committed) ------------------------------------
+# `npm run fetch:ffmpeg` puts a static ffmpeg/ffprobe pair here; it is 100 MB
+# and GPL, so it is downloaded per machine instead of living in git.
+tools/ffmpeg/*
+!tools/ffmpeg/.gitkeep
+
 # ---- source material ----------------------------------------------------
 # The four raw AI-generated sheets. Only the processed output under
 # assets/lobby/ ships with the app; keep the heavy originals local.

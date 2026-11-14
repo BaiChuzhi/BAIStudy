@@ -1,0 +1,689 @@
+/* Video lessons — a photo-backed studio: big player, one render panel, history. */
+
+.vls {
+  --vls-photo: url('../../assets/lessons/lecture-hall.png');
+  --vls-card: var(--surface);
+  --vls-border: rgba(40, 59, 48, 0.13);
+  --vls-shadow: 0 18px 40px rgba(28, 40, 33, 0.12);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+[data-theme='dark'] .vls {
+  --vls-border: rgba(197, 216, 204, 0.16);
+  --vls-shadow: 0 20px 44px rgba(0, 0, 0, 0.42);
+}
+
+/* The chosen backdrop tints the header — the same photo the video uses. */
+.vls::before {
+  content: '';
+  position: absolute;
+  inset: -20px -26px auto -26px;
+  height: 176px;
+  background:
+    linear-gradient(to bottom, rgba(8, 18, 15, 0.42), var(--bg) 96%),
+    var(--vls-photo) center 32% / cover no-repeat;
+  border-radius: 0 0 30px 30px;
+  opacity: 0.55;
+  z-index: 0;
+  pointer-events: none;
+}
+
+[data-theme='dark'] .vls::before {
+  background:
+    linear-gradient(to bottom, rgba(4, 10, 8, 0.55), var(--bg) 96%),
+    var(--vls-photo) center 32% / cover no-repeat;
+  opacity: 0.4;
+}
+
+.vls > * {
+  position: relative;
+  z-index: 1;
+}
+
+.vls[data-bg='lecture'] {
+  --vls-photo: url('../../assets/lessons/lecture-hall.png');
+}
+
+.vls[data-bg='studio'] {
+  --vls-photo: url('../../assets/lessons/studio-desk.png');
+}
+
+.vls[data-bg='notes'] {
+  --vls-photo: url('../../assets/lessons/notes-wall.png');
+}
+
+.vls[data-bg='dark'] {
+  --vls-photo: url('../../assets/lessons/night-class.png');
+}
+
+.vls-head {
+  align-items: flex-start;
+}
+
+.vls-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.vls-chip {
+  font-size: 11.5px;
+  height: 30px;
+  gap: 5px;
+}
+
+.vls-chip.is-warn {
+  border-color: var(--bad-ink, #b4543f);
+  color: var(--bad-ink, #b4543f);
+  cursor: pointer;
+}
+
+.vls-chip-slot {
+  display: inline-flex;
+}
+
+/* "ffmpeg 9.0.2" — green means detection succeeded. */
+.vls-chip.is-ok {
+  color: #2f6b4f;
+  background: rgba(94, 150, 110, 0.12);
+  border-color: rgba(63, 122, 88, 0.34);
+}
+
+[data-theme='dark'] .vls-chip.is-ok {
+  color: #a9d3b4;
+  background: rgba(94, 150, 110, 0.16);
+  border-color: rgba(169, 211, 180, 0.3);
+}
+
+/* ------------------------------- hero row ------------------------------- */
+
+.vls-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(290px, 0.82fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.vls-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vls-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #0b1512;
+  border: 1px solid var(--vls-border);
+  border-radius: 20px;
+  box-shadow: var(--vls-shadow);
+}
+
+.vls-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #050a08;
+  object-fit: contain;
+}
+
+.vls-frame__badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f2f8f2;
+  background: rgba(10, 20, 16, 0.62);
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+}
+
+.vls-frame--slide {
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(rgba(8, 18, 15, 0.68), rgba(8, 18, 15, 0.78)),
+    var(--vls-photo) center / cover no-repeat;
+}
+
+.vls-frame--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #dbe7dd;
+  text-align: center;
+  background:
+    linear-gradient(rgba(10, 20, 16, 0.72), rgba(10, 20, 16, 0.82)),
+    var(--vls-photo) center / cover;
+}
+
+.vls-frame--empty strong {
+  font-size: 15px;
+}
+
+.vls-frame--empty p {
+  max-width: 34em;
+  margin: 0;
+  font-size: 12.5px;
+  opacity: 0.75;
+}
+
+.vls-frame__icon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  color: #e6f0e7;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+}
+
+.vls-frame .lesson-slide {
+  padding: 6% 8%;
+  color: #f2f8f2;
+}
+
+.vls-frame .lesson-slide__tag {
+  color: rgba(235, 246, 237, 0.66);
+}
+
+.vls-frame .lesson-slide__title {
+  color: #f6fbf5;
+  font-size: clamp(24px, 3.1vw, 38px);
+}
+
+.vls-frame .lesson-slide__body {
+  color: rgba(235, 246, 237, 0.86);
+}
+
+/* Transport sits on the frame, like a real player's chrome. */
+.vls-overlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 14px;
+  background: linear-gradient(to top, rgba(6, 14, 11, 0.82), rgba(6, 14, 11, 0));
+}
+
+.vls-overlay .lesson-timeline {
+  margin: 0;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.vls-overlay .lesson-timeline__fill {
+  background: #dcead9;
+}
+
+.vls-overlay .lesson-tick {
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.vls-overlay .lesson-tick.is-past {
+  background: #dcead9;
+}
+
+.vls-overlay .lesson-transport {
+  margin: 0;
+}
+
+.vls-overlay .lesson-play {
+  color: #0c1512;
+  background: #e9f1e6;
+  border-color: transparent;
+}
+
+.vls-overlay .icon-btn {
+  color: #eef6ef;
+  background: rgba(255, 255, 255, 0.16);
+  border-color: transparent;
+}
+
+.vls-overlay .chip {
+  color: #eef6ef;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.vls-overlay .chip.is-active {
+  color: #0d1714;
+  background: #e9f1e6;
+  border-color: transparent;
+}
+
+.vls-under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px;
+}
+
+.vls-under__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vls-under__meta strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vls-under__meta span {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.vls-under__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.vls-under__hint {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* --------------------------------- studio -------------------------------- */
+
+.vls-gen {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 17px 17px 15px;
+}
+
+.vls-tabs {
+  gap: 6px;
+}
+
+.vls-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vls-field > span {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+}
+
+.vls-field select.input {
+  height: 36px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.vls-bg {
+  gap: 6px;
+}
+
+.vls-bg__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.vls-bg__dot[data-dot='lecture'] {
+  background: #c9a06a;
+}
+
+.vls-bg__dot[data-dot='studio'] {
+  background: #7fa6a0;
+}
+
+.vls-bg__dot[data-dot='notes'] {
+  background: #b0805f;
+}
+
+.vls-bg__dot[data-dot='dark'] {
+  background: #3d5a63;
+}
+
+.vls-switch {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.vls-switch input {
+  grid-row: 1 / span 2;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--sage-deep);
+}
+
+.vls-switch em {
+  font-size: 11px;
+  font-style: normal;
+  color: var(--ink-3);
+}
+
+.vls-est {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.vls-progress {
+  min-height: 34px;
+}
+
+.vls-bar {
+  height: 8px;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 999px;
+}
+
+.vls-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--sage-deep), var(--sage));
+  border-radius: 999px;
+  transition: width 240ms var(--ease, ease);
+}
+
+.vls-progress__meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.vls-progress__meta strong {
+  color: var(--ink);
+}
+
+.vls-idle,
+.vls-error,
+.vls-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.vls-error {
+  color: var(--bad-ink, #b4543f);
+}
+
+.vls-hint code {
+  padding: 1px 5px;
+  font-size: 11px;
+  background: var(--surface-3);
+  border-radius: 5px;
+}
+
+.vls-actions {
+  margin-top: auto;
+}
+
+/* --------------------------- outline + notes ---------------------------- */
+
+.vls-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.15fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.vls-outline,
+.vls-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+}
+
+.vls-outline .lesson-item {
+  width: 100%;
+}
+
+/* -------------------------------- history -------------------------------- */
+
+.vls-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 18px;
+  min-height: 0;
+}
+
+.vls-history__grid {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.vls-history__empty {
+  margin: 0;
+  padding: 18px 2px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.vls-history__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 12px;
+}
+
+.vls-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--vls-card);
+  border: 1px solid var(--vls-border);
+  border-radius: 14px;
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease, ease),
+    border-color 160ms var(--ease, ease);
+}
+
+.vls-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--sage-deep);
+}
+
+.vls-card.is-active {
+  border-color: var(--sage-deep);
+  box-shadow: 0 0 0 1px var(--sage-deep);
+}
+
+.vls-card__poster {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #0d1714 center / cover no-repeat;
+}
+
+.vls-card__play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #f2f8f2;
+  background: rgba(8, 16, 13, 0.28);
+  opacity: 0;
+  transition: opacity 160ms var(--ease, ease);
+}
+
+.vls-card:hover .vls-card__play {
+  opacity: 1;
+}
+
+.vls-card__time {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  color: #eef6ef;
+  background: rgba(8, 16, 13, 0.66);
+  border-radius: 5px;
+}
+
+.vls-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px 11px;
+}
+
+.vls-card__body strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vls-card__body span {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.vls-card__tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 160ms var(--ease, ease);
+}
+
+.vls-card:hover .vls-card__tools {
+  opacity: 1;
+}
+
+.vls-card__tools .icon-btn {
+  width: 26px;
+  height: 26px;
+  color: #eef6ef;
+  background: rgba(8, 16, 13, 0.6);
+  border-radius: 7px;
+}
+
+/* ------------------------------ responsive ------------------------------- */
+
+@media (max-width: 1080px) {
+  .vls-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vls-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .vls-head {
+    flex-direction: column;
+  }
+
+  .vls-chips {
+    justify-content: flex-start;
+  }
+
+  .vls-under {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .vls-frame {
+    border-radius: 16px;
+  }
+
+  .vls-frame .lesson-slide {
+    padding: 8% 6%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vls-card,
+  .vls-card:hover {
+    transition: none;
+    transform: none;
+  }
+
+  .vls-bar i {
+    transition: none;
+  }
+}
+
+/* ------------------------------ installer ------------------------------- */
+
+.vls-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vls-dl__lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.vls-dl__lead--ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ok-ink);
+}
+
+.vls-dl__lead--bad {
+  color: var(--bad-ink, #b4543f);
+  word-break: break-word;
+}
+
+.vls-dl__path,
+.vls-dl__hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+  word-break: break-all;
+}
+
+.vls-dl__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}

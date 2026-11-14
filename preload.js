@@ -77,7 +77,44 @@ contextBridge.exposeInMainWorld('luma', {
     repair: () => ipcRenderer.invoke('db:repair'),
     sync: (data, meta) => ipcRenderer.invoke('db:sync', data, meta),
     pull: () => ipcRenderer.invoke('db:pull'),
+    courses: () => ipcRenderer.invoke('db:courses'),
     forget: () => ipcRenderer.invoke('db:forget'),
+  },
+
+  /**
+   * Video lessons.
+   *
+   * `render` is the only call that hands the main process content, and it
+   * answers immediately with a job id — the actual film arrives as
+   * `progress` events, so the UI can show a bar instead of a frozen button.
+   */
+  video: {
+    status: () => ipcRenderer.invoke('video:status'),
+    list: () => ipcRenderer.invoke('video:list'),
+    render: (payload) => ipcRenderer.invoke('video:render', payload),
+    cancel: () => ipcRenderer.invoke('video:cancel'),
+    remove: (id) => ipcRenderer.invoke('video:remove', id),
+    reveal: (id) => ipcRenderer.invoke('video:reveal', id),
+    download: (id) => ipcRenderer.invoke('video:download', id),
+
+    /**
+     * The ffmpeg installer. `status()` reports whether the binary is there;
+     * when it is not, the page offers this download instead of a dead button.
+     */
+    ffmpegDownload: () => ipcRenderer.invoke('video:ffmpeg-download'),
+    ffmpegCancel: () => ipcRenderer.invoke('video:ffmpeg-cancel'),
+    ffmpegReveal: () => ipcRenderer.invoke('video:ffmpeg-reveal'),
+    onFfmpegProgress: (cb) => {
+      const handler = (_e, patch) => cb(patch);
+      ipcRenderer.on('video:ffmpeg-progress', handler);
+      return () => ipcRenderer.removeListener('video:ffmpeg-progress', handler);
+    },
+
+    onProgress: (cb) => {
+      const handler = (_e, patch) => cb(patch);
+      ipcRenderer.on('video:progress', handler);
+      return () => ipcRenderer.removeListener('video:progress', handler);
+    },
   },
 
   win: {

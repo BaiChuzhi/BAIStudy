@@ -37,6 +37,7 @@
   const PHOTO_ICONS = {
     scenario: '../assets/scenarios/cafe.png',
     micro: '../assets/micro/entry.png',
+    video: '../assets/lessons/entry.png',
   };
 
   function card(entry) {
@@ -46,7 +47,9 @@
     return `
       <button class="hub-card ${entry.module ? '' : 'is-static'}" data-entry="${entry.id}">
         <span class="hub-card__ic ${photo ? 'hub-card__ic--photo' : 'hub-card__ic--' + tone}">${
-          photo ? `<img src="${photo}" alt="" loading="lazy" />` : window.UI.icon(entry.icon, 20)
+          // Eager on purpose: three local images, all above the fold — lazy
+          // would defer them for no saving at all.
+          photo ? `<img src="${photo}" alt="" decoding="async" />` : window.UI.icon(entry.icon, 20)
         }</span>
         <span class="hub-card__body">
           <span class="hub-card__title">${window.Luma.esc(c.t)} ${pill(entry.status)}</span>
