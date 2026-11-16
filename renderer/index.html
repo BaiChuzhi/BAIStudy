@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="css/scenario.css" />
     <link rel="stylesheet" href="css/micro.css" />
     <link rel="stylesheet" href="css/video.css" />
+    <link rel="stylesheet" href="css/dictation.css" />
   </head>
   <body>
     <div class="wallpaper" id="wallpaper" aria-hidden="true">
@@ -86,7 +87,32 @@
     <div class="shell-banner" id="shell-banner" role="status" aria-live="polite" hidden></div>
 
     <div class="shell">
-      <aside class="sidebar">
+      <!-- Collapses the rail. It stays reachable in both states: when the
+           sidebar is a rail, the arrow is the only way back in. -->
+      <button
+        class="rail-toggle"
+        id="rail-toggle"
+        type="button"
+        aria-expanded="true"
+        aria-controls="sidebar"
+        title="Collapse sidebar"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M14.5 6.5 9 12l5.5 5.5" />
+        </svg>
+      </button>
+
+      <aside class="sidebar" id="sidebar">
         <div class="sidebar__head">
           <div class="brand">
             <img

@@ -248,7 +248,14 @@
     const pool = poolFor();
     return `
       <div class="grid-2">
-        <div class="card">
+        <div class="card dict-setup-card">
+          <div class="dict-scene dict-scene--setup" aria-hidden="true">
+            <div class="dict-wave">
+              ${Array.from({ length: 18 })
+                .map((_, i) => `<i style="--d:${i}"></i>`)
+                .join('')}
+            </div>
+          </div>
           <div class="card__head">
             <span class="card__title">${t('dict.setupTitle')}</span>
             <span class="card__hint">${t('dict.poolHint', { n: pool.length })}</span>
@@ -319,13 +326,14 @@
         </div>
 
         <div class="card dict-card">
-          <div class="dict-wave" id="dict-wave">
-            ${Array.from({ length: 18 })
-              .map((_, i) => `<i style="--d:${i}"></i>`)
-              .join('')}
+          <div class="dict-scene">
+            <div class="dict-wave" id="dict-wave">
+              ${Array.from({ length: 18 })
+                .map((_, i) => `<i style="--d:${i}"></i>`)
+                .join('')}
+            </div>
+            <div class="dict-prompt">${t('dict.prompt')}</div>
           </div>
-
-          <div class="dict-prompt">${t('dict.prompt')}</div>
 
           ${
             st.result
@@ -365,28 +373,34 @@
     const total = st.stats.right + st.stats.close + st.stats.wrong;
     const acc = total ? Math.round(((st.stats.right + st.stats.close) / total) * 100) : 0;
     return `
+      <div class="dict-wrap">
       <div class="card dict-done">
-        <div class="dict-done__seal">${icon('mic', 26)}</div>
-        <h2>${t('dict.doneTitle')}</h2>
-        <p class="card__hint">${t('dict.doneSub', { acc })}</p>
-        <div class="stat-row" style="margin-top:16px">
-          <div class="stat"><span class="stat__label">${t('dict.statRight')}</span><span class="stat__value">${st.stats.right}</span></div>
-          <div class="stat"><span class="stat__label">${t('dict.statClose')}</span><span class="stat__value">${st.stats.close}</span></div>
-          <div class="stat"><span class="stat__label">${t('dict.statWrong')}</span><span class="stat__value">${st.stats.wrong}</span></div>
+        <div class="dict-scene dict-scene--done">
+          <div class="dict-done__seal">${icon('mic', 26)}</div>
         </div>
-        ${
-          st.missed.length
-            ? `
-          <div class="dict-missed">
-            <div class="card__hint" style="margin-bottom:8px">${t('dict.missedHead')}</div>
-            <div class="chips">${st.missed.map((w) => `<span class="chip">${esc(w)}</span>`).join('')}</div>
-          </div>`
-            : ''
-        }
-        <div class="boot-report__actions">
-          <button class="btn btn--primary" id="dict-again">${icon('refresh', 15)} ${t('dict.again')}</button>
-          <button class="btn btn--soft" id="dict-study">${icon('book', 15)} ${t('dict.goStudy')}</button>
+        <div class="dict-done__body">
+          <h2>${t('dict.doneTitle')}</h2>
+          <p class="card__hint">${t('dict.doneSub', { acc })}</p>
+          <div class="stat-row" style="margin-top:16px">
+            <div class="stat"><span class="stat__label">${t('dict.statRight')}</span><span class="stat__value">${st.stats.right}</span></div>
+            <div class="stat"><span class="stat__label">${t('dict.statClose')}</span><span class="stat__value">${st.stats.close}</span></div>
+            <div class="stat"><span class="stat__label">${t('dict.statWrong')}</span><span class="stat__value">${st.stats.wrong}</span></div>
+          </div>
+          ${
+            st.missed.length
+              ? `
+            <div class="dict-missed">
+              <div class="card__hint" style="margin-bottom:8px">${t('dict.missedHead')}</div>
+              <div class="chips">${st.missed.map((w) => `<span class="chip">${esc(w)}</span>`).join('')}</div>
+            </div>`
+              : ''
+          }
+          <div class="boot-report__actions">
+            <button class="btn btn--primary" id="dict-again">${icon('refresh', 15)} ${t('dict.again')}</button>
+            <button class="btn btn--soft" id="dict-study">${icon('book', 15)} ${t('dict.goStudy')}</button>
+          </div>
         </div>
+      </div>
       </div>`;
   }
 
@@ -395,7 +409,7 @@
   function render() {
     const el = document.getElementById('view');
     el.innerHTML = `
-      <section class="dict">
+      <section class="dict" data-phase="${st.phase}">
         <div class="page-head">
           <div>
             <div class="eyebrow">${t('dict.eyebrow')}</div>

@@ -1,0 +1,122 @@
+/* Dictation — three photographs, one per phase: headphones while setting up,
+   a speaker while listening, a finished page at the end. The pictures are
+   CSS backgrounds (decorative), never <img>, so they cannot be announced or
+   read as content by a screen reader. */
+
+.dict {
+  --dic-photo: url('../../assets/dictation/headphones.png');
+  position: relative;
+}
+
+/* The rail is collapsed on this page, so the card can breathe wider than the
+   720 px it used when the sidebar was always out. */
+.dict .dict-wrap {
+  max-width: 820px;
+}
+
+.dict[data-phase='run'] {
+  --dic-photo: url('../../assets/dictation/listen.png');
+}
+
+.dict[data-phase='done'] {
+  --dic-photo: url('../../assets/dictation/result.png');
+}
+
+/* ----------------------------- listening band ---------------------------- */
+
+.dict .dict-card,
+.dict .dict-setup-card {
+  overflow: hidden;
+}
+
+/* Setup: the photo carries a quiet waveform — "this is audio practice" —
+   without a caption that would repeat the page subtitle. */
+.dict-scene--setup {
+  display: grid;
+  place-items: center;
+  margin: -22px -22px 18px;
+  padding: 22px;
+  min-height: 128px;
+}
+
+.dict-scene--setup .dict-wave {
+  margin: 0;
+}
+
+.dict-scene {
+  position: relative;
+  margin: -30px -26px 22px;
+  padding: 30px 26px 36px;
+  color: #eef6ef;
+  text-align: center;
+  background:
+    linear-gradient(180deg, rgba(8, 18, 15, 0.52), rgba(8, 18, 15, 0.7)),
+    var(--dic-photo) center / cover no-repeat;
+}
+
+.dict-scene .dict-wave {
+  margin-bottom: 14px;
+}
+
+/* The photo ends in a short fade so it dissolves into the card instead of
+   stopping on a hard line. */
+.dict-scene::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 22px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--surface));
+  pointer-events: none;
+}
+
+.dict-scene .dict-wave i {
+  background: #dcead9;
+  opacity: 0.9;
+}
+
+.dict-scene .dict-prompt {
+  margin: 0 0 4px;
+  color: rgba(238, 246, 239, 0.82);
+}
+
+/* ------------------------------- result band ----------------------------- */
+
+.dict .dict-done {
+  padding: 0 26px 30px;
+  overflow: hidden;
+}
+
+.dict-scene--done {
+  display: grid;
+  place-items: center;
+  min-height: 168px;
+  margin: 0 -26px 20px;
+  padding: 30px 26px 26px;
+}
+
+.dict-scene--done .dict-done__seal {
+  margin: 0;
+  color: #f2f8f2;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.dict-done__body h2 {
+  margin: 0 0 4px;
+}
+
+@media (max-width: 680px) {
+  .dict-scene {
+    margin: -22px -18px 18px;
+    padding: 24px 18px 20px;
+  }
+
+  .dict .dict-done {
+    padding: 0 18px 24px;
+  }
+
+  .dict-scene--done {
+    margin: 0 -18px 18px;
+    padding: 24px 18px 20px;
+  }
+}

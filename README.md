@@ -67,6 +67,9 @@ npm start
 
 侧边栏还有一个**游戏大厅**（`lobby`）：把散落在各处的练习收进一屏六张卡，卡面数字直接读真实学习数据，详见下文。
 
+从**学习中心**进入任意能力模块时，左侧栏会**自动收起**，把整幅宽度让给内容（顶部只剩一个小箭头），
+点箭头可以随时拉回来；回到 Hub、首页这类导航页时又会自动展开——导航页需要它，练习页不需要。
+
 ### 第二阶段：九个学习项目（本次交付）
 
 它们不占侧边栏位置，从 **学习中心 → 能力卡片** 进入（Hub 顶部可按「可用 / 规划中」筛选）。
@@ -584,10 +587,10 @@ npm run test:contract   # 存储层契约：主进程 + 渲染层 — 112 条
 npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
 npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 77 条
 npm run test:banner     # 存档告警横幅 — 15 条
-npm run test:modules    # 内核/导航/卡片库/Hub/大厅/微学习/学伴/双语 — 66 条
+npm run test:modules    # 内核/导航/卡片库/Hub/大厅/微学习/学伴/双语 — 70 条
 npm run test:programs   # 第二阶段九项 + 四场景完整流程与异常交互 — 74 条
 npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 31 条
-npm run test:modes      # 五种新学习方式全流程（含真实视频渲染）— 63 条
+npm run test:modes      # 五种新学习方式全流程（含真实视频渲染）— 66 条
 npm run test:game       # 词语花园全流程 — 36 条
 npm run test:focus      # 真实锁机流程 — 14 条
 npm run test:features   # 自定义背景 / 媒体暂停 / 自由时长 — 14 条
@@ -600,7 +603,7 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
-Scenario practice、微学习与卡片库本轮回归：**modules 66/66、programs 74/74、modes 63/63、unit 137/137**，
+Scenario practice、微学习与卡片库本轮回归：**modules 70/70、programs 74/74、modes 66/66、unit 137/137**，
 两套桌面端测试均使用隔离的临时用户目录，console error 为 0；视觉规则与改动文件的 ESLint / Prettier 检查通过。
 Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口、空提交、错答、跳过、严格 / 宽松拼写、
 输入法组合状态、重复按键、语言切换保留草稿、再次练习、路由卸载、一次记录与匹配卡片的 SRS 更新。
@@ -612,9 +615,11 @@ Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口�
 视频演示课覆盖两种片源（卡组 / 课程章节）、渲染进度与取消按钮、**真实 ffmpeg 出片**
 （单词片与章节片各一段，校验时长、体积、封面、kind 与落盘位置）、章节大纲的检查点与笔记、
 以及中英文案。
+听写覆盖三个阶段的照片带（设置页耳机、练习页音箱、结束页笔记本）、波形与输入框位置、
+逐字比对的三种结果与结束统计；导航覆盖「Hub 卡片进入模块 → 侧栏收起 → 箭头拉回 → 回导航页展开」。
 
 本轮完整 `test:e2e` 实测 **10/10 套件通过**：contract 112/112、storage 77/77、banner 15/15、
-modules 66/66、programs 74/74、studio 31/31、modes 63/63、game 36/36、focus 14/14、
+modules 70/70、programs 74/74、studio 31/31、modes 66/66、game 36/36、focus 14/14、
 features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isolated=true`。
 `ui` 截图套件也通过；测试环境没有注册 MySQL 面板的 IPC，因此会打印既有的
 `db:status` console error，不影响该套件结果。
@@ -665,6 +670,20 @@ features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isol
 （`gpt-image-2.6-sunburst`），凭据只从 `FOROPENCODE_API_KEY` 读取；
 **重新运行会再次调用 API 并计费**，不要把它当作启动或测试步骤。
 应用运行时只离线读取这些本地 PNG，不访问模型。
+
+### 听写素材（`assets/dictation/`）
+
+| 素材 | 用途 |
+| --- | --- |
+| `entry.png` | 学习中心「听写与跟读」卡片的照片图标（512×512；目前由 `headphones.png` 中心裁方得到） |
+| `headphones.png` | 设置页卡片顶部的照片带（耳机 + 笔记本 + 茶） |
+| `listen.png` | 练习页波形带：音箱、暖灯、昏暗书桌 |
+| `result.png` | 结束页照片带：空白笔记本与铅笔 |
+
+三张背景都是 1536×1024 实拍风照片，在卡片顶部被压在一层深色薄纱下，白色波形与文字压在上面；
+底部有一条 22 px 的渐隐，让照片融进卡片而不是硬切。入口图只做 40 px 的卡片图标，脚本会把它
+缩到 512×512。生成脚本 `tools/generate-dictation-images.js`（同一渠道、`gpt-image-2.6-sunburst`，
+支持 `--only=`；`--only=entry` 会按“麦克风 + 耳机”重新拍一张方形入口图），运行时只读本地 PNG。
 
 ### 视频演示课素材（`assets/lessons/`）
 

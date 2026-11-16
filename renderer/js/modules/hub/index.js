@@ -38,6 +38,7 @@
     scenario: '../assets/scenarios/cafe.png',
     micro: '../assets/micro/entry.png',
     video: '../assets/lessons/entry.png',
+    dictation: '../assets/dictation/entry.png',
   };
 
   function card(entry) {

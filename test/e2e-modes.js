@@ -493,6 +493,21 @@ app.whenReady().then(async () => {
     await act(`App.go('dictation')`);
     await wait(500);
     check('dictation opens on the builder', await read(`!!document.getElementById('dict-start')`));
+    const setupPhoto = await read(`(function () {
+      var band = document.querySelector('.dict-scene--setup');
+      return {
+        band: !!band,
+        photo: band ? getComputedStyle(band).backgroundImage : '',
+        idleWave: band ? band.querySelectorAll('.dict-wave i').length : 0,
+      };
+    })()`);
+    check(
+      'the builder is topped by the headphones photo',
+      setupPhoto.band &&
+        setupPhoto.photo.indexOf('dictation/headphones.png') >= 0 &&
+        setupPhoto.idleWave > 10,
+      JSON.stringify(setupPhoto),
+    );
     await click('#dict-start');
     await wait(700);
     check(
@@ -500,6 +515,20 @@ app.whenReady().then(async () => {
       await read(
         `!!document.getElementById('dict-input') && !document.querySelector('.dict-card').textContent.includes('mitochondria')`,
       ),
+    );
+    const runPhoto = await read(`(function () {
+      var band = document.querySelector('.dict-card .dict-scene');
+      return {
+        band: !!band,
+        photo: band ? getComputedStyle(band).backgroundImage : '',
+        prompt: band ? band.textContent.trim().length : 0,
+        inputOutside: !!document.querySelector('.dict-card > .dict-body, .dict-card #dict-input'),
+      };
+    })()`);
+    check(
+      'the listening card carries the speaker photo',
+      runPhoto.band && runPhoto.photo.indexOf('dictation/listen.png') >= 0 && runPhoto.prompt > 0,
+      JSON.stringify(runPhoto),
     );
     await shot('md-09-dictation');
 
@@ -590,6 +619,15 @@ app.whenReady().then(async () => {
     })`);
     check('the session ends with a summary', dict.done);
     check('missed words are collected', dict.missed >= 1, 'missed=' + dict.missed);
+    const donePhoto = await read(`(function () {
+      var band = document.querySelector('.dict-scene--done');
+      return { band: !!band, photo: band ? getComputedStyle(band).backgroundImage : '' };
+    })()`);
+    check(
+      'the summary is topped by the finished-page photo',
+      donePhoto.band && donePhoto.photo.indexOf('dictation/result.png') >= 0,
+      JSON.stringify(donePhoto),
+    );
     await shot('md-11-dictation-done');
 
     /* ---------------------------- 6. contrast ----------------------------- */

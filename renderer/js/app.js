@@ -109,6 +109,12 @@
 
     document.querySelector('#nav-settings').addEventListener('click', () => App.go('settings'));
 
+    const railButton = document.getElementById('rail-toggle');
+    if (railButton) {
+      setRail(false);
+      railButton.addEventListener('click', () => setRail(!rail.collapsed));
+    }
+
     // Ctrl+1..N jumps through the nav in registry order
     document.addEventListener('keydown', (e) => {
       if (document.getElementById('modal-root').classList.contains('is-open')) return;
@@ -430,12 +436,41 @@
     };
   }
 
+  /* ------------------------------ sidebar rail ---------------------------- */
+
+  /**
+   * Collapsed state of the left rail.
+   *
+   * Modules opened from the learn hub are content, not navigation: they get
+   * the width back and the rail slides away. Anything that lives in the nav
+   * (hub, home, settings…) opens it again, and the arrow on the edge toggles
+   * it by hand at any time — including while a module is open.
+   */
+  const rail = { collapsed: false };
+
+  function setRail(collapsed) {
+    rail.collapsed = Boolean(collapsed);
+    const shell = document.querySelector('.shell');
+    if (shell) shell.classList.toggle('is-rail', rail.collapsed);
+    const button = document.getElementById('rail-toggle');
+    if (button) {
+      const label = window.t(rail.collapsed ? 'shell.expandSidebar' : 'shell.collapseSidebar');
+      button.setAttribute('aria-expanded', String(!rail.collapsed));
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+  }
+
   const App = {
     /**
      * The shell's file helpers — locating a file in the file manager.
      * Shared with the settings page, which shows the same paths.
      */
     files,
+
+    /** Collapse or expand the left rail (the arrow calls this too). */
+    setRail,
+    railState: () => ({ collapsed: rail.collapsed }),
 
     go(route, params) {
       const mod = window.Luma.get(route) || window.Luma.get('home');
@@ -449,6 +484,10 @@
       }
       state.route = mod.id;
       state.params = params || {};
+      // A module reached from the hub takes the whole window. Pages that live
+      // in the rail itself (nav items and the footer's Settings) keep it.
+      const keepsRail = mod.surface === 'nav' || mod.surface === 'footer';
+      setRail(!keepsRail);
       document.querySelectorAll('#nav [data-route]').forEach((b) => {
         b.classList.toggle('is-active', b.dataset.route === mod.id);
       });

@@ -228,6 +228,16 @@ app.whenReady().then(async () => {
       `live=${hub.live} beta=${hub.beta} soon=${hub.soon}`,
     );
 
+    const photoIcons = await read(`Array.prototype.map.call(
+      document.querySelectorAll('.hub-card__ic--photo img'),
+      function (img) { return { src: img.getAttribute('src'), w: img.naturalWidth }; },
+    )`);
+    check(
+      'every photo icon on the hub actually loads',
+      photoIcons.length === 4 && photoIcons.every((p) => p.w > 0),
+      JSON.stringify(photoIcons),
+    );
+
     // phase-2 modules are reachable from the hub but stay out of the nav
     await act(`document.querySelector('[data-status="planned"]').click()`);
     await wait(700);
@@ -263,6 +273,39 @@ app.whenReady().then(async () => {
       await read(`!!(window.Luma.get('play') && document.querySelector('.gw-stage'))`),
     );
     await shot('mod-03-hub-jump');
+
+    // A module opened from the hub gives the rail's width back to the content.
+    const railed = await read(`({
+      rail: document.querySelector('.shell').classList.contains('is-rail'),
+      width: Math.round(document.getElementById('sidebar').getBoundingClientRect().width),
+      expanded: document.getElementById('rail-toggle').getAttribute('aria-expanded'),
+    })`);
+    check(
+      'opening a hub module collapses the sidebar',
+      railed.rail && railed.width === 0 && railed.expanded === 'false',
+      JSON.stringify(railed),
+    );
+
+    await act(`document.getElementById('rail-toggle').click()`);
+    await wait(420);
+    const reopened = await read(`({
+      rail: document.querySelector('.shell').classList.contains('is-rail'),
+      width: Math.round(document.getElementById('sidebar').getBoundingClientRect().width),
+      expanded: document.getElementById('rail-toggle').getAttribute('aria-expanded'),
+    })`);
+    check(
+      'the arrow brings the sidebar back',
+      !reopened.rail && reopened.width > 100 && reopened.expanded === 'true',
+      JSON.stringify(reopened),
+    );
+    await shot('mod-03b-rail-open');
+
+    await act(`App.go('hub')`);
+    await wait(600);
+    check(
+      'a nav page keeps the sidebar out',
+      await read(`!document.querySelector('.shell').classList.contains('is-rail')`),
+    );
 
     /* ----------------------------- 4. micro ----------------------------- */
 

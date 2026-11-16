@@ -297,6 +297,67 @@ body.wall-stock .wallpaper__img { filter: blur(9px) saturate(0.98); }
   flex-direction: column;
   padding: 6px 12px 14px;
   gap: 6px;
+  overflow: hidden;
+  /* Collapsing is a layout change, not a jump: the rail slides out while the
+     content column grows into the space. */
+  transition:
+    width 0.26s var(--ease),
+    padding 0.26s var(--ease),
+    opacity 0.18s var(--ease);
+}
+
+.shell.is-rail .sidebar {
+  width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rail-toggle {
+  position: absolute;
+  top: 15px;
+  left: calc(var(--sidebar) - 16px);
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--ink-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(28, 40, 33, 0.09);
+  transition:
+    left 0.26s var(--ease),
+    color 0.18s var(--ease),
+    border-color 0.18s var(--ease);
+}
+
+.rail-toggle:hover { color: var(--ink); border-color: var(--line-strong); }
+
+.rail-toggle svg { transition: transform 0.26s var(--ease); }
+
+.shell.is-rail .rail-toggle { left: 4px; }
+
+.shell.is-rail .rail-toggle svg { transform: rotate(180deg); }
+
+/* A module opened from the hub is content, not navigation: let it use the
+   width the rail gave back. */
+.shell.is-rail .main { padding-left: 46px; }
+
+.shell.is-rail .view {
+  max-width: 1320px;
+  transition: max-width 0.26s var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .rail-toggle,
+  .rail-toggle svg,
+  .shell.is-rail .view { transition: none; }
 }
 
 .sidebar__head { padding: 4px 10px 14px; }
