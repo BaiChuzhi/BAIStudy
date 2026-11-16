@@ -106,6 +106,13 @@ jobs:
           }
           Write-Output "electron binary: OK"
 
+      - name: Install ffmpeg (only the video suite renders for real)
+        # tools/ffmpeg is gitignored (100 MB, GPL), so the runner has to fetch
+        # it. Only the modes suite asserts a real MP4; the others would just
+        # spend two minutes downloading a binary they never start.
+        if: matrix.suite == 'modes'
+        run: npm run fetch:ffmpeg
+
       - name: Run the ${{ matrix.suite }} suite
         # run-suite.js fingerprints the shared %APPDATA% profiles before
         # the run and compares them afterwards, so a suite that writes

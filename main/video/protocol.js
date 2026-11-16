@@ -24,14 +24,22 @@ const SCHEME = 'bai-media';
 const NAME = /^[a-z0-9][a-z0-9-]{4,60}\.(mp4|jpg)$/i;
 const MIME = { '.mp4': 'video/mp4', '.jpg': 'image/jpeg' };
 
-/** Must run before `app.ready`. */
+/**
+ * Must run before `app.ready`.
+ *
+ * Returns false when there is no Electron protocol module — `main.js` is also
+ * loaded under a plain-Node test double (test/storage-contract.js), where the
+ * only correct behaviour is to do nothing.
+ */
 function registerScheme() {
+  if (!protocol || typeof protocol.registerSchemesAsPrivileged !== 'function') return false;
   protocol.registerSchemesAsPrivileged([
     {
       scheme: SCHEME,
       privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
     },
   ]);
+  return true;
 }
 
 function videoDir() {
@@ -48,6 +56,7 @@ function streamFile(file, status, headers) {
 }
 
 function registerHandler() {
+  if (!protocol || typeof protocol.handle !== 'function') return false;
   protocol.handle(SCHEME, (request) => {
     let name = '';
     try {
@@ -97,6 +106,7 @@ function registerHandler() {
       'Cache-Control': 'no-store',
     });
   });
+  return true;
 }
 
 module.exports = { SCHEME, registerScheme, registerHandler, urlFor, videoDir };
