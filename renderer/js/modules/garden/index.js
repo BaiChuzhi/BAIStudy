@@ -1998,6 +1998,18 @@
 
       const newBest = state.score > prevBest;
       S.recordGame(state.correct, state.wrong, state.score);
+      // The lobby's ledger: one row per finished run, best-effort. A failure
+      // here must never interrupt the result screen.
+      if (window.LumaGames) {
+        window.LumaGames.record({
+          slug: 'word-garden',
+          score: state.score,
+          correct: state.correct,
+          wrong: state.wrong,
+          durationMs: state.elapsedMs || 0,
+          meta: { mode: cfg.mode, level: cfg.id || '' },
+        });
+      }
       S.addGameStats({
         fever: state.feverCount,
         gold: state.goldTaken,

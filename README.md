@@ -397,6 +397,30 @@ MySQL 里那份是**镜像**，由 `npm run seed:courses` 写入，供查询/导
 
 一张沉浸式的入口大厅：进去后侧边栏让位给大厅自己的竖栏，六张金框卡把散落的练习收在一个屏里。
 
+### 大厅里的五栏
+
+左侧竖栏不再只是"离开大厅的四个快捷方式"——它是大厅自己的五个分区，每一栏都有实际作用：
+
+| 分区 | 做什么 | 数据从哪来 |
+| --- | --- | --- |
+| **大厅 Hall** | 六张金框卡 + 今日数据 + 「开始学习」 | `Store`（本地存档） |
+| **游戏库 Library** | 8 款游戏：5 款可玩、1 款内测、3 款占位（每张带封面、计划清单、最高分与次数） | `games:catalog` → `bai_games` + `bai_game_scores` |
+| **排行榜 Ranking** | 每款游戏的玩家最好成绩，可按游戏筛选 | `games:ranking` → `GROUP BY player` |
+| **战绩 Records** | 最近 30 局：游戏、分数、对错数、时间 | `games:recent` → 记分表；连不上时用本地镜像 |
+| **设置 Settings** | 榜上显示的名字、声音、动效、数据库状态与「打开完整设置」 | `Store` + `Prefs` + `db-config` |
+
+竖栏底部是**退出**（回学习中心），所以五栏都在大厅内部切换，不会把用户悄悄送到别的路由。
+
+- **成绩是真写进数据库的**：词语花园结算与听写通关都会调 `window.LumaGames.record()`——先写本地镜像
+  （`Store.data.games.log`，最近 40 局，离线可用），再追加一行到 MySQL 的 `bai_game_scores`。
+  断网时只在本地留痕，界面上的来源标签会写「本地」，不会假装排行榜是服务器算的。
+- **占位是工程态，不是死图**：三款未完成的游戏在 `renderer/js/content/games.js` 里就是普通条目
+  （`status: 'planned'` + `cover`），点开是计划面板，榜单与战绩按 slug 自动容纳它们。
+  **加一款新游戏只需要：清单里加一条 → 补两条 i18n 文案 → （占位时）放一张封面 → 重启**，
+  `bai_games` 会在下一次读取时自动 upsert，不需要改任何查询。
+- 素材：三张占位封面由 `tools/generate-game-covers.js` 用同一渠道生成（`assets/games/`），深色桌面 + 单一暖光，
+  文字标签由卡片自己画在照片上。
+
 **词语花园从这里进**：它原来占一个侧边栏位置（`nav.play`），现在那个位置给了「课程」，
 游戏本身改成 `surface: 'hidden'`——大厅的第一张卡就是它，路由 `play` 不变，
 所以旧的书签式跳转和 `e2e-game` 都不受影响。
@@ -587,7 +611,7 @@ npm run test:contract   # 存储层契约：主进程 + 渲染层 — 112 条
 npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
 npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 77 条
 npm run test:banner     # 存档告警横幅 — 15 条
-npm run test:modules    # 内核/导航/卡片库/Hub/大厅/微学习/学伴/双语 — 70 条
+npm run test:modules    # 内核/导航/卡片库/Hub/大厅/微学习/学伴/双语 — 80 条
 npm run test:programs   # 第二阶段九项 + 四场景完整流程与异常交互 — 74 条
 npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 31 条
 npm run test:modes      # 五种新学习方式全流程（含真实视频渲染）— 66 条
@@ -603,7 +627,7 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
-Scenario practice、微学习与卡片库本轮回归：**modules 70/70、programs 74/74、modes 66/66、unit 137/137**，
+Scenario practice、微学习与卡片库本轮回归：**modules 80/80、programs 74/74、modes 66/66、unit 137/137**，
 两套桌面端测试均使用隔离的临时用户目录，console error 为 0；视觉规则与改动文件的 ESLint / Prettier 检查通过。
 Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口、空提交、错答、跳过、严格 / 宽松拼写、
 输入法组合状态、重复按键、语言切换保留草稿、再次练习、路由卸载、一次记录与匹配卡片的 SRS 更新。
@@ -617,9 +641,11 @@ Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口�
 以及中英文案。
 听写覆盖三个阶段的照片带（设置页耳机、练习页音箱、结束页笔记本）、波形与输入框位置、
 逐字比对的三种结果与结束统计；导航覆盖「Hub 卡片进入模块 → 侧栏收起 → 箭头拉回 → 回导航页展开」。
+大厅覆盖五栏切换、8 款游戏（含 3 款占位封面加载）、排行榜空态与筛选、**一次真实记录落到战绩列表**、
+设置项写回存档，以及退出按钮回到导航。
 
 本轮完整 `test:e2e` 实测 **10/10 套件通过**：contract 112/112、storage 77/77、banner 15/15、
-modules 70/70、programs 74/74、studio 31/31、modes 66/66、game 36/36、focus 14/14、
+modules 80/80、programs 74/74、studio 31/31、modes 66/66、game 36/36、focus 14/14、
 features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isolated=true`。
 `ui` 截图套件也通过；测试环境没有注册 MySQL 面板的 IPC，因此会打印既有的
 `db:status` console error，不影响该套件结果。
@@ -709,6 +735,10 @@ features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isol
 | `btn_frame` / `card_frame` | 裁掉生成器四周的留白与右下角水印；卡框顶部菱形是凸出边框的，外缘白底回填为 `#0A1321`，否则九宫格拉伸后会出现白边 |
 | `bg_lobby` | 右下角水印用邻域插值回填 |
 | `mascot` | 原片是 **HEVC + 绿幕**（Chromium 不解 HEVC，且没有 alpha）：抠绿→裁掉阴影与水印→VP9 `yuva420p` 输出 `mascot.webm`（`alpha_mode=1`），另出透明首帧 `mascot.png` 作 poster / 兜底 |
+
+三张占位游戏封面在 `assets/games/`（`word-duel` / `memory-flip` / `word-chain`，各 1536×1024），
+由 `tools/generate-game-covers.js` 生成：深色桌面、单一暖光、无文字——卡片把状态标签画在照片上。
+服务不可用时可以只重跑一张：`node tools/generate-game-covers.js --only=word-duel`。
 
 吉祥物转码命令（需 ffmpeg）：
 

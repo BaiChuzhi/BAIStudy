@@ -82,6 +82,19 @@ contextBridge.exposeInMainWorld('luma', {
   },
 
   /**
+   * The lobby's game ledger.
+   *
+   * Reads answer with `{ ok, connected, source, rows|games }` even when the
+   * server is unreachable — "local records only" is an answer, not an error.
+   */
+  games: {
+    catalog: () => ipcRenderer.invoke('games:catalog'),
+    record: (entry) => ipcRenderer.invoke('games:record', entry),
+    ranking: (slug, limit) => ipcRenderer.invoke('games:ranking', slug, limit),
+    recent: (limit) => ipcRenderer.invoke('games:recent', limit),
+  },
+
+  /**
    * Video lessons.
    *
    * `render` is the only call that hands the main process content, and it

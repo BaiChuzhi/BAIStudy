@@ -20,6 +20,7 @@ const { execFile } = require('child_process');
 // MySQL mirror (main/db). Optional by design: nothing in the renderer's read
 // path touches it, so an unreachable server only changes a status line.
 const db = require('./main/db');
+const dbGames = require('./main/db/games');
 // Video lessons: ffmpeg renders in the main process, the renderer only ever
 // names content (never a path). Optional: a missing binary is a status.
 const video = require('./main/video');
@@ -1182,6 +1183,12 @@ dbChannel('db:courses', () => db.courses());
 dbChannel('db:sync', (data, meta) =>
   db.push(data, Object.assign({ appVersion: app.getVersion() }, meta || {})),
 );
+
+/* The lobby's game ledger — same channel contract, its own module. */
+dbChannel('games:catalog', () => dbGames.catalog());
+dbChannel('games:record', (entry) => dbGames.record(entry));
+dbChannel('games:ranking', (slug, limit) => dbGames.ranking(slug, limit));
+dbChannel('games:recent', (limit) => dbGames.recent(limit));
 
 /* ------------------------------------------------------------------ */
 /* Video lessons (ffmpeg)                                              */

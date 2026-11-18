@@ -16,6 +16,11 @@
 body.is-lobby .sidebar {
   display: none;
 }
+
+/* The rail handle belongs to the app shell; the hall draws its own rail. */
+body.is-lobby .rail-toggle {
+  display: none;
+}
 body.is-lobby .main {
   padding: 0;
   overflow: hidden;
@@ -1298,5 +1303,521 @@ body.is-lobby .wincontrols__btn:hover {
   .lb-cta,
   .lb-btn {
     transition-duration: 0.01ms;
+  }
+}
+
+/* ==========================================================================
+   大厅内部分区：游戏库 / 排行榜 / 战绩 / 设置
+   --------------------------------------------------------------------------
+   这四页和「大厅」共用同一副骨架（顶栏 + 侧栏 + 主列），所以它们只负责主列
+   里的内容；吉祥物只在大厅出现，其余分区用 data-section 关掉。
+   ========================================================================== */
+
+.lb[data-section='games'] .lb-mascot,
+.lb[data-section='ranking'] .lb-mascot,
+.lb[data-section='records'] .lb-mascot,
+.lb[data-section='settings'] .lb-mascot {
+  display: none;
+}
+
+.lb-railbtn--exit {
+  margin-top: auto;
+  opacity: 0.66;
+}
+
+.lb-railbtn--exit:hover {
+  opacity: 1;
+}
+
+.lb-sec {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.4vh, 18px);
+  min-height: 0;
+  /* The main column's own right gutter is thin; without this the last column
+     of a row (the timestamp) runs into the window edge. */
+  padding: clamp(2px, 0.8vh, 10px) clamp(10px, 1.6vw, 26px) clamp(14px, 2vh, 24px) 0;
+}
+
+.lb-sec__head {
+  max-width: 640px;
+}
+
+.lb-sec__head .lb-title {
+  margin: 4px 0 6px;
+}
+
+.lb-sec__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lb-sec__count {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: rgba(245, 240, 225, 0.48);
+}
+
+.lb-sec__empty {
+  padding: 18px 0;
+  font-size: 13px;
+  color: rgba(245, 240, 225, 0.6);
+}
+
+/* the "where do these numbers come from" chip */
+.lb-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: var(--lb-gold-lt);
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+}
+
+.lb-src.is-db {
+  color: #a9d3b4;
+  background: rgba(94, 150, 110, 0.14);
+  border-color: rgba(120, 200, 150, 0.4);
+}
+
+.lb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lb-chip {
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: rgba(245, 240, 225, 0.66);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(245, 240, 225, 0.14);
+  cursor: pointer;
+  transition:
+    color 0.2s var(--lb-ease),
+    border-color 0.2s var(--lb-ease),
+    background 0.2s var(--lb-ease);
+}
+
+.lb-chip:hover {
+  color: #f5f0e1;
+  border-color: rgba(212, 175, 55, 0.4);
+}
+
+.lb-chip.is-active {
+  color: #101828;
+  background: linear-gradient(180deg, var(--lb-gold-lt), var(--lb-gold));
+  border-color: transparent;
+  font-weight: 600;
+}
+
+/* ------------------------------- library -------------------------------- */
+
+.lb-lib {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+  min-height: 0;
+}
+
+.lb-gcard {
+  display: grid;
+  grid-template-columns: clamp(104px, 12vw, 156px) minmax(0, 1fr) auto;
+  gap: clamp(10px, 1.2vw, 16px);
+  padding: 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(18, 30, 52, 0.84), rgba(10, 18, 32, 0.88));
+  border: 1px solid rgba(212, 175, 55, 0.16);
+  transition:
+    border-color 0.24s var(--lb-ease),
+    transform 0.24s var(--lb-ease);
+}
+
+.lb-gcard:hover {
+  border-color: rgba(212, 175, 55, 0.4);
+}
+
+.lb-gcard.is-planned {
+  border-style: dashed;
+  border-color: rgba(245, 240, 225, 0.14);
+}
+
+.lb-gcard__cover {
+  position: relative;
+  min-height: 92px;
+  border-radius: 10px;
+  overflow: hidden;
+  /* Only the fallback colour: the `lb-cover--*` classes above supply the
+     gradient, and a later `background:` shorthand would paint over them. */
+  background-color: #101c30;
+}
+
+.lb-gcard__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A veil so the status tag keeps its contrast over a bright photo. */
+.lb-gcard__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 12, 22, 0.18), rgba(6, 12, 22, 0.62));
+}
+
+.lb-gcard__tag {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--lb-gold-lt);
+  background: rgba(8, 18, 33, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.34);
+}
+
+.lb-gcard__body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lb-gcard__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #f5f0e1;
+}
+
+.lb-gcard__desc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgba(245, 240, 225, 0.62);
+}
+
+.lb-gcard__plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lb-gcard__plan li {
+  position: relative;
+  padding-left: 12px;
+  font-size: 11.5px;
+  color: rgba(245, 240, 225, 0.5);
+}
+
+.lb-gcard__plan li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(212, 175, 55, 0.7);
+}
+
+.lb-gcard__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 92px;
+}
+
+.lb-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.lb-metric b {
+  font-size: 18px;
+  color: var(--lb-gold-lt);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-metric i {
+  font-style: normal;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: rgba(245, 240, 225, 0.46);
+}
+
+.lb-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #101828;
+  background: linear-gradient(180deg, var(--lb-gold-lt), var(--lb-gold));
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    filter 0.2s var(--lb-ease),
+    transform 0.2s var(--lb-ease);
+}
+
+.lb-btn:hover {
+  filter: brightness(1.06);
+}
+
+.lb-btn:active {
+  transform: translateY(1px);
+}
+
+.lb-btn.is-ghost {
+  color: rgba(245, 240, 225, 0.78);
+  background: transparent;
+  border-color: rgba(245, 240, 225, 0.22);
+}
+
+.lb-btn--sm {
+  padding: 5px 11px;
+  font-size: 11.5px;
+}
+
+/* ------------------------------- ranking -------------------------------- */
+
+.lb-rank,
+.lb-rec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.lb-rank__row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 90px 96px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(12, 22, 38, 0.7);
+  border: 1px solid rgba(245, 240, 225, 0.08);
+  font-size: 13px;
+}
+
+.lb-rank__row.is-top {
+  border-color: rgba(212, 175, 55, 0.36);
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.14), rgba(12, 22, 38, 0.72) 42%);
+}
+
+.lb-rank__no {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lb-gold-lt);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-rank__name {
+  color: #f5f0e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-rank__score {
+  text-align: right;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lb-gold-lt);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-rank__plays {
+  text-align: right;
+  font-size: 11.5px;
+  color: rgba(245, 240, 225, 0.46);
+}
+
+/* ------------------------------- records -------------------------------- */
+
+.lb-rec__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 70px minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(12, 22, 38, 0.7);
+  border: 1px solid rgba(245, 240, 225, 0.08);
+  font-size: 12.5px;
+}
+
+.lb-rec__game {
+  color: #f5f0e1;
+}
+
+.lb-rec__score {
+  text-align: right;
+  font-weight: 600;
+  color: var(--lb-gold-lt);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-rec__meta {
+  color: rgba(245, 240, 225, 0.5);
+}
+
+.lb-rec__when {
+  text-align: right;
+  font-size: 11.5px;
+  color: rgba(245, 240, 225, 0.42);
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------- empty --------------------------------- */
+
+.lb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: clamp(24px, 6vh, 54px) 20px;
+  border-radius: 16px;
+  border: 1px dashed rgba(212, 175, 55, 0.24);
+  background: rgba(10, 18, 32, 0.5);
+  text-align: center;
+}
+
+.lb-empty__title {
+  font-size: 15px;
+  color: rgba(245, 240, 225, 0.86);
+}
+
+.lb-empty__text {
+  max-width: 460px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(245, 240, 225, 0.5);
+}
+
+/* ------------------------------- settings ------------------------------- */
+
+.lb-set {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 560px;
+  padding: 6px 18px 16px;
+  border-radius: 16px;
+  background: rgba(12, 22, 38, 0.7);
+  border: 1px solid rgba(212, 175, 55, 0.16);
+}
+
+.lb-set__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid rgba(245, 240, 225, 0.08);
+}
+
+.lb-set__row--stack {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.lb-set__row--stack .lb-btn {
+  flex: 0 0 auto;
+}
+
+.lb-set__label {
+  font-size: 13px;
+  color: rgba(245, 240, 225, 0.82);
+}
+
+.lb-input {
+  width: min(260px, 52%);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #f5f0e1;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(245, 240, 225, 0.18);
+}
+
+.lb-input:focus {
+  outline: none;
+  border-color: rgba(212, 175, 55, 0.55);
+}
+
+.lb-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(245, 240, 225, 0.16);
+  border: 1px solid rgba(245, 240, 225, 0.14);
+  cursor: pointer;
+  transition: background 0.24s var(--lb-ease);
+}
+
+.lb-switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f5f0e1;
+  transition: transform 0.24s var(--lb-ease);
+}
+
+.lb-switch.is-on {
+  background: linear-gradient(180deg, var(--lb-gold-lt), var(--lb-gold));
+  border-color: transparent;
+}
+
+.lb-switch.is-on span {
+  transform: translateX(20px);
+  background: #101828;
+}
+
+.lb-set__hint {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: rgba(245, 240, 225, 0.44);
+}
+
+@media (max-width: 980px) {
+  .lb-gcard {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .lb-gcard__side {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
   }
 }

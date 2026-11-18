@@ -37,13 +37,18 @@
     { id: 'micro', module: 'micro', cover: 'focus', icon: 'timer', stat: 'sessions' },
   ];
 
-  /** The rail mirrors the hall, so the app sidebar can step out of the way. */
-  const RAIL = [
-    { id: 'home', route: 'home', icon: 'home' },
-    { id: 'hub', route: 'hub', icon: 'book' },
-    { id: 'lobby', route: 'lobby', icon: 'crown' },
-    { id: 'stats', route: 'stats', icon: 'chart' },
-    { id: 'settings', route: 'settings', icon: 'gear' },
+  /**
+   * The rail is the lobby's own navigation now — five sections inside this
+   * route, not five shortcuts out of it. Leaving the hall is the last button
+   * (`data-exit`), which keeps the rail honest: everything above it changes
+   * the page you are looking at, not the page you are on.
+   */
+  const SECTIONS = [
+    { id: 'hall', icon: 'crown' },
+    { id: 'games', icon: 'play' },
+    { id: 'ranking', icon: 'star' },
+    { id: 'records', icon: 'chart' },
+    { id: 'settings', icon: 'gear' },
   ];
 
   const CREST = `
@@ -150,14 +155,20 @@
   }
 
   function railHtml() {
-    return RAIL.map(
+    const buttons = SECTIONS.map(
       (item) => `
-      <button class="lb-railbtn ${item.id === 'lobby' ? 'is-active' : ''}"
-        data-route="${item.route}" ${item.id === 'lobby' ? 'aria-current="page"' : ''}>
+      <button class="lb-railbtn ${item.id === state.section ? 'is-active' : ''}"
+        data-section="${item.id}" type="button"
+        ${item.id === state.section ? 'aria-current="page"' : ''}>
         ${icon(item.icon, 23)}
-        <span class="lb-railbtn__label">${esc(t('lobby.rail.' + item.id))}</span>
+        <span class="lb-railbtn__label">${esc(t('lobby.sec.' + item.id))}</span>
       </button>`,
     ).join('');
+    return `${buttons}
+      <button class="lb-railbtn lb-railbtn--exit" data-exit="1" type="button">
+        ${icon('arrowLeft', 21)}
+        <span class="lb-railbtn__label">${esc(t('lobby.rail.exit'))}</span>
+      </button>`;
   }
 
   function panelHtml(spec) {
@@ -212,6 +223,9 @@
   /* state                                                               */
   /* ------------------------------------------------------------------ */
 
+  /** The router context from mount(), kept for section-level navigation. */
+  let ctxRef = null;
+
   const state = {
     root: null,
     modal: null,
@@ -220,6 +234,19 @@
     card: null,
     offKey: null,
     offMascot: null,
+
+    /* sections */
+    section: 'hall',
+    library: null, // games from games:catalog (or the local manifest)
+    libSource: 'local', // 'db' | 'local'
+    libError: '',
+    libLoading: false,
+    rankSlug: '', // '' means "every game"
+    rankRows: null,
+    rankLoading: false,
+    recordRows: null, // null = not fetched yet
+    recordLoading: false,
+    recordSlug: '',
   };
 
   /* ------------------------------------------------------------------ */
@@ -302,47 +329,13 @@
     );
   }
 
-  /* ------------------------------------------------------------------ */
-  /* mount                                                               */
-  /* ------------------------------------------------------------------ */
-
-  function mount(el, ctx) {
+  /** The hall: six doors, the live numbers in the header, the start button. */
+  function hallHtml() {
     const S = window.Store;
     const due = S.dueTotal();
     const today = S.today();
     const streak = S.data.streak.count || 0;
-    const sound = S.data.settings.sound !== false;
-
-    el.innerHTML = `
-      <div class="lb" id="lb-root">
-        <div class="lb__bg" aria-hidden="true"></div>
-        <div class="lb__veil" aria-hidden="true"></div>
-
-        <div class="lb__stage">
-          <header class="lb-top">
-            <span class="lb-top__brand">${CREST}<span class="lb-top__name">BAISTUDY</span></span>
-            <span class="lb-top__spacer"></span>
-            <div class="lb-tools">
-              <button class="lb-tool" data-tool="settings" aria-label="${esc(t('lobby.tool.settings'))}">
-                ${icon('sliders', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.settings'))}</span>
-              </button>
-              <button class="lb-tool ${sound ? '' : 'is-off'}" data-tool="sound"
-                aria-pressed="${sound}" aria-label="${esc(t('lobby.tool.sound'))}">
-                ${icon('music', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.sound'))}</span>
-              </button>
-              <button class="lb-tool" data-tool="tasks" aria-label="${esc(t('lobby.tool.tasks'))}">
-                ${icon('target', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.tasks'))}</span>
-              </button>
-              <button class="lb-tool" data-tool="help" aria-label="${esc(t('lobby.tool.help'))}">
-                ${icon('bulb', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.help'))}</span>
-              </button>
-            </div>
-          </header>
-
-          <div class="lb-body">
-            <nav class="lb-rail" aria-label="${esc(t('lobby.rail.label'))}">${railHtml()}</nav>
-
-            <main class="lb-main">
+    return `
               <div class="lb-head">
                 <div class="lb-head__left">
                   <p class="lb-eyebrow">${esc(t('lobby.eyebrow'))}</p>
@@ -374,8 +367,548 @@
                   <span class="lb-cta__label">${esc(t('lobby.cta'))}</span>
                   <span class="lb-cta__sheen" aria-hidden="true"></span>
                 </button>
-              </div>
-            </main>
+              </div>`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* sections                                                            */
+  /* ------------------------------------------------------------------ */
+
+  const GAME_LIST = () => (window.LobbyGames ? window.LobbyGames.list() : []);
+
+  const gameName = (slug) => t('lobby.g.' + slug + '.name');
+  const gameDesc = (slug) => t('lobby.g.' + slug + '.desc');
+  const statusLabel = (status) => t('lobby.status.' + (status || 'live'));
+
+  /** Best score and play count from the offline mirror, for one game. */
+  function localStat(slug) {
+    const rows = window.LumaGames ? window.LumaGames.log(slug) : [];
+    let best = 0;
+    let lastAt = null;
+    for (const row of rows) {
+      if ((row.score || 0) > best) best = row.score;
+      if (!lastAt || (row.at && row.at > lastAt)) lastAt = row.at || lastAt;
+    }
+    return { plays: rows.length, best, lastAt };
+  }
+
+  /**
+   * The library rows. When the catalog answered, its numbers come from the
+   * server (all devices); otherwise the local mirror fills them in and the
+   * source chip says "local" instead of pretending.
+   */
+  function libraryRows() {
+    if (state.library && state.library.length) return state.library;
+    return GAME_LIST().map((g) => Object.assign({}, g, localStat(g.slug), { offline: true }));
+  }
+
+  function sourceChip() {
+    const db = state.libSource === 'db';
+    const label = db ? t('lobby.src.db') : t('lobby.src.local');
+    const hint = db ? t('lobby.src.dbHint') : t('lobby.src.localHint');
+    return `<span class="lb-src ${db ? 'is-db' : 'is-local'}" title="${esc(hint)}">
+      ${icon(db ? 'check' : 'refresh', 12)} ${esc(label)}
+    </span>`;
+  }
+
+  function sectionHead(eyebrowKey, titleKey, ledeKey) {
+    return `
+      <div class="lb-sec__head">
+        <p class="lb-eyebrow">${esc(t(eyebrowKey))}</p>
+        <h1 class="lb-title">${esc(t(titleKey))}</h1>
+        <p class="lb-lede">${esc(t(ledeKey))}</p>
+      </div>`;
+  }
+
+  /* ------------------------------- library ------------------------------ */
+
+  function libraryCard(g) {
+    const live = g.status !== 'planned' && g.module;
+    const stat = typeof g.plays === 'number' ? g : localStat(g.slug);
+    return `
+      <article class="lb-gcard is-${g.status}" data-game="${esc(g.slug)}">
+        <div class="lb-gcard__cover lb-cover--${esc(g.accent || 'gold')}">
+          ${
+            // A real <img>, not a CSS custom property: url() inside a custom
+            // property resolves against the stylesheet, which would point at
+            // renderer/assets instead of the app's assets folder.
+            g.cover
+              ? `<img class="lb-gcard__photo" src="../${esc(g.cover)}" alt="" decoding="async" />`
+              : ''
+          }
+          <span class="lb-gcard__tag">${esc(statusLabel(g.status))}</span>
+        </div>
+        <div class="lb-gcard__body">
+          <h3 class="lb-gcard__title">${esc(gameName(g.slug))}</h3>
+          <p class="lb-gcard__desc">${esc(gameDesc(g.slug))}</p>
+          <ul class="lb-gcard__plan">
+            ${(g.plan || [])
+              .slice(0, 3)
+              .map((line) => `<li>${esc(line)}</li>`)
+              .join('')}
+          </ul>
+        </div>
+        <div class="lb-gcard__side">
+          <span class="lb-metric"><b>${stat.best || 0}</b><i>${esc(t('lobby.lib.best'))}</i></span>
+          <span class="lb-metric"><b>${stat.plays || 0}</b><i>${esc(t('lobby.lib.plays'))}</i></span>
+          <button class="lb-btn ${live ? '' : 'is-ghost'}" type="button"
+            data-act="${live ? 'open' : 'plan'}" data-game="${esc(g.slug)}">
+            ${esc(live ? t('lobby.lib.enter') : t('lobby.lib.soon'))}
+          </button>
+        </div>
+      </article>`;
+  }
+
+  function libraryHtml() {
+    const rows = libraryRows();
+    return `
+      <div class="lb-sec">
+        ${sectionHead('lobby.sec.games', 'lobby.lib.title', 'lobby.lib.lede')}
+        <div class="lb-sec__bar">
+          ${sourceChip()}
+          <span class="lb-sec__count">${esc(t('lobby.lib.count', { n: rows.length }))}</span>
+        </div>
+        ${
+          state.libLoading && !state.library
+            ? `<p class="lb-sec__empty">${esc(t('lobby.lib.loading'))}</p>`
+            : `<div class="lb-lib">${rows.map(libraryCard).join('')}</div>`
+        }
+      </div>`;
+  }
+
+  /* ------------------------------- ranking ------------------------------ */
+
+  function rankChips() {
+    const games = libraryRows();
+    const items = [{ slug: '', name: t('lobby.rank.all') }].concat(
+      games.map((g) => ({ slug: g.slug, name: gameName(g.slug) })),
+    );
+    return `<div class="lb-chips" id="lb-rank-chips">
+      ${items
+        .map(
+          (item) => `<button class="lb-chip ${state.rankSlug === item.slug ? 'is-active' : ''}"
+            type="button" data-rank="${esc(item.slug)}">${esc(item.name)}</button>`,
+        )
+        .join('')}
+    </div>`;
+  }
+
+  function rankingHtml() {
+    const rows = state.rankRows || [];
+    return `
+      <div class="lb-sec">
+        ${sectionHead('lobby.sec.ranking', 'lobby.rank.title', 'lobby.rank.lede')}
+        <div class="lb-sec__bar">${sourceChip()}${rankChips()}</div>
+        ${
+          state.rankLoading
+            ? `<p class="lb-sec__empty">${esc(t('lobby.rank.loading'))}</p>`
+            : rows.length
+              ? `<ol class="lb-rank">
+                  ${rows
+                    .map(
+                      (row) => `
+                    <li class="lb-rank__row ${row.rank <= 3 ? 'is-top' : ''}">
+                      <span class="lb-rank__no">${row.rank}</span>
+                      <span class="lb-rank__name">${esc(row.player)}</span>
+                      <span class="lb-rank__score">${row.score}</span>
+                      <span class="lb-rank__plays">${esc(t('lobby.rank.plays', { n: row.plays }))}</span>
+                    </li>`,
+                    )
+                    .join('')}
+                </ol>`
+              : `<div class="lb-empty">
+                  <p class="lb-empty__title">${esc(t('lobby.rank.emptyTitle'))}</p>
+                  <p class="lb-empty__text">${esc(t('lobby.rank.emptyText'))}</p>
+                </div>`
+        }
+      </div>`;
+  }
+
+  /* ------------------------------- records ------------------------------ */
+
+  function recordChips() {
+    const games = libraryRows();
+    const items = [{ slug: '', name: t('lobby.rec.all') }].concat(
+      games.map((g) => ({ slug: g.slug, name: gameName(g.slug) })),
+    );
+    return `<div class="lb-chips" id="lb-rec-chips">
+      ${items
+        .map(
+          (item) => `<button class="lb-chip ${state.recordSlug === item.slug ? 'is-active' : ''}"
+            type="button" data-rec="${esc(item.slug)}">${esc(item.name)}</button>`,
+        )
+        .join('')}
+    </div>`;
+  }
+
+  function recordRows() {
+    const filter = state.recordSlug;
+    const rows = state.recordRows;
+    if (rows) return filter ? rows.filter((row) => row.slug === filter) : rows;
+    return window.LumaGames ? window.LumaGames.log(filter) : [];
+  }
+
+  function fmtWhen(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function recordsHtml() {
+    const rows = recordRows();
+    return `
+      <div class="lb-sec">
+        ${sectionHead('lobby.sec.records', 'lobby.rec.title', 'lobby.rec.lede')}
+        <div class="lb-sec__bar">${sourceChip()}${recordChips()}</div>
+        ${
+          state.recordLoading && !state.recordRows
+            ? `<p class="lb-sec__empty">${esc(t('lobby.rec.loading'))}</p>`
+            : rows.length
+              ? `<ul class="lb-rec">
+                  ${rows
+                    .map(
+                      (row) => `
+                    <li class="lb-rec__row">
+                      <span class="lb-rec__game">${esc(gameName(row.slug))}</span>
+                      <span class="lb-rec__score">${row.score}</span>
+                      <span class="lb-rec__meta">${esc(t('lobby.rec.acc', { c: row.correct || 0, w: row.wrong || 0 }))}</span>
+                      <span class="lb-rec__when">${esc(fmtWhen(row.at || row.playedAt))}</span>
+                    </li>`,
+                    )
+                    .join('')}
+                </ul>`
+              : `<div class="lb-empty">
+                  <p class="lb-empty__title">${esc(t('lobby.rec.emptyTitle'))}</p>
+                  <p class="lb-empty__text">${esc(t('lobby.rec.emptyText'))}</p>
+                </div>`
+        }
+      </div>`;
+  }
+
+  /* ------------------------------- settings ----------------------------- */
+
+  function settingsHtml() {
+    const S = window.Store;
+    const name = S.data.profile.name || '';
+    const sound = S.data.settings.sound !== false;
+    const reduced = document.documentElement.getAttribute('data-motion') === 'reduced';
+    return `
+      <div class="lb-sec">
+        ${sectionHead('lobby.sec.settings', 'lobby.set.title', 'lobby.set.lede')}
+        <div class="lb-set">
+          <label class="lb-set__row">
+            <span class="lb-set__label">${esc(t('lobby.set.name'))}</span>
+            <input class="lb-input" id="lb-name" type="text" maxlength="32"
+              value="${esc(name)}" placeholder="${esc(t('lobby.set.nameHint'))}" />
+          </label>
+          <label class="lb-set__row lb-set__row--switch">
+            <span class="lb-set__label">${esc(t('lobby.set.sound'))}</span>
+            <button class="lb-switch ${sound ? 'is-on' : ''}" id="lb-sound" type="button"
+              aria-pressed="${sound}"><span></span></button>
+          </label>
+          <label class="lb-set__row lb-set__row--switch">
+            <span class="lb-set__label">${esc(t('lobby.set.motion'))}</span>
+            <button class="lb-switch ${reduced ? '' : 'is-on'}" id="lb-motion" type="button"
+              aria-pressed="${!reduced}"><span></span></button>
+          </label>
+          <div class="lb-set__row lb-set__row--stack">
+            <span class="lb-set__label">${esc(t('lobby.set.db'))}</span>
+            ${sourceChip()}
+            <button class="lb-btn is-ghost lb-btn--sm" id="lb-open-settings" type="button">
+              ${esc(t('lobby.set.open'))}
+            </button>
+          </div>
+          <p class="lb-set__hint">${esc(t('lobby.set.dbHint'))}</p>
+        </div>
+      </div>`;
+  }
+
+  /* ------------------------------ dispatch ------------------------------ */
+
+  function sectionHtml() {
+    if (state.section === 'games') return libraryHtml();
+    if (state.section === 'ranking') return rankingHtml();
+    if (state.section === 'records') return recordsHtml();
+    if (state.section === 'settings') return settingsHtml();
+    return hallHtml();
+  }
+
+  /**
+   * Swap the main column without remounting the route: the crest, the tools
+   * and (on the hall) the mascot keep their state, only the content changes.
+   */
+  function paintSection() {
+    const root = state.root;
+    if (!root) return;
+    root.dataset.section = state.section;
+    const main = root.querySelector('#lb-main');
+    if (!main) return;
+    main.innerHTML = sectionHtml();
+    const active = root.querySelector(`.lb-railbtn[data-section="${state.section}"]`);
+    root.querySelectorAll('.lb-railbtn[data-section]').forEach((btn) => {
+      const on = btn === active;
+      btn.classList.toggle('is-active', on);
+      if (on) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+    bindSection(main);
+  }
+
+  /* ------------------------------- data --------------------------------- */
+
+  async function loadCatalog(force) {
+    if (state.library && !force) return;
+    state.libLoading = true;
+    const bridge = window.luma && window.luma.games;
+    if (!bridge) {
+      state.library = null;
+      state.libSource = 'local';
+      state.libLoading = false;
+      return;
+    }
+    try {
+      const res = await bridge.catalog();
+      if (res && Array.isArray(res.games) && res.games.length) {
+        state.library = res.games;
+        state.libSource = res.source === 'db' ? 'db' : 'local';
+        state.libError = '';
+      } else {
+        state.library = null;
+        state.libSource = 'local';
+        state.libError = (res && (res.code || res.error)) || '';
+      }
+    } catch (err) {
+      state.library = null;
+      state.libSource = 'local';
+      state.libError = String((err && err.message) || '');
+    }
+    state.libLoading = false;
+  }
+
+  async function loadRanking(slug) {
+    state.rankLoading = true;
+    const bridge = window.luma && window.luma.games;
+    if (!bridge) {
+      state.rankRows = [];
+      state.rankLoading = false;
+      return;
+    }
+    try {
+      const res = await bridge.ranking(slug || '', 10);
+      state.rankRows = (res && res.rows) || [];
+      if (res && res.source) state.libSource = res.source === 'db' ? 'db' : state.libSource;
+    } catch {
+      state.rankRows = [];
+    }
+    state.rankLoading = false;
+  }
+
+  async function loadRecords() {
+    state.recordLoading = true;
+    const bridge = window.luma && window.luma.games;
+    if (!bridge) {
+      state.recordRows = null; // fall back to the local mirror
+      state.recordLoading = false;
+      return;
+    }
+    try {
+      const res = await bridge.recent(30);
+      state.recordRows = res && res.ok && res.rows && res.rows.length ? res.rows : null;
+      if (res && res.source) state.libSource = res.source === 'db' ? 'db' : state.libSource;
+    } catch {
+      state.recordRows = null;
+    }
+    state.recordLoading = false;
+  }
+
+  function openSection(id) {
+    if (!id || state.section === id) return;
+    state.section = id;
+    paintSection();
+    if (id === 'games' && !state.library) {
+      loadCatalog().then(() => {
+        if (state.section === 'games') paintSection();
+      });
+    }
+    if (id === 'ranking') {
+      if (!state.library) loadCatalog().then(() => paintSection());
+      // Always re-read: a run finished five seconds ago must show up here.
+      loadRanking(state.rankSlug).then(() => {
+        if (state.section === 'ranking') paintSection();
+      });
+    }
+    if (id === 'records') {
+      loadRecords().then(() => {
+        if (state.section === 'records') paintSection();
+      });
+    }
+  }
+
+  /**
+   * Everything the main column can click. Called on mount and after every
+   * section swap, so the listeners always belong to the nodes on screen.
+   */
+  function bindSection(main) {
+    const grid = main.querySelector('#lb-grid');
+    if (grid) {
+      grid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-card]');
+        if (!btn) return;
+        const card = CARDS.find((c) => c.id === btn.dataset.card);
+        if (!card) return;
+        btn.classList.add('is-opening');
+        setTimeout(() => {
+          btn.classList.remove('is-opening');
+          openCard(card);
+        }, 200);
+      });
+    }
+
+    const cta = main.querySelector('#lb-cta');
+    if (cta) {
+      cta.addEventListener('click', () => {
+        const deck = window.Store.data.decks.find((d) => window.Store.dueCards(d).length);
+        if (deck) ctxRef.go('study', { mode: 'review', deckId: deck.id });
+        else ctxRef.go('study');
+      });
+    }
+
+    main.querySelectorAll('[data-act][data-game]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slug = btn.dataset.game;
+        const game = libraryRows().find((g) => g.slug === slug);
+        if (!game) return;
+        if (btn.dataset.act === 'open' && game.module) ctxRef.go(game.module);
+        else openGamePlan(game);
+      });
+    });
+
+    const rankChips = main.querySelector('#lb-rank-chips');
+    if (rankChips) {
+      rankChips.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-rank]');
+        if (!chip) return;
+        state.rankSlug = chip.dataset.rank;
+        state.rankRows = null;
+        paintSection();
+        loadRanking(state.rankSlug).then(() => {
+          if (state.section === 'ranking') paintSection();
+        });
+      });
+    }
+
+    const recChips = main.querySelector('#lb-rec-chips');
+    if (recChips) {
+      recChips.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-rec]');
+        if (!chip) return;
+        state.recordSlug = chip.dataset.rec;
+        paintSection();
+      });
+    }
+
+    const nameInput = main.querySelector('#lb-name');
+    if (nameInput) {
+      nameInput.addEventListener('change', () => {
+        window.Store.data.profile.name = nameInput.value.trim().slice(0, 32);
+        window.Store.save();
+        window.UI.toast(t('lobby.set.saved'));
+      });
+    }
+
+    const soundSwitch = main.querySelector('#lb-sound');
+    if (soundSwitch) {
+      soundSwitch.addEventListener('click', () => {
+        const next = !(window.Store.data.settings.sound !== false);
+        window.Store.data.settings.sound = next;
+        window.Store.save();
+        soundSwitch.classList.toggle('is-on', next);
+        soundSwitch.setAttribute('aria-pressed', String(next));
+        if (next && window.chime) window.chime();
+      });
+    }
+
+    const motionSwitch = main.querySelector('#lb-motion');
+    if (motionSwitch) {
+      motionSwitch.addEventListener('click', () => {
+        // Motion is an appearance preference, not a lobby one: write it
+        // through Prefs so every module and the next boot agree.
+        const reduced = document.documentElement.getAttribute('data-motion') === 'reduced';
+        const next = reduced ? 'full' : 'reduced';
+        if (window.Prefs) window.Prefs.setAp('motion', next);
+        else document.documentElement.setAttribute('data-motion', next);
+        const on = next === 'full';
+        motionSwitch.classList.toggle('is-on', on);
+        motionSwitch.setAttribute('aria-pressed', String(on));
+      });
+    }
+
+    const openSettings = main.querySelector('#lb-open-settings');
+    if (openSettings) {
+      openSettings.addEventListener('click', () => ctxRef.go('settings', { focus: 'db' }));
+    }
+  }
+
+  /** The placeholder sheet: what the game will do once it exists. */
+  function openGamePlan(game) {
+    state.card = null;
+    state.lastFocus = document.activeElement;
+    openPanel(
+      panelHtml({
+        eyebrow: statusLabel(game.status),
+        title: gameName(game.slug),
+        desc: gameDesc(game.slug),
+        stats: [
+          { k: t('lobby.lib.best'), v: String(game.best || 0) },
+          { k: t('lobby.lib.plays'), v: String(game.plays || 0) },
+        ],
+        actions: [{ act: 'ok', label: t('common.close'), variant: 'gold' }],
+      }),
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* mount                                                               */
+  /* ------------------------------------------------------------------ */
+
+  function mount(el, ctx) {
+    ctxRef = ctx;
+    // The hall's own numbers are computed in hallHtml(); mount only needs the
+    // sound flag for the top bar.
+    const sound = window.Store.data.settings.sound !== false;
+
+    el.innerHTML = `
+      <div class="lb" id="lb-root" data-section="${state.section}">
+        <div class="lb__bg" aria-hidden="true"></div>
+        <div class="lb__veil" aria-hidden="true"></div>
+
+        <div class="lb__stage">
+          <header class="lb-top">
+            <span class="lb-top__brand">${CREST}<span class="lb-top__name">BAISTUDY</span></span>
+            <span class="lb-top__spacer"></span>
+            <div class="lb-tools">
+              <button class="lb-tool" data-tool="settings" aria-label="${esc(t('lobby.tool.settings'))}">
+                ${icon('sliders', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.settings'))}</span>
+              </button>
+              <button class="lb-tool ${sound ? '' : 'is-off'}" data-tool="sound"
+                aria-pressed="${sound}" aria-label="${esc(t('lobby.tool.sound'))}">
+                ${icon('music', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.sound'))}</span>
+              </button>
+              <button class="lb-tool" data-tool="tasks" aria-label="${esc(t('lobby.tool.tasks'))}">
+                ${icon('target', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.tasks'))}</span>
+              </button>
+              <button class="lb-tool" data-tool="help" aria-label="${esc(t('lobby.tool.help'))}">
+                ${icon('bulb', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.help'))}</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="lb-body">
+            <nav class="lb-rail" aria-label="${esc(t('lobby.rail.label'))}">${railHtml()}</nav>
+
+            <main class="lb-main" id="lb-main">${sectionHtml()}</main>
           </div>
 
           <div class="lb-mascot" aria-hidden="true">
@@ -422,27 +955,19 @@
       state.offMascot = () => ac.abort();
     }
 
-    /* ------------------------------ cards ----------------------------- */
-    el.querySelector('#lb-grid').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-card]');
-      if (!btn) return;
-      const card = CARDS.find((c) => c.id === btn.dataset.card);
-      if (!card) return;
-      // 210ms of "the card is coming forward" before the panel takes over.
-      btn.classList.add('is-opening');
-      setTimeout(() => {
-        btn.classList.remove('is-opening');
-        openCard(card);
-      }, 200);
-    });
+    /* ---------------------------- main column -------------------------- */
+    bindSection(el.querySelector('#lb-main'));
 
     /* ------------------------------- rail ----------------------------- */
     el.querySelector('.lb-rail').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-route]');
+      const exit = e.target.closest('[data-exit]');
+      if (exit) {
+        ctx.go('hub');
+        return;
+      }
+      const btn = e.target.closest('[data-section]');
       if (!btn) return;
-      const route = btn.dataset.route;
-      if (route === 'lobby') return;
-      ctx.go(route);
+      openSection(btn.dataset.section);
     });
 
     /* ------------------------------ tools ----------------------------- */
@@ -461,14 +986,6 @@
       btn.setAttribute('aria-pressed', String(next));
       if (next && window.chime) window.chime();
       window.UI.toast(t(next ? 'lobby.soundOn' : 'lobby.soundOff'));
-    });
-
-    /* ------------------------------- cta ------------------------------ */
-    const cta = el.querySelector('#lb-cta');
-    cta.addEventListener('click', () => {
-      const deck = window.Store.data.decks.find((d) => window.Store.dueCards(d).length);
-      if (deck) ctx.go('study', { mode: 'review', deckId: deck.id });
-      else ctx.go('study');
     });
 
     /* ------------------------------ panel ----------------------------- */
@@ -526,13 +1043,19 @@
       }
       // Space/Enter on nothing in particular starts the session.
       const idle = !document.activeElement || document.activeElement === document.body;
-      if (idle && (e.key === 'Enter' || e.key === ' ')) {
+      if (idle && state.section === 'hall' && (e.key === 'Enter' || e.key === ' ')) {
+        const cta = document.getElementById('lb-cta');
+        if (!cta) return;
         e.preventDefault();
         cta.click();
       }
     };
     document.addEventListener('keydown', onKey);
     state.offKey = () => document.removeEventListener('keydown', onKey);
+
+    // Warm the catalog in the background: the library and the two pickers
+    // all read it, and waiting for it on click would show a flash of empty.
+    loadCatalog().catch(() => {});
   }
 
   /* ------------------------------------------------------------------ */
@@ -553,6 +1076,9 @@
     const video = document.getElementById('lb-mascot');
     if (video && !video.hidden) video.pause();
     document.body.classList.remove('is-lobby');
+    state.section = 'hall';
+    state.rankRows = null;
+    state.recordRows = null;
     state.root = null;
     state.modal = null;
     state.card = null;

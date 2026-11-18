@@ -30,6 +30,7 @@
     spoken: false,
     stats: { right: 0, close: 0, wrong: 0 },
     missed: [],
+    startedAt: 0,
   };
 
   const hasSpeech = () => typeof window.speechSynthesis !== 'undefined';
@@ -190,6 +191,7 @@
     st.spoken = false;
     st.stats = { right: 0, close: 0, wrong: 0 };
     st.missed = [];
+    st.startedAt = Date.now();
     st.phase = 'run';
     render();
     speakCurrent();
@@ -234,11 +236,32 @@
     st.spoken = false;
     if (st.index >= st.queue.length) {
       st.phase = 'done';
+      recordRun();
       render();
       return;
     }
     render();
     speakCurrent();
+  }
+
+  /**
+   * Hand the finished session to the lobby ledger.
+   *
+   * Only a session that reached the end counts — quitting halfway is not a
+   * score, and the records list would otherwise fill with abandoned runs.
+   */
+  function recordRun() {
+    if (!window.LumaGames) return;
+    const answered = st.stats.right + st.stats.close + st.stats.wrong;
+    if (!answered) return;
+    window.LumaGames.record({
+      slug: 'dictation-rush',
+      score: Math.max(0, st.stats.right * 10 + st.stats.close * 5 - st.stats.wrong * 2),
+      correct: st.stats.right,
+      wrong: st.stats.wrong,
+      durationMs: st.startedAt ? Date.now() - st.startedAt : 0,
+      meta: { deckId: st.deckId, words: st.queue.length, close: st.stats.close },
+    });
   }
 
   /* ---------------------------------- view --------------------------------- */

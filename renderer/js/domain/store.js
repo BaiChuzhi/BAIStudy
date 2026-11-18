@@ -187,6 +187,12 @@
       ],
       notes: {},
       moods: {},
+      /**
+       * The lobby's offline mirror of finished runs (see domain/games.js).
+       * Small on purpose: the leaderboard lives in MySQL, this is what the
+       * records section can still show with the server down.
+       */
+      games: { log: [] },
       game: seedGame(),
       streak: { count: 0, lastDay: null },
     };

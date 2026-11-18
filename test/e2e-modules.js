@@ -307,6 +307,107 @@ app.whenReady().then(async () => {
       await read(`!document.querySelector('.shell').classList.contains('is-rail')`),
     );
 
+    /* --------------------------- 3b. the lobby --------------------------- */
+
+    await act(`App.go('lobby')`);
+    await wait(900);
+    const hall = await read(`({
+      sections: document.querySelectorAll('.lb-railbtn[data-section]').length,
+      exit: !!document.querySelector('[data-exit]'),
+      cards: document.querySelectorAll('#lb-grid [data-card]').length,
+      active: (document.querySelector('.lb-railbtn.is-active') || {}).dataset.section,
+    })`);
+    check(
+      'the lobby rail has five sections and an exit',
+      hall.sections === 5 && hall.exit,
+      JSON.stringify(hall),
+    );
+    check(
+      'the hall still opens on its six doors',
+      hall.cards === 6 && hall.active === 'hall',
+      JSON.stringify(hall),
+    );
+    await shot('mod-04-lobby-hall');
+
+    await act(`document.querySelector('.lb-railbtn[data-section="games"]').click()`);
+    await wait(900);
+    const lib = await read(`({
+      section: document.getElementById('lb-root').dataset.section,
+      cards: document.querySelectorAll('.lb-gcard').length,
+      planned: document.querySelectorAll('.lb-gcard.is-planned').length,
+      photos: Array.prototype.filter.call(
+        document.querySelectorAll('.lb-gcard__photo'),
+        function (img) { return img.naturalWidth > 0; },
+      ).length,
+    })`);
+    check(
+      'the library lists every game',
+      lib.section === 'games' && lib.cards === 8,
+      JSON.stringify(lib),
+    );
+    check('three cabinets are still placeholders', lib.planned === 3, JSON.stringify(lib));
+    check('placeholder covers load', lib.photos === 3, JSON.stringify(lib));
+    await shot('mod-04b-lobby-games');
+
+    // one finished run, recorded through the same path the games use
+    await act(`window.LumaGames.record({ slug: 'word-garden', score: 321, correct: 6, wrong: 1 })`);
+    await wait(500);
+
+    await act(`document.querySelector('.lb-railbtn[data-section="ranking"]').click()`);
+    await wait(800);
+    const rank = await read(`({
+      section: document.getElementById('lb-root').dataset.section,
+      chips: document.querySelectorAll('#lb-rank-chips .lb-chip').length,
+      empty: !!document.querySelector('.lb-empty'),
+    })`);
+    check(
+      'the ranking offers every game and its empty state',
+      rank.section === 'ranking' && rank.chips === 9 && rank.empty,
+      JSON.stringify(rank),
+    );
+
+    await act(`document.querySelector('.lb-railbtn[data-section="records"]').click()`);
+    await wait(800);
+    const rec = await read(`({
+      rows: document.querySelectorAll('.lb-rec__row').length,
+      text: (document.querySelector('.lb-rec__row') || {}).textContent || '',
+    })`);
+    check(
+      'the run recorded a moment ago shows up in records',
+      rec.rows >= 1 && /321/.test(rec.text),
+      JSON.stringify(rec),
+    );
+    await shot('mod-04c-lobby-records');
+
+    await act(`document.querySelector('.lb-railbtn[data-section="settings"]').click()`);
+    await wait(600);
+    const set = await read(`({
+      rows: document.querySelectorAll('.lb-set__row').length,
+      switches: document.querySelectorAll('.lb-switch').length,
+      hasName: !!document.getElementById('lb-name'),
+    })`);
+    check(
+      'lobby settings expose the player name and two switches',
+      set.rows === 4 && set.switches === 2 && set.hasName,
+      JSON.stringify(set),
+    );
+
+    await act(
+      `var i = document.getElementById('lb-name'); i.value = 'LobbyTester'; i.dispatchEvent(new Event('change'));`,
+    );
+    await wait(300);
+    check(
+      'the player name persists to the save',
+      await read(`window.Store.data.profile.name === 'LobbyTester'`),
+    );
+
+    await act(`document.querySelector('[data-exit]').click()`);
+    await wait(800);
+    check(
+      'the exit button leaves the hall',
+      await read(`document.getElementById('view').innerHTML.indexOf('lb-root') < 0`),
+    );
+
     /* ----------------------------- 4. micro ----------------------------- */
 
     await act(`App.go('micro')`);
