@@ -1,0 +1,415 @@
+/* Pet — the cat stage, its affection meter, and the task board that feeds it.
+   Assets in assets/pet/ are VP9 with an alpha plane, so the video sits directly
+   on the card surface; the poster PNG covers the first frame and the case where
+   the clip cannot decode. */
+
+.pet {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pet-grid {
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.pet-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pet-card {
+  padding: 16px;
+}
+
+/* -------------------------------- stage --------------------------------- */
+
+.pet-stage {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  min-height: 320px;
+  padding: 10px 10px 0;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 12%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, #eaf1e6 0%, #dbe7d6 58%, #cddccb 100%);
+}
+
+[data-theme='dark'] .pet-stage {
+  background:
+    radial-gradient(120% 90% at 50% 10%, rgba(120, 160, 120, 0.22), rgba(0, 0, 0, 0) 60%),
+    linear-gradient(180deg, #1b2a22 0%, #14201a 60%, #101a15 100%);
+}
+
+.pet-stage__video,
+.pet-stage__fallback {
+  width: auto;
+  max-width: 100%;
+  height: 300px;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 22px rgba(24, 40, 30, 0.22));
+}
+
+.pet-stage__mood {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(28, 40, 33, 0.1);
+  backdrop-filter: blur(6px);
+}
+
+[data-theme='dark'] .pet-stage__mood {
+  color: var(--ink-2);
+  background: rgba(12, 20, 16, 0.6);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* --------------------------------- hud ---------------------------------- */
+
+.pet-meter {
+  position: relative;
+  height: 10px;
+  margin-top: 16px;
+  border-radius: 999px;
+  background: var(--surface-3, rgba(28, 40, 33, 0.08));
+  overflow: hidden;
+}
+
+.pet-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #e6b3a3, #d98d76 55%, #c9745c);
+  transition: width 0.5s var(--ease);
+}
+
+.pet-meter__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.pet-meter__num {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-meter__num em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.pet-meter__level {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+}
+
+.pet-feed {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pet-feed__btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--ease),
+    transform 0.2s var(--ease),
+    opacity 0.2s var(--ease);
+}
+
+.pet-feed__btn span {
+  flex: 1;
+  text-align: left;
+}
+
+.pet-feed__btn em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--sage-deep);
+}
+
+.pet-feed__btn b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-feed__btn:hover:not([disabled]) {
+  border-color: var(--sage);
+}
+
+.pet-feed__btn:active:not([disabled]) {
+  transform: translateY(1px);
+}
+
+.pet-feed__btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pet-feed__btn.is-can em {
+  color: var(--sand-deep);
+}
+
+/* -------------------------------- tasks --------------------------------- */
+
+.pet-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-task {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.pet-task.is-ready {
+  border-color: var(--sage);
+  background: var(--sage-soft);
+}
+
+.pet-task__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pet-task__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pet-task__reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+  border: 1px solid var(--line);
+}
+
+.pet-task__reward.can {
+  color: var(--sand-deep);
+  border-color: rgba(196, 158, 92, 0.4);
+  background: rgba(214, 180, 118, 0.12);
+}
+
+.pet-task__bar {
+  height: 6px;
+  margin: 9px 0 8px;
+  border-radius: 999px;
+  background: var(--surface-3, rgba(28, 40, 33, 0.08));
+  overflow: hidden;
+}
+
+.pet-task__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
+  transition: width 0.4s var(--ease);
+}
+
+.pet-task__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pet-task__meta,
+.pet-task__pending {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.pet-task__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* "Go" is the way out of this page: quiet enough not to compete with Collect,
+   but always present — a task you cannot reach is just a number. */
+.pet-task__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    background 0.2s var(--ease);
+}
+
+.pet-task__go:hover {
+  color: var(--ink);
+  border-color: var(--sage);
+  background: var(--surface);
+}
+
+.pet-task__go:active {
+  transform: translateY(1px);
+}
+
+.pet-task__pending {
+  font-style: italic;
+}
+
+.pet-hint {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* -------------------------------- pantry -------------------------------- */
+
+/* ------------------------------- backpack ------------------------------- */
+
+.pet-bag {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pet-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 10px 10px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.pet-slot__ic {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 2px;
+  border-radius: 8px;
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+}
+
+.pet-slot__name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.pet-slot__effect {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.pet-slot__count {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-slot.is-empty {
+  border-style: dashed;
+}
+
+.pet-slot.is-empty .pet-slot__ic {
+  color: var(--ink-3);
+  background: transparent;
+  border: 1px dashed var(--line-strong, var(--line));
+}
+
+.pet-slot.is-empty .pet-slot__name,
+.pet-slot.is-empty .pet-slot__effect {
+  color: var(--ink-3);
+}
+
+.pet-slot.is-empty .pet-slot__count {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.pet-slot.is-blank {
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  background: transparent;
+  opacity: 0.45;
+}
+
+.pet-slot.is-blank .pet-slot__ic {
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.pet-slot.is-blank .pet-slot__name {
+  font-weight: 500;
+}
+
+@media (max-width: 1080px) {
+  .pet-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-stage__video,
+  .pet-stage__fallback {
+    height: 260px;
+  }
+}

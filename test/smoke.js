@@ -17,6 +17,10 @@ const os = require('os');
 // for the same profile is what made whole suites die mid-run.
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'luma-smoke-')));
 
+// The opening clip is eight seconds of video in front of every screenshot;
+// skip it here (the modules suite re-plays it on demand).
+process.env.BAI_SKIP_SPLASH = '1';
+
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 

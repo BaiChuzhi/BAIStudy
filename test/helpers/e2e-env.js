@@ -24,6 +24,11 @@
 
 const { app } = require('electron');
 
+// The opening clip is eight seconds of video in front of every suite. Tests
+// skip it (splash.js reads this through preload) and the one assertion that
+// cares about it re-plays it on demand.
+process.env.BAI_SKIP_SPLASH = '1';
+
 // Timers in a background/occluded window must not be throttled: a suite
 // that waits for a timer-driven UI would otherwise wait longer the busier
 // the machine is, which is exactly backwards for a test.

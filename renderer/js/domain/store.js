@@ -193,6 +193,18 @@
        * records section can still show with the server down.
        */
       games: { log: [] },
+      /**
+       * The cat. `decayAt` is the anchor for the "you stopped feeding me"
+       * penalty, so opening the page repeatedly cannot charge twice.
+       */
+      pet: {
+        affection: 0,
+        food: { kibble: 0, can: 0 },
+        tasks: [],
+        refreshedAt: 0,
+        lastFedAt: 0,
+        decayAt: 0,
+      },
       game: seedGame(),
       streak: { count: 0, lastDay: null },
     };

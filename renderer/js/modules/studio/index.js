@@ -267,34 +267,43 @@
 
   /* --------------------------------- view --------------------------------- */
 
-  function render(el) {
-    el.innerHTML = `
-      <section class="studio">
-        <div class="page-head">
-          <div>
-            <div class="eyebrow">${t('studio.eyebrow')}</div>
-            <h1>${t('studio.title')}</h1>
-            <div class="sub">${t('studio.subtitle')}</div>
-          </div>
-          <div class="seg" id="studio-tabs">
-            <button class="seg__btn ${st.tab === 'look' ? 'is-active' : ''}" data-tab="look">${t('studio.tabLook')}</button>
-            <button class="seg__btn ${st.tab === 'modes' ? 'is-active' : ''}" data-tab="modes">${t('studio.tabModes')}</button>
-            <button class="seg__btn ${st.tab === 'scenes' ? 'is-active' : ''}" data-tab="scenes">${t('studio.tabScenes')}</button>
-          </div>
-        </div>
+  const tabsHtml = () => `
+    <div class="seg" id="studio-tabs">
+      <button class="seg__btn ${st.tab === 'look' ? 'is-active' : ''}" data-tab="look">${t('studio.tabLook')}</button>
+      <button class="seg__btn ${st.tab === 'modes' ? 'is-active' : ''}" data-tab="modes">${t('studio.tabModes')}</button>
+      <button class="seg__btn ${st.tab === 'scenes' ? 'is-active' : ''}" data-tab="scenes">${t('studio.tabScenes')}</button>
+    </div>`;
 
-        ${st.tab === 'look' ? lookTab() : st.tab === 'modes' ? modesTab() : scenesTab()}
-      </section>`;
-
-    bind(el);
+  /**
+   * @param {HTMLElement} el
+   * @param {{compact?: boolean}} [opts] compact drops the page header, which is
+   *   what Settings needs when it embeds this panel in a card.
+   */
+  function render(el, opts) {
+    const compact = Boolean(opts && opts.compact);
+    const body = st.tab === 'look' ? lookTab() : st.tab === 'modes' ? modesTab() : scenesTab();
+    el.innerHTML = compact
+      ? `<section class="studio studio--embed">${tabsHtml()}${body}</section>`
+      : `<section class="studio">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">${t('studio.eyebrow')}</div>
+              <h1>${t('studio.title')}</h1>
+              <div class="sub">${t('studio.subtitle')}</div>
+            </div>
+            ${tabsHtml()}
+          </div>
+          ${body}
+        </section>`;
+    bind(el, opts);
   }
 
-  function bind(el) {
+  function bind(el, opts) {
     el.querySelector('#studio-tabs').onclick = (e) => {
       const b = e.target.closest('[data-tab]');
       if (!b) return;
       st.tab = b.dataset.tab;
-      render(el);
+      render(el, opts);
     };
 
     // solid background gates the colour swatches below it
@@ -420,7 +429,7 @@
     el.querySelectorAll('[data-scene-apply]').forEach((b) => {
       b.onclick = () => {
         P.applyScene(b.dataset.sceneApply);
-        render(el);
+        render(el, opts);
         window.UI.toast(t('studio.applied'));
       };
     });
@@ -433,7 +442,7 @@
             if (!ok) return;
             P.resetAppearance();
             P.resetModules();
-            render(el);
+            render(el, opts);
             window.UI.toast(t('studio.resetDone'));
           },
         );
@@ -443,17 +452,24 @@
 
   /* ------------------------------ manifest ------------------------------- */
 
+  /**
+   * Settings embeds this panel; the old route stays registered (hidden) so a
+   * deep link or a bookmark still lands somewhere real instead of 404-ing
+   * into Home.
+   */
+  window.StudioView = { render };
+
   window.Luma.define({
     id: 'studio',
     group: 'system',
-    surface: 'nav',
+    surface: 'hidden',
     icon: 'palette',
     order: 5,
     status: 'live',
     phase: 2,
     capabilities: [],
     mount(el) {
-      render(el);
+      render(el, {});
     },
     unmount() {},
   });

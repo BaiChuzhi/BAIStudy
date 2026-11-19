@@ -103,7 +103,7 @@ app.whenReady().then(async () => {
       hidden: window.Luma.list({ surface: 'hidden' }).map(function (m) { return m.id; }),
       nav: window.Luma.list({ surface: 'nav' }).length,
     })`);
-    check('26 modules are registered', reg.ids.length === 26, reg.ids.join(','));
+    check('27 modules are registered', reg.ids.length === 27, reg.ids.join(','));
     check(
       'all nine phase-2 programs are registered',
       [
@@ -119,9 +119,11 @@ app.whenReady().then(async () => {
       ].every((id) => reg.phase2.includes(id)),
       reg.phase2.join(','),
     );
+    // 16 since Studio moved into Settings (still registered, now hidden) and
+    // the pet took its nav slot.
     check(
       'phase-2 programs stay out of the nav',
-      reg.nav === 10 && reg.hidden.length === 15,
+      reg.nav === 10 && reg.hidden.length === 16,
       `nav=${reg.nav} hidden=${reg.hidden.length}`,
     );
 

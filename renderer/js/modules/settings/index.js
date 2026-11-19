@@ -248,6 +248,16 @@
             </div>
           </div>
 
+          <!-- Personalisation used to be its own nav page; its panel now lives
+               here, and the nav slot is the pet. -->
+          <div class="card" id="personalization">
+            <div class="card__head">
+              <span class="card__title">${t('settings.personalization')}</span>
+              <span class="card__hint">${t('settings.personalizationHint')}</span>
+            </div>
+            <div id="personalization-body"></div>
+          </div>
+
           <div class="card">
             <div class="card__head"><span class="card__title">${t('settings.data')}</span></div>
             <div class="set-row" id="store-health">
@@ -316,6 +326,13 @@
       // The MySQL panel owns its own async lifecycle: it paints a shell here
       // and fills it once the main process answers with the connection status.
       if (window.SettingsDb) window.SettingsDb.bind(el.querySelector('#db-card'));
+
+      // The personalisation panel owns its own tabs and re-renders itself; the
+      // container is the only thing Settings has to provide.
+      const personalization = el.querySelector('#personalization-body');
+      if (personalization && window.StudioView) {
+        window.StudioView.render(personalization, { compact: true });
+      }
 
       // The paths in the health row (the damaged file, the backup it came
       // from) are buttons: they ask the shell to locate the file in the

@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
       'dictation',
       'contrast',
     ];
-    check('kernel registers 26 modules', reg.ids.length === 26 && !reg.dup, reg.ids.join(','));
+    check('kernel registers 27 modules', reg.ids.length === 27 && !reg.dup, reg.ids.join(','));
     check(
       'registry ids match the contract',
       expectIds.every((id) => reg.ids.includes(id)),
@@ -139,6 +139,41 @@ app.whenReady().then(async () => {
       await read(
         `window.Luma.list().every(function (m) { return typeof m.mount === 'function' && typeof m.unmount === 'function'; })`,
       ),
+    );
+
+    /* ---------------------------- 1b. splash ----------------------------- */
+
+    // Suites boot with BAI_SKIP_SPLASH=1; play the clip on demand so the flow
+    // itself is still covered — overlay, hidden shell, one crossfade.
+    await act(`window.BaiSplash.play({ clip: 'dark' })`);
+    await wait(700);
+    const splash = await read(`({
+      node: !!document.getElementById('splash'),
+      clip: (document.getElementById('splash') || { dataset: {} }).dataset.clip,
+      src: (document.getElementById('splash-video') || {}).currentSrc || '',
+      booting: document.documentElement.classList.contains('is-booting'),
+      shell: getComputedStyle(document.querySelector('.shell')).opacity,
+    })`);
+    check(
+      'the opening clip plays over a hidden shell',
+      splash.node &&
+        splash.clip === 'dark' &&
+        /splash\/dark\.webm$/.test(splash.src) &&
+        splash.booting &&
+        Number(splash.shell) < 0.2,
+      JSON.stringify(splash),
+    );
+
+    await act(`window.BaiSplash.skip()`);
+    await wait(900);
+    check(
+      'the app fades in when the clip ends',
+      await read(`(function () {
+        var node = document.getElementById('splash');
+        return !document.documentElement.classList.contains('is-booting') &&
+          !!node && node.hidden &&
+          Number(getComputedStyle(document.querySelector('.shell')).opacity) > 0.9;
+      })()`),
     );
 
     /* ------------------------------ 2. nav ------------------------------ */
@@ -406,6 +441,145 @@ app.whenReady().then(async () => {
     check(
       'the exit button leaves the hall',
       await read(`document.getElementById('view').innerHTML.indexOf('lb-root') < 0`),
+    );
+
+    /* ----------------------------- 3c. the pet ---------------------------- */
+
+    await act(`App.go('pet')`);
+    await wait(1300);
+    const pet = await read(`({
+      video: !!document.getElementById('pet-video'),
+      clip: (document.getElementById('pet-video') || {}).currentSrc || '',
+      tasks: document.querySelectorAll('.pet-task').length,
+      cans: document.querySelectorAll('.pet-task__reward.can').length,
+      kibbles: document.querySelectorAll('.pet-task__reward:not(.can)').length,
+      feedDisabled: Array.prototype.every.call(
+        document.querySelectorAll('.pet-feed__btn'),
+        function (b) { return b.disabled; },
+      ),
+      aff: (document.querySelector('.pet-meter__num') || {}).textContent || '',
+    })`);
+    check(
+      'the task board is two short tasks and one long one',
+      pet.tasks === 3 && pet.cans === 1 && pet.kibbles === 2,
+      JSON.stringify(pet),
+    );
+    check(
+      'the cat clip is attached and decoded',
+      pet.video && /assets\/pet\//.test(pet.clip),
+      pet.clip,
+    );
+    check('an empty pantry disables both feed buttons', pet.feedDisabled);
+    check('affection starts at zero', /^0\b/.test(pet.aff.replace(/\s/g, ' ')), pet.aff);
+    await shot('mod-05-pet.png');
+
+    const bag = await read(`({
+      slots: document.querySelectorAll('.pet-slot').length,
+      blank: document.querySelectorAll('.pet-slot.is-blank').length,
+      go: document.querySelectorAll('[data-go]').length,
+      label: (document.querySelector('[data-go]') || {}).textContent || '',
+    })`);
+    check(
+      'every task can send you to the page it belongs to',
+      bag.go === 3 && bag.label.trim().length > 0,
+      JSON.stringify(bag),
+    );
+    check(
+      'the backpack draws its slots even when empty',
+      bag.slots === 4 && bag.blank === 2,
+      JSON.stringify(bag),
+    );
+
+    // The Go button must land on the module that owns the counter.
+    const jump = await read(`(function () {
+      var btn = document.querySelector('[data-go]');
+      var task = (window.Store.data.pet.tasks || []).find(function (t) { return t.key === btn.dataset.go; });
+      btn.click();
+      return task ? task.metric : '';
+    })()`);
+    await wait(800);
+    const landed = await read(
+      `(document.querySelector('#nav .nav__item.is-active') || {}).dataset.route || ''`,
+    );
+    const expected = { cards: 'study', dictation: 'dictation', focus: 'focus' }[jump];
+    check(
+      'Go opens the module behind the task',
+      landed === expected,
+      `metric=${jump} route=${landed}`,
+    );
+    await act(`window.App.go('pet')`);
+    await wait(900);
+
+    // A finished task can be collected, and the food can be fed.
+    await act(`(function () {
+      var p = window.Store.data.pet;
+      var runs = (window.LumaGames.log('dictation-rush') || []).length;
+      p.affection = 0;
+      p.food = { kibble: 0, can: 1 };
+      // "Finish one dictation", with the baseline taken before the run below —
+      // the counter the page reads is the real one.
+      p.tasks = [{ key: 'kibble-dictation', kind: 'kibble', metric: 'dictation', need: 1, minutes: 5,
+        base: { cards: 0, focus: 0, dictation: runs }, addedAt: Date.now() }];
+      window.Store.save();
+      window.LumaGames.record({ slug: 'dictation-rush', score: 10, correct: 1, wrong: 0 });
+      window.App.go('home');
+      window.App.go('pet');
+    })()`);
+    await wait(900);
+    const ready = await read(`({
+      claimable: !!document.querySelector('[data-claim]'),
+      progress: (document.querySelector('.pet-task__meta') || {}).textContent || '',
+    })`);
+    check('a task with its bar full offers Collect', ready.claimable, JSON.stringify(ready));
+
+    await act(`document.querySelector('[data-claim]').click()`);
+    await wait(400);
+    check(
+      'collecting puts the food in the pantry',
+      await read(`window.Store.data.pet.food.kibble === 1`),
+    );
+
+    const stocked = await read(`({
+      count: (document.querySelector('[data-slot="kibble"] .pet-slot__count') || {}).textContent || '',
+      head: (document.getElementById('pet-bag-count') || {}).textContent || '',
+    })`);
+    check(
+      'collected food shows up in the backpack with its count',
+      // one can was seeded for the feed test, plus the kibble just collected
+      stocked.count === '×1' && /2/.test(stocked.head),
+      JSON.stringify(stocked),
+    );
+
+    await act(`document.querySelector('.pet-feed__btn[data-feed="kibble"]').click()`);
+    await wait(600);
+    const fed = await read(`({
+      aff: window.Store.data.pet.affection,
+      kibble: window.Store.data.pet.food.kibble,
+      clip: (document.getElementById('pet-video') || {}).currentSrc || '',
+    })`);
+    check(
+      'feeding spends the food and raises affection by two',
+      fed.aff === 2 && fed.kibble === 0,
+      JSON.stringify(fed),
+    );
+    check('the cat plays the eating clip', /eat-kibble/.test(fed.clip), fed.clip);
+    await shot('mod-05b-pet-fed.png');
+
+    // Two missed twelve-hour windows cost six points, applied on the next visit.
+    await act(`(function () {
+      var p = window.Store.data.pet;
+      p.affection = 20;
+      p.lastFedAt = Date.now() - 25 * 3600 * 1000;
+      p.decayAt = p.lastFedAt;
+      window.Store.save();
+      window.App.go('home');
+      window.App.go('pet');
+    })()`);
+    await wait(900);
+    check(
+      'a day without food costs affection',
+      await read(`window.Store.data.pet.affection === 14`),
+      'aff=' + (await read(`window.Store.data.pet.affection`)),
     );
 
     /* ----------------------------- 4. micro ----------------------------- */

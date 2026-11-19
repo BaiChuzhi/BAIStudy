@@ -6,6 +6,17 @@ contextBridge.exposeInMainWorld('luma', {
   isDesktop: true,
   platform: process.platform,
 
+  /**
+   * Boot flags the renderer reads before the app has started.
+   *
+   * The opening clip is eight seconds of video; the e2e suites set
+   * BAI_SKIP_SPLASH=1 so a test never has to wait for it (and never clicks
+   * through it by accident). The shipped app never sets the variable.
+   */
+  boot: {
+    skipSplash: process.env.BAI_SKIP_SPLASH === '1',
+  },
+
   store: {
     load: () => ipcRenderer.invoke('store:load'),
     save: (data) => ipcRenderer.invoke('store:save', data),

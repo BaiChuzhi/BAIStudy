@@ -103,8 +103,8 @@ app.whenReady().then(async () => {
         .join(','),
     );
     check(
-      '26 modules in total, 10 in the nav',
-      reg.modules === 26 && reg.nav === 10,
+      '27 modules in total, 10 in the nav',
+      reg.modules === 27 && reg.nav === 10,
       `modules=${reg.modules} nav=${reg.nav}`,
     );
     check('catalog grew to 27 capabilities', reg.catalog.total === 27, JSON.stringify(reg.catalog));
@@ -582,8 +582,18 @@ app.whenReady().then(async () => {
     //     which letters line up instead of shifting everything
     await click('#dict-next');
     await wait(320);
-    const word2 = await read(`window.Luma.get('dictation').debugWord()`);
-    const typo = word2.length > 2 ? word2.slice(0, -1) + 'q' : 'qq';
+    // The grader only calls an edit distance of one "close" when the answer
+    // has at least four letters, and the queue is shuffled — so advance until
+    // such a word turns up instead of betting on the next card.
+    let word2 = await read(`window.Luma.get('dictation').debugWord()`);
+    for (let i = 0; i < 6 && word2.length < 4; i += 1) {
+      await click('#dict-next');
+      await wait(260);
+      word2 = await read(`window.Luma.get('dictation').debugWord()`);
+    }
+    // A slip that repeats the last letter would type the word correctly.
+    const slip = word2.slice(-1).toLowerCase() === 'q' ? 'x' : 'q';
+    const typo = word2.slice(0, -1) + slip;
     await act(`var el = document.getElementById('dict-input'); el.value = ${JSON.stringify(typo)};
       el.dispatchEvent(new Event('input'));
       document.getElementById('dict-submit').click();`);
@@ -593,7 +603,7 @@ app.whenReady().then(async () => {
       green: document.querySelectorAll('.dict-diff__ch.is-same').length,
       red: document.querySelectorAll('.dict-diff__ch.is-diff').length,
     })`);
-    check('a one-letter slip is graded as close', close.close, 'close=' + close.close);
+    check('a one-letter slip is graded as close', close.close, `close=${close.close} word=${word2}`);
     check(
       'the diff keeps the letters that line up',
       close.green >= 1 && close.red >= 1,

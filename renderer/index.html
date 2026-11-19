@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="is-booting">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -14,8 +14,17 @@
     <link rel="stylesheet" href="css/micro.css" />
     <link rel="stylesheet" href="css/video.css" />
     <link rel="stylesheet" href="css/dictation.css" />
+    <link rel="stylesheet" href="css/pet.css" />
   </head>
   <body>
+    <!-- The opening clip. It paints before any script runs (poster is set by
+         splash.js), and `html.is-booting` keeps the shell invisible until the
+         clip ends, so the app fades in instead of appearing. -->
+    <div class="splash" id="splash" aria-hidden="true">
+      <video class="splash__video" id="splash-video" muted playsinline preload="auto"></video>
+      <span class="splash__hint" id="splash-hint"></span>
+    </div>
+
     <div class="wallpaper" id="wallpaper" aria-hidden="true">
       <div class="wallpaper__img" id="wallpaper-img"></div>
       <div class="wallpaper__veil"></div>
@@ -235,6 +244,7 @@
 
     <!-- boot order: kernel → shared services → domain → catalog → modules → shell -->
     <script src="js/core/kernel.js"></script>
+    <script src="js/core/splash.js"></script>
     <script src="js/core/i18n.js"></script>
     <script src="js/core/ui.js"></script>
     <script src="js/data/wordbooks.js"></script>
@@ -252,6 +262,14 @@
     <script src="js/content/courses/computer-organization.js"></script>
     <script src="js/content/courses/operating-systems.js"></script>
     <script src="js/content/courses/computer-networks.js"></script>
+    <script src="js/content/courses/python.js"></script>
+    <script src="js/content/courses/java.js"></script>
+    <script src="js/content/courses/en/data-structures.js"></script>
+    <script src="js/content/courses/en/computer-organization.js"></script>
+    <script src="js/content/courses/en/operating-systems.js"></script>
+    <script src="js/content/courses/en/computer-networks.js"></script>
+    <script src="js/content/courses/en/python.js"></script>
+    <script src="js/content/courses/en/java.js"></script>
     <script src="js/modules/home/index.js"></script>
     <script src="js/modules/hub/index.js"></script>
     <script src="js/modules/lobby/index.js"></script>
@@ -271,6 +289,7 @@
     <script src="js/modules/scenario/index.js"></script>
     <script src="js/modules/media/index.js"></script>
     <script src="js/modules/studio/index.js"></script>
+    <script src="js/modules/pet/index.js"></script>
     <script src="js/modules/import/index.js"></script>
     <script src="js/modules/lesson/index.js"></script>
     <script src="js/modules/live/index.js"></script>

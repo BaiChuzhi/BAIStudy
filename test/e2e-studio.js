@@ -96,9 +96,24 @@ app.whenReady().then(async () => {
     })`);
     check('studio is registered', reg.hasStudio);
     check(
-      'nav now has ten entries ending with studio',
-      reg.nav.length === 10 && reg.nav[reg.nav.length - 1] === 'studio',
+      'nav now has ten entries ending with the pet, not studio',
+      reg.nav.length === 10 && reg.nav[reg.nav.length - 1] === 'pet' && !reg.nav.includes('studio'),
       reg.nav.join(','),
+    );
+
+    // The panel is shared: Settings embeds the same component, so the copy in
+    // the settings card must be the real thing, not a screenshot of it.
+    await act(`App.go('settings')`);
+    await wait(600);
+    const embedded = await read(`({
+      panel: !!document.querySelector('#personalization-body .studio'),
+      tabs: document.querySelectorAll('#personalization-body [data-tab]').length,
+      swatches: document.querySelectorAll('#personalization-body [data-ap="bg"]').length,
+    })`);
+    check(
+      'settings embeds the personalisation panel',
+      embedded.panel && embedded.tabs === 3 && embedded.swatches === 7,
+      JSON.stringify(embedded),
     );
 
     await act(`App.go('studio')`);
