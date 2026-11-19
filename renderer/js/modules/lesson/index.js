@@ -121,7 +121,12 @@
 
   /** Bundled courses, in the shape the picker and the scene builder want. */
   function localCourses() {
-    const list = (window.CourseData && window.CourseData.courses) || [];
+    const all = (window.CourseData && window.CourseData.courses) || [];
+    // Lessons follow the shelf: editions in the current UI language first, then
+    // the rest, so a chapter never becomes unreachable by switching language.
+    const lang = (window.I18N && window.I18N.lang) || 'zh';
+    const here = all.filter((c) => (c.lang || 'zh') === lang);
+    const list = here.concat(all.filter((c) => (c.lang || 'zh') !== lang));
     return list.map((course) => ({
       id: course.id,
       title: course.title,

@@ -35,13 +35,33 @@
 
   /* ------------------------------------------------------------------ data */
 
-  function courses() {
+  /**
+   * Courses ordered for the language the UI is showing.
+   *
+   * A course may be packaged for one language (`lang: 'en'`, absent = Chinese).
+   * Editions in the current language come first — that is the shelf the user
+   * asked for — but an edition that only exists in the other language is still
+   * listed, with a language badge, rather than disappearing from the library.
+   */
+  function allCourses() {
     const bag = window.CourseData;
     return bag && Array.isArray(bag.courses) ? bag.courses : [];
   }
 
+  function uiLang() {
+    return (window.I18N && window.I18N.lang) || 'zh';
+  }
+
+  function courses() {
+    const lang = uiLang();
+    const all = allCourses();
+    const here = all.filter((c) => (c.lang || 'zh') === lang);
+    const elsewhere = all.filter((c) => (c.lang || 'zh') !== lang);
+    return here.concat(elsewhere);
+  }
+
   function byId(id) {
-    return courses().find((c) => c.id === id) || null;
+    return allCourses().find((c) => c.id === id) || null;
   }
 
   function chapterOf(course, id) {
@@ -206,6 +226,11 @@
           <button class="co-card" type="button" data-course="${esc(c.id)}" data-accent="${esc(c.accent || 'indigo')}">
             <span class="co-card__glyph">${icon(c.icon || 'book', 22)}</span>
             <span class="co-card__level">${esc(c.level || '')}</span>
+            ${
+              (c.lang || 'zh') !== uiLang()
+                ? `<span class="co-card__lang">${esc(c.lang === 'en' ? 'EN' : '中文')}</span>`
+                : ''
+            }
             <span class="co-card__title">${esc(c.title)}</span>
             <span class="co-card__sub">${esc(c.subtitle || '')}</span>
             <span class="co-card__tag">${esc(c.tagline || '')}</span>

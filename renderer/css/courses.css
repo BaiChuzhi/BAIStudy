@@ -122,6 +122,21 @@
   margin-bottom: 6px;
 }
 
+/* An edition in a language other than the UI one: a quiet badge so a mixed
+   shelf never looks like a bug. */
+.co-card__lang {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+
 .co-card__level {
   position: absolute;
   top: 20px;

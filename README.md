@@ -58,7 +58,7 @@ npm start
 | **微学习 / 短格式学习** | 可用 | Micro：3 分钟 5 词 / 5 分钟 8 词 / 10 分钟 15 词，记 → 选 → 拼，学过的词可回看 |
 | **碎片化学习** | 可用 | Micro（同一引擎，抽中的词下一组不再重复，已学词可搜索回看） |
 | **游戏化学习** | 可用 | 游戏大厅 → 词语花园 2.0，18 关 × 3 模式 |
-| **内置课程库** | 可用 | Courses：数据结构 / 计算机组成原理 / 操作系统 / 计算机网络 |
+| **内置课程库** | 可用 | Courses：四门 CS 基础 + Python / Java 长课（各 10 万字） |
 | 锁机专注 | 可用 | Focus：1–240 分钟，可暂停其它播放 |
 | **AI 学伴** | 内测 | Companion：由真实学习数据生成今日计划 |
 | **按需学习** | 内测 | Companion：想到什么就检索什么，答案带出处卡片 |
@@ -195,9 +195,13 @@ python tools/build-wordbooks.py path/to/ecdict.csv
 失败码一览：`NO_FFMPEG`（没装）· `BUSY`（已在渲染）· `EMPTY`（没内容）· `BAD_SCENE`（缺标题）·
 `TOO_MANY` / `TOO_LONG`（超限）· `FFMPEG_FAILED`（编码器报错）· `MISSING`（文件被删）· `CANCELLED`。
 
-## 个性化（Studio · 侧边栏「个性化」）
+## 个性化（设置 → 「个性化」卡片）
 
-所有可自定义的东西都注册在 `domain/prefs.js` 一个 schema 里，个性化页面按 schema 渲染，模块按 schema 读取——加一个开关只改一行数据。
+个性化原来是一个独立页面（`studio`）；现在它作为**设置页里的一张卡片**存在，组件只有一份
+（`window.StudioView`），设置嵌它、旧路由 `studio` 也还注册着（`surface: 'hidden'`，深链接不会 404）。
+侧边栏空出来的那个位置给了**宠物**。
+
+所有可自定义的东西都注册在 `domain/prefs.js` 一个 schema 里，面板按 schema 渲染，模块按 schema 读取——加一个开关只改一行数据。
 
 **外观**
 
@@ -288,7 +292,7 @@ renderer/js/
              持久化 · 调度 · 出题 · 项目型状态 · 外观偏好 · 课程/讲义
   catalog.js                                   能力目录（纯数据，唯一"产品真相"）
   content/    courses/*.js                     四门内置课程（纯数据：章节 + 内容块）
-  modules/   26 个模块：10 个主界面（nav）+ 15 个隐藏项目（hidden，从 Hub / 大厅进入）+ 1 个设置页脚（footer）
+  modules/   27 个模块：10 个主界面（nav）+ 16 个隐藏项目（hidden，从 Hub / 大厅进入）+ 1 个设置页脚（footer）
   app.js                                       外壳：路由、导航、主题、语言、引导
 ```
 
@@ -334,7 +338,7 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 | 改了 | 没改（有意保留） |
 | --- | --- |
-| 窗口标题、侧边栏、引导页、i18n 全部文案 | 内核命名空间 `window.Luma`（26 个模块的注册契约） |
+| 窗口标题、侧边栏、引导页、i18n 全部文案 | 内核命名空间 `window.Luma`（27 个模块的注册契约） |
 | `package.json` name `baistudy` / productName / appId `com.baistudy.app` | IPC 桥 `window.luma`（`preload.js` + 契约文档） |
 | 安装包产物 `baistudy-<ver>-Setup.exe`、快捷方式名 | 存档文件名 `luma-data.json`（**重命名等于让用户丢档**） |
 | 用户数据目录 `%APPDATA%\BAIStudy` | localStorage 键 `luma.study.v1`（浏览器模式的兜底） |
@@ -346,10 +350,79 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 ---
 
+## 宠物（侧边栏「宠物 / Pet」）
+
+一只橘猫，把「学一点」和「被需要」连成同一个循环：
+
+| 环节 | 规则 | 数据来源 |
+| --- | --- | --- |
+| 任务 | 板子上固定 **两个短任务 + 一个长任务**，每 **10 分钟**换一批 | 页面渲染时生成并写进存档 |
+| 短任务（猫粮） | 复习 8 张卡 / 完成一轮听写，约 4–5 分钟 | `Store.today().reviewed`、`games.log` 里的听写记录 |
+| 长任务（罐头） | 复习 24 张卡 / 专注 10 分钟，约 10 分钟 | 同上、`Store.today().focusMin` |
+| 喂食 | 猫粮 **+2**，罐头 **+6**，上限 100 | 任务领取后进食物柜 |
+| 掉好感 | 超过 **12 小时**没喂食，每 12 小时 **−3**，进页面时结算 | `lastFedAt` / `decayAt` 锚点，防重复扣 |
+
+- **进度只认真实行为**：进度条读的是应用本来就在记的计数器（今日复习数、专注分钟、听写局数），
+  点任务本身不会让进度动。
+- **每个任务都带出口**：卡片右侧的「去复习 / 去听写 / 去专注」直接跳到对应的模块
+  （复习任务还会带上 `mode: 'review'`），回来时进度已经走了一段——任务不是一句口号。
+- **背包**：四个格子的简易容器——现在能放猫粮与罐头，格子会显示数量与「好感 +N」，
+  空位画成虚线占位，方便以后加食物而不改版式。任务领取后立刻出现在背包里。
+- **好感度分级**：0–19 怕生、20–49 亲近、50–79 黏人、80+ 形影不离——状态同时决定猫咪播哪段动画。
+- **八段动画**：待机（坐着 / 舔毛 / 挠痒）、吃猫粮、吃罐头、打招呼、睡觉、饥饿；
+  满足感低或超过一天没吃 → 饥饿，23:00–07:00 → 睡觉，喂食后先播进食再播感谢。
+- **素材处理**：源文件是 960×720 HEVC 绿幕 + 右下角「AI 生成」水印。`tools/fix-pet.js`
+  依次做三件事：`delogo` 抹掉水印（水印在纯绿上，插值后不留痕迹）→ `chromakey #229039` + `despill`
+  抠绿并去掉毛边的绿光 → **VP9 `yuva420p`**（Chromium 不解 HEVC，且只有带 alpha 平面的 VP9
+  能保留透明）。每段另出一张带 alpha 的 PNG 海报，首帧和「视频解不开」两种情况下都不露底。
+  取海报必须用 `-c:v libvpx-vp9` 解码，ffmpeg 内置 VP9 解码器会丢掉 alpha，导出的 PNG 带一圈黑底。
+
+## 开屏动画
+
+启动时先播一段八秒的开屏，然后**整页淡入**——不是"啪"地出现：
+
+- 两段素材（白色系 / 黑色系）每次启动**随机**挑一段，素材在 `assets/splash/`；
+- 视频铺在标题栏下方的内容区（标题栏保留，慢机器上不会像卡死），
+  `html.is-booting` 让 `.shell`、壁纸、首启欢迎卡一起保持透明，结束时一个 750ms 的淡入淡出把两边接上；
+- 点击任意处、按任意键都能跳过（前 600ms 不响应，避免把"启动应用"那一下点击吃掉）；
+- `prefers-reduced-motion` 下不播视频，直接 400ms 淡入；9.5 秒硬超时兜底，视频坏了也不会停在黑屏；
+- 素材同样走 `delogo` 去水印 + VP9 转码（白色那段源文件是 HEVC，Chromium 不能播），
+  脚本 `tools/fix-splash.js`，两段共 700 KB 左右；
+- 测试用 `BAI_SKIP_SPLASH=1` 直接跳过（`test/helpers/e2e-env.js` 默认设置），
+  开屏本身由 `modules` 套件调 `window.BaiSplash.play()` 单独验证。
+
 ## 内置课程库（侧边栏「课程 / Courses」）
 
 四门计算机基础课，按章阅读：**数据结构**（6 章）、**计算机组成原理**（5 章）、
 **操作系统**（6 章）、**计算机网络**（5 章）—— 22 章、286 个内容块、66 段可运行代码。
+
+**英文版**：课程允许带 `lang: 'en'`（缺省视为中文），书库与视频课按界面语言排序——
+当前语言有对应版本就排前面，没有的仍会列出并挂 `EN` / `中文` 小标签，切换语言不会让课程消失。
+英文版目前完成五门，均与中文版逐块对应（块数、代码段数、表格行列数逐一核对）：
+
+| 英文版 | 章节 | 内容块 | 代码块 | 字符 |
+| --- | --- | --- | --- | --- |
+| Data Structures | 6 | 78 | 18 | 20,458 |
+| Computer Organisation | 5 | 65 | 15 | 20,183 |
+| Operating Systems | 6 | 78 | 18 | 26,858 |
+| Computer Networks | 5 | 65 | 15 | 24,388 |
+| **Python** | **46** | **882** | **173** | **174,832** |
+| **Java** | **35** | **731** | **146** | **161,145** |
+
+**六门课的英文版全部齐全**（合计 103 章 / 1,899 块 / 385 段代码）。
+`node tools/en-parity.js python java` 逐块比对中英版结构：缺章、块数、块类型、代码语言、
+提示语气、列表条目、表格行列、章序任一不符都会报出来。
+
+另有两门**出版级长课**，均已达标 10 万字：**Python 编程**（46 章 / 882 块 / 173 段代码 / **100,636 字符**）、
+**Java 编程**（35 章 / 729 块 / 146 段代码 / **100,562 字符**）。两门都含完整索引、章内例题、章末练习与参考答案。
+进度用一条命令核，不靠估计：
+
+```bash
+node tools/course-stats.js python java
+```
+
+该脚本统计「正文字符数（段落 / 标题 / 提示 / 列表 / 表格）」「代码字符数与有效行数」
+「章数 / 代码块数」，达不到 10 万字会直接打印还差多少——用表行凑字数的课程过不了这一关。
 
 内容不是 UI 文案，走的是 `catalog.js` 那条先例：**纯数据 + 由模块渲染**。
 一门课一个文件放在 `renderer/js/content/courses/`，规范见
@@ -499,7 +572,7 @@ renderer/
   js/domain/curriculum.js   讲义解析/预览/写入、课程、课时、笔记、课堂记录、易混本
   js/catalog.js             27 项能力目录（双语 + 状态 + 阶段 + 计划）
   js/content/courses/*.js   四门内置课程：一门一个文件，章节 + 内容块（见 docs/courses-content-schema.md）
-  js/modules/*/index.js     26 个功能模块，各自带 manifest
+  js/modules/*/index.js     27 个功能模块，各自带 manifest
   js/modules/courses/index.js └ 课程（id `courses`）：书库网格 + 章节阅读器
   js/modules/lobby/index.js └ 游戏大厅（id `lobby`）：6 张入口卡、通用弹窗、吉祥物
   js/modules/scenario/index.js └ 情境练习：四场景各 4 轮内置对话、句内挖空、反馈与复盘
@@ -611,7 +684,7 @@ npm run test:contract   # 存储层契约：主进程 + 渲染层 — 112 条
 npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
 npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 77 条
 npm run test:banner     # 存档告警横幅 — 15 条
-npm run test:modules    # 内核/导航/卡片库/Hub/大厅/微学习/学伴/双语 — 80 条
+npm run test:modules    # 内核/开屏/导航/卡片库/Hub/大厅/宠物/双语 — 95 条
 npm run test:programs   # 第二阶段九项 + 四场景完整流程与异常交互 — 74 条
 npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 31 条
 npm run test:modes      # 五种新学习方式全流程（含真实视频渲染）— 66 条
@@ -627,7 +700,7 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
-Scenario practice、微学习与卡片库本轮回归：**modules 80/80、programs 74/74、modes 66/66、unit 137/137**，
+Scenario practice、微学习与卡片库本轮回归：**modules 95/95、programs 74/74、modes 66/66、unit 137/137**，
 两套桌面端测试均使用隔离的临时用户目录，console error 为 0；视觉规则与改动文件的 ESLint / Prettier 检查通过。
 Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口、空提交、错答、跳过、严格 / 宽松拼写、
 输入法组合状态、重复按键、语言切换保留草稿、再次练习、路由卸载、一次记录与匹配卡片的 SRS 更新。
@@ -643,9 +716,11 @@ Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口�
 逐字比对的三种结果与结束统计；导航覆盖「Hub 卡片进入模块 → 侧栏收起 → 箭头拉回 → 回导航页展开」。
 大厅覆盖五栏切换、8 款游戏（含 3 款占位封面加载）、排行榜空态与筛选、**一次真实记录落到战绩列表**、
 设置项写回存档，以及退出按钮回到导航。
+宠物覆盖「两短一长的任务板 / 视频真的挂上并解码 / 空食物柜禁用喂食 / 每个任务的跳转落到对应模块 /
+背包四格与领取后的数量 / 完成听写后领取猫粮 / 喂食扣食物并加两点好感 / 一天不喂掉六点」；个性化覆盖「设置里嵌的是同一份面板」与导航换人。
 
 本轮完整 `test:e2e` 实测 **10/10 套件通过**：contract 112/112、storage 77/77、banner 15/15、
-modules 80/80、programs 74/74、studio 31/31、modes 66/66、game 36/36、focus 14/14、
+modules 95/95、programs 74/74、studio 32/32、modes 66/66、game 36/36、focus 14/14、
 features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isolated=true`。
 `ui` 截图套件也通过；测试环境没有注册 MySQL 面板的 IPC，因此会打印既有的
 `db:status` console error，不影响该套件结果。
@@ -735,6 +810,9 @@ features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isol
 | `btn_frame` / `card_frame` | 裁掉生成器四周的留白与右下角水印；卡框顶部菱形是凸出边框的，外缘白底回填为 `#0A1321`，否则九宫格拉伸后会出现白边 |
 | `bg_lobby` | 右下角水印用邻域插值回填 |
 | `mascot` | 原片是 **HEVC + 绿幕**（Chromium 不解 HEVC，且没有 alpha）：抠绿→裁掉阴影与水印→VP9 `yuva420p` 输出 `mascot.webm`（`alpha_mode=1`），另出透明首帧 `mascot.png` 作 poster / 兜底 |
+
+宠物素材在 `assets/pet/`：8 段 VP9（带 alpha）+ 8 张同帧 PNG 海报，约 6.5 MB；
+重跑用 `node tools/fix-pet.js`（加 `--force` 覆盖已有的），源文件在 `素材/宠物/`。
 
 三张占位游戏封面在 `assets/games/`（`word-duel` / `memory-flip` / `word-chain`，各 1536×1024），
 由 `tools/generate-game-covers.js` 生成：深色桌面、单一暖光、无文字——卡片把状态标签画在照片上。
