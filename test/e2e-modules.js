@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
       'dictation',
       'contrast',
     ];
-    check('kernel registers 27 modules', reg.ids.length === 27 && !reg.dup, reg.ids.join(','));
+    check('kernel registers 28 modules', reg.ids.length === 28 && !reg.dup, reg.ids.join(','));
     check(
       'registry ids match the contract',
       expectIds.every((id) => reg.ids.includes(id)),
@@ -305,7 +305,7 @@ app.whenReady().then(async () => {
     await wait(800);
     check(
       'live entry navigates to its module',
-      await read(`!!(window.Luma.get('play') && document.querySelector('.gw-stage'))`),
+      await read(`!!(window.Luma.get('battle') && document.querySelector('.cb'))`),
     );
     await shot('mod-03-hub-jump');
 
@@ -377,11 +377,13 @@ app.whenReady().then(async () => {
     })`);
     check(
       'the library lists every game',
-      lib.section === 'games' && lib.cards === 8,
+      lib.section === 'games' && lib.cards === 9,
       JSON.stringify(lib),
     );
     check('three cabinets are still placeholders', lib.planned === 3, JSON.stringify(lib));
-    check('placeholder covers load', lib.photos === 3, JSON.stringify(lib));
+    // Three placeholders plus Word Garden, which now has a painted cover of
+    // its own — an unloaded image would report naturalWidth 0.
+    check('every cover that exists loads', lib.photos === 5, JSON.stringify(lib));
     await shot('mod-04b-lobby-games');
 
     // one finished run, recorded through the same path the games use
@@ -397,7 +399,7 @@ app.whenReady().then(async () => {
     })`);
     check(
       'the ranking offers every game and its empty state',
-      rank.section === 'ranking' && rank.chips === 9 && rank.empty,
+      rank.section === 'ranking' && rank.chips === 10 && rank.empty,
       JSON.stringify(rank),
     );
 
@@ -581,6 +583,192 @@ app.whenReady().then(async () => {
       await read(`window.Store.data.pet.affection === 14`),
       'aff=' + (await read(`window.Store.data.pet.affection`)),
     );
+
+    /* --------------------------- 3d. code clash -------------------------- */
+
+    await act(
+      `window.Store.data.battle = { hero: '', stars: {}, unlock: 'w1-1', introSeen: false };
+       window.Store.save(); App.go('battle')`,
+    );
+    await wait(1200);
+    const clashFilm = await read(`(function () {
+      var v = document.querySelector('.cb-film__video');
+      return {
+        video: !!v,
+        src: v ? v.querySelector('source').getAttribute('src') : '',
+        poster: v ? v.getAttribute('poster') : '',
+        skip: !!document.querySelector('[data-skip]'),
+        start: !!document.querySelector('[data-start]'),
+      };
+    })()`);
+    check(
+      'first entry opens the intro film',
+      clashFilm.video &&
+        /intro\/one-line-apart-intro\.mp4$/.test(clashFilm.src) &&
+        /intro\/poster\.jpg$/.test(clashFilm.poster) &&
+        clashFilm.skip &&
+        clashFilm.start,
+      JSON.stringify(clashFilm),
+    );
+    await shot('mod-06a-clash-intro');
+
+    await act(`document.querySelector('[data-skip]').click()`);
+    await wait(700);
+    check(
+      'skipping the film is remembered and reveals the character choice',
+      (await read(`window.Store.data.battle.introSeen`)) === true &&
+        (await read(`document.querySelectorAll('[data-hero]').length`)) === 2,
+    );
+
+    const clashSelect = await read(`({
+      cards: document.querySelectorAll('[data-hero]').length,
+      loaded: Array.prototype.every.call(
+        document.querySelectorAll('.cb-hero__art img'),
+        function (img) { return img.complete && img.naturalWidth > 0; },
+      ),
+    })`);
+    check(
+      'code clash opens on character choice',
+      clashSelect.cards === 2 && clashSelect.loaded,
+      JSON.stringify(clashSelect),
+    );
+
+    await act(`document.querySelector('[data-hero="female"]').click()`);
+    await wait(900);
+    const clashMap = await read(`({
+      spots: document.querySelectorAll('.cb-spot').length,
+      chips: document.querySelectorAll('.cb-stage').length,
+      hero: window.Store.data.battle.hero,
+    })`);
+    check(
+      'picking a hero stores it and shows the five islands',
+      clashMap.spots === 5 && clashMap.chips === 4 && clashMap.hero === 'female',
+      JSON.stringify(clashMap),
+    );
+
+    await act(`document.querySelector('.cb-stage:not(.is-locked)').click()`);
+    await wait(900);
+    const clashBattle = await read(`(function () {
+      var foe = document.getElementById('cb-enemy');
+      return {
+        code: !!document.querySelector('.cb-code'),
+        blank: document.querySelectorAll('.cb-blank').length,
+        heroHearts: document.querySelectorAll('#cb-hero-hp .cb-heart.is-full').length,
+        enemyHearts: document.querySelectorAll('#cb-enemy-hp .cb-heart.is-full').length,
+        clock: (document.getElementById('cb-clock') || {}).textContent || '',
+        round: (document.querySelector('.cb-quiz__round') || {}).textContent || '',
+        attack: foe ? foe.dataset.attack : '',
+        hit: foe ? foe.dataset.hit : '',
+      };
+    })()`);
+    check(
+      'a stage opens a timed question with one blank',
+      clashBattle.code && clashBattle.blank === 1 && /^[45]:\d\d$/.test(clashBattle.clock),
+      JSON.stringify(clashBattle),
+    );
+    check(
+      'both sides start with their hearts',
+      clashBattle.heroHearts === 5 && clashBattle.enemyHearts === 3,
+      JSON.stringify(clashBattle),
+    );
+    check(
+      'a normal stage is four rounds and the foe has an attack and a hit pose',
+      /of 4/.test(clashBattle.round) &&
+        /enemy-1-attack\.png$/.test(clashBattle.attack) &&
+        /enemy-1-hit\.png$/.test(clashBattle.hit),
+      JSON.stringify(clashBattle),
+    );
+
+    await act(`(function () {
+      var question = window.CodeQuiz.stage(1, 1).questions[0];
+      document.getElementById('cb-input').value = question.answer[0];
+      document.getElementById('cb-form').dispatchEvent(new Event('submit'));
+    })()`);
+    // The right-answer path holds the explanation for 1.9 s before advancing.
+    await wait(2300);
+    const afterHit = await read(`({
+      enemy: document.querySelectorAll('#cb-enemy-hp .cb-heart.is-full').length,
+      round: (document.querySelector('.cb-quiz__round') || {}).textContent || '',
+      pose: (document.getElementById('cb-enemy') || {}).getAttribute
+        ? document.getElementById('cb-enemy').getAttribute('src')
+        : '',
+    })`);
+    check(
+      'a right answer costs the enemy a heart and advances the round',
+      afterHit.enemy === 2 && /of 4/.test(afterHit.round) && /Question 2/.test(afterHit.round),
+      JSON.stringify(afterHit),
+    );
+    await shot('mod-06b-clash-battle');
+
+    // A miss must teach before it moves on.
+    await act(`(function () {
+      document.getElementById('cb-input').value = 'definitely not the line';
+      document.getElementById('cb-form').dispatchEvent(new Event('submit'));
+    })()`);
+    await wait(1600);
+    const missed = await read(`({
+      review: !!document.querySelector('.cb-review'),
+      answer: (document.querySelector('.cb-code--answer') || {}).textContent || '',
+      hero: document.querySelectorAll('#cb-hero-hp .cb-heart.is-full').length,
+      go: !!document.querySelector('[data-continue]'),
+      correct: document.querySelectorAll('#cb-enemy-hp .cb-heart.is-full').length,
+    })`);
+    check(
+      'a wrong answer costs a heart and shows the right line',
+      missed.review && missed.go && missed.answer.trim() === '{name}' && missed.hero === 4,
+      JSON.stringify(missed),
+    );
+    check('a wrong answer does not damage the enemy', missed.correct === 2, JSON.stringify(missed));
+    await shot('mod-06c-clash-review');
+
+    await act(`document.querySelector('[data-continue]').click()`);
+    await wait(500);
+    check(
+      'continuing moves to the next round',
+      /Question 3/.test(
+        await read(`(document.querySelector('.cb-quiz__round') || {}).textContent || ''`),
+      ),
+    );
+
+    await act(`document.querySelector('[data-quit]').click()`);
+    await wait(500);
+
+    // Boss stage: its own sheet, five hearts, six rounds, and a banner.
+    await act(`window.Store.data.battle.unlock = 'w1-4'; window.Store.save(); App.go('lobby')`);
+    await wait(400);
+    await act(`App.go('battle')`);
+    await wait(800);
+    await act(`document.querySelectorAll('.cb-stage')[3].click()`);
+    await wait(800);
+    const clashBoss = await read(`(function () {
+      var foe = document.getElementById('cb-enemy');
+      return {
+        src: foe ? foe.getAttribute('src') : '',
+        attack: foe ? foe.dataset.attack : '',
+        hit: foe ? foe.dataset.hit : '',
+        hearts: document.querySelectorAll('#cb-enemy-hp .cb-heart').length,
+        round: (document.querySelector('.cb-quiz__round') || {}).textContent || '',
+        intro: !!document.querySelector('.cb-intro'),
+        name: (document.querySelector('.cb-hud__foe') || {}).textContent || '',
+        bossSkin: document.querySelector('.cb--battle').classList.contains('is-boss'),
+      };
+    })()`);
+    check(
+      'the boss brings its own sheet, palette and five hearts',
+      /boss-1-idle\.png$/.test(clashBoss.src) && clashBoss.hearts === 5 && clashBoss.bossSkin,
+      JSON.stringify(clashBoss),
+    );
+    check(
+      'the boss also ships attack and hit poses',
+      /boss-1-attack\.png$/.test(clashBoss.attack) && /boss-1-hit\.png$/.test(clashBoss.hit),
+      JSON.stringify(clashBoss),
+    );
+    check(
+      'the boss stage is six rounds and announces itself',
+      /of 6/.test(clashBoss.round) && clashBoss.intro && clashBoss.name.length > 0,
+      JSON.stringify(clashBoss),
+    );
+    await shot('mod-06d-clash-boss');
 
     /* ----------------------------- 4. micro ----------------------------- */
 

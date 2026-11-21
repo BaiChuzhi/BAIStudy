@@ -24,13 +24,24 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const GAMES = [
     {
+      slug: 'code-clash',
+      title: 'One Line Apart',
+      kind: 'code',
+      status: 'live',
+      module: 'battle',
+      accent: 'rose',
+      cover: 'assets/games/code-clash/cover.jpg',
+      sort: 5,
+      plan: ['Five islands, one enemy each', 'Fill the missing line', 'Right answers strike, wrong ones hurt'],
+    },
+    {
       slug: 'word-garden',
       title: 'Word Garden',
       kind: 'word',
       status: 'live',
       module: 'play',
       accent: 'lab',
-      cover: '',
+      cover: 'assets/games/word-garden/cover.jpg',
       sort: 10,
       plan: ['Endless and campaign runs', 'Combo and fever scoring', 'Best score per level'],
     },

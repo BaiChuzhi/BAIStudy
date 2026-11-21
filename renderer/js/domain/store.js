@@ -194,6 +194,12 @@
        */
       games: { log: [] },
       /**
+       * One Line Apart progress. `hero` empty means the character screen still
+       * has to run; `unlock` is the furthest stage reached, `stars` a map from
+       * stage id to 0–3; `introSeen` gates the intro film to the first visit.
+       */
+      battle: { hero: '', stars: {}, unlock: 'w1-1', introSeen: false },
+      /**
        * The cat. `decayAt` is the anchor for the "you stopped feeding me"
        * penalty, so opening the page repeatedly cannot charge twice.
        */

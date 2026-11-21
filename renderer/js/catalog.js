@@ -212,20 +212,20 @@
     {
       id: 'game',
       cat: 'ai',
-      icon: 'leaf',
-      module: 'play',
+      icon: 'sword',
+      module: 'battle',
       status: 'live',
       phase: 1,
       zh: {
         t: '游戏化学习',
-        d: '词语花园：18 关、Fever 盛开、Boss 战——全部用你自己的卡片来玩。',
-        plan: ['季节活动与限时花园', '错词连成"藤蔓"的长期收藏'],
+        d: '一行之差：补上缺少的那一行代码，答对就出手、答错掉一颗心——五座岛，五个敌人。',
+        plan: ['更多题目与语言', '连击与道具', '每关的首领战'],
       },
       en: {
         t: 'Game-Based Learning',
-        d: 'Word Garden: 18 stages, Fever blooms and boss fights — played with your own cards.',
+        d: 'One Line Apart: fill in the missing line, strike when you are right — five islands, five enemies.',
         plan: [
-          'Seasonal events and time-limited gardens',
+          'More questions and languages',
           'A long-term "vine" collection grown from missed words',
         ],
       },

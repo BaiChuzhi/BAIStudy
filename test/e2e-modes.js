@@ -103,11 +103,11 @@ app.whenReady().then(async () => {
         .join(','),
     );
     check(
-      '27 modules in total, 10 in the nav',
-      reg.modules === 27 && reg.nav === 10,
+      '28 modules in total, 10 in the nav',
+      reg.modules === 28 && reg.nav === 10,
       `modules=${reg.modules} nav=${reg.nav}`,
     );
-    check('catalog grew to 27 capabilities', reg.catalog.total === 27, JSON.stringify(reg.catalog));
+    check('catalog still lists 27 capabilities', reg.catalog.total === 27, JSON.stringify(reg.catalog));
 
     await act(`App.go('hub')`);
     await wait(600);

@@ -1,0 +1,1212 @@
+/* ============================================================================
+   One Line Apart — the lobby's first game.
+   Three screens share one shell: select → map → battle (plus result).
+   Self-contained: nothing here leaks into the other modules.
+   ========================================================================== */
+
+.cb {
+  width: min(1040px, 100%);
+  margin: 0 auto;
+  text-align: left;
+}
+
+/* ------------------------------- select ---------------------------------- */
+
+.cb--select {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 0 8px;
+}
+
+.cb-select__head h1 {
+  font-size: 26px;
+  letter-spacing: 0.01em;
+}
+
+.cb-select__head p {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.cb-select__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.cb-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 16px 16px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
+  cursor: pointer;
+  transition:
+    transform 0.18s var(--ease),
+    box-shadow 0.22s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.cb-hero:hover {
+  transform: translateY(-4px);
+  border-color: rgba(212, 175, 55, 0.6);
+  box-shadow: 0 18px 34px rgba(24, 32, 28, 0.16);
+}
+
+.cb-hero:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+.cb-hero.is-picked {
+  border-color: rgba(212, 175, 55, 0.95);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.16);
+}
+
+.cb-hero__art {
+  display: block;
+  height: 260px;
+  display: grid;
+  place-items: end center;
+}
+
+.cb-hero__art img {
+  max-height: 260px;
+  width: auto;
+  filter: drop-shadow(0 14px 18px rgba(20, 26, 22, 0.28));
+  transition: transform 0.2s var(--ease);
+}
+
+.cb-hero:hover .cb-hero__art img {
+  transform: translateY(-3px) scale(1.03);
+}
+
+.cb-hero__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cb-hero__hint {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* --------------------------------- map ----------------------------------- */
+
+.cb--map {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.cb-map__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.cb-map__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cb-map__hero {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.cb-map__stars {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cb-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  max-height: 540px;
+  border-radius: 20px;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 20px 48px rgba(20, 28, 24, 0.24);
+}
+
+/* one island, sitting on its clearing */
+.cb-spot {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.cb-spot__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 10px 14px rgba(18, 26, 22, 0.38));
+  transform-origin: 50% 82%;
+  transition:
+    transform 0.18s var(--ease),
+    filter 0.2s var(--ease);
+}
+
+.cb-spot:hover .cb-spot__art,
+.cb-spot:focus-visible .cb-spot__art {
+  transform: translateY(-7px) scale(1.04);
+  filter: drop-shadow(0 20px 24px rgba(18, 26, 22, 0.42));
+}
+
+.cb-spot:active .cb-spot__art {
+  transform: translateY(-1px) scale(0.965);
+}
+
+.cb-spot__tag {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 10px rgba(18, 26, 22, 0.22);
+  white-space: nowrap;
+}
+
+.cb-spot:hover .cb-spot__tag,
+.cb-spot.is-open .cb-spot__tag {
+  background: #fff;
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.cb-spot__num {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--sage-deep);
+}
+
+.cb-spot__name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cb-spot__stars {
+  font-size: 10px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cb-spot.is-locked {
+  cursor: not-allowed;
+}
+
+.cb-spot.is-locked .cb-spot__art {
+  filter: saturate(0.5) brightness(0.92) drop-shadow(0 8px 12px rgba(18, 26, 22, 0.32));
+  opacity: 0.92;
+}
+
+.cb-spot__lock {
+  position: absolute;
+  top: 4%;
+  right: 6%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(22, 26, 32, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+/* stage dock, bottom-right: the bottom-left corner belongs to level 1 */
+.cb-dock {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: min(330px, 46%);
+  padding: 8px 11px 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 14px 32px rgba(14, 22, 18, 0.26);
+  backdrop-filter: blur(12px);
+  animation: cbDockIn 0.22s var(--ease);
+}
+
+@keyframes cbDockIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.cb-dock__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.cb-dock__title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cb-dock__close {
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.cb-dock__row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cb-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px 6px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--ease),
+    transform 0.15s var(--ease);
+}
+
+.cb-stage:hover {
+  border-color: var(--sage);
+  transform: translateY(-1px);
+}
+
+.cb-stage:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.cb-stage__num {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cb-star {
+  display: inline-flex;
+  color: var(--sand-deep);
+}
+
+.cb-star svg {
+  display: block;
+}
+
+.cb-star.is-off {
+  color: var(--line-strong, var(--line));
+}
+
+.cb-stage__stars {
+  font-size: 9.5px;
+  color: var(--sand-deep);
+  letter-spacing: 0.04em;
+}
+
+.cb-stage.is-done {
+  border-color: rgba(122, 154, 120, 0.55);
+  background: var(--sage-soft);
+}
+
+.cb-stage.is-locked {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+
+/* -------------------------------- battle --------------------------------- */
+
+.cb--battle {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 8px;
+  height: 640px;
+  padding-top: 4px;
+}
+
+.cb-hud {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 52px;
+  background: url('../../assets/games/code-clash/ui/menu-bar.png') center / 100% 100% no-repeat;
+  color: #fdf3d8;
+  font-size: 12px;
+  text-shadow: 0 1px 2px rgba(40, 24, 8, 0.7);
+}
+
+.cb-hud__world {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.cb-hud__timer {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cb-hud__timer.is-urgent {
+  color: #ffd0c2;
+  animation: cbUrgent 1s ease-in-out infinite;
+}
+
+@keyframes cbUrgent {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.cb-hud__quit {
+  margin-left: 12px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid rgba(253, 243, 216, 0.4);
+  background: rgba(30, 20, 10, 0.28);
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cb-hud__quit:hover {
+  background: rgba(30, 20, 10, 0.45);
+}
+
+/* ---- question ---- */
+
+.cb-quiz {
+  display: flex;
+  min-height: 292px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: auto;
+}
+
+.cb-quiz__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cb-quiz__lang {
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.cb-quiz__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cb-quiz__brief {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.cb-code {
+  margin: 2px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #1d2126;
+  color: #e6e2d8;
+  font-family: var(--mono, 'JetBrains Mono', Consolas, monospace);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow: auto;
+}
+
+.cb-blank {
+  display: inline-block;
+  min-width: 26px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: #ffd88a;
+  background: rgba(255, 216, 138, 0.18);
+  border-bottom: 2px solid rgba(255, 216, 138, 0.7);
+  text-align: center;
+}
+
+.cb-answer {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.cb-answer__input {
+  flex: 1;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--mono, 'JetBrains Mono', Consolas, monospace);
+  font-size: 13px;
+}
+
+.cb-answer__input:focus {
+  outline: none;
+  border-color: var(--sage);
+  box-shadow: 0 0 0 3px rgba(122, 154, 120, 0.16);
+}
+
+.cb-answer__submit {
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cb-answer__submit:hover {
+  filter: brightness(1.12);
+}
+
+.cb-answer__submit:active {
+  transform: translateY(1px);
+}
+
+.cb-quiz__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+}
+
+.cb-hint {
+  padding: 2px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cb-hint:hover {
+  color: var(--ink);
+  border-color: var(--sage);
+}
+
+.cb-verdict {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.cb-verdict.is-hint {
+  color: var(--ink-2);
+}
+
+.cb-verdict.is-right {
+  color: #3f7d4a;
+  font-weight: 600;
+}
+
+.cb-verdict.is-wrong {
+  color: #a94438;
+  font-weight: 600;
+}
+
+/* ---- battlefield ---- */
+
+.cb-field {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  min-height: 200px;
+  padding: 0 44px 10px;
+  border-radius: 16px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 100%, rgba(30, 42, 36, 0.28), rgba(30, 42, 36, 0) 70%),
+    linear-gradient(180deg, rgba(246, 245, 242, 0) 40%, rgba(74, 92, 78, 0.18) 100%),
+    var(--surface-2);
+}
+
+.cb-field::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 6px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(24, 32, 26, 0.22), transparent);
+}
+
+.cb-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 1;
+}
+
+.cb-side--enemy {
+  align-items: center;
+}
+
+.cb-hearts {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 14px;
+  background: url('../../assets/games/code-clash/ui/hp-frame.png') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 3px 6px rgba(16, 22, 18, 0.28));
+}
+
+.cb-heart {
+  width: 18px;
+  height: 18px;
+  background: url('../../assets/games/code-clash/ui/heart.png') center / contain no-repeat;
+  transition:
+    filter 0.25s var(--ease),
+    opacity 0.25s var(--ease),
+    transform 0.2s var(--ease);
+}
+
+.cb-heart.is-empty {
+  filter: grayscale(1) brightness(0.6);
+  opacity: 0.4;
+  transform: scale(0.86);
+}
+
+.cb-sprite {
+  height: 168px;
+  width: auto;
+  filter: drop-shadow(0 12px 14px rgba(16, 22, 18, 0.34));
+  transform-origin: 50% 100%;
+}
+
+.cb-sprite--enemy {
+  transform: scaleX(-1);
+}
+
+/* The three poses are separate files; the swap is what sells the hit. */
+.cb-sprite--hero.is-attacking {
+  animation: cbHeroAttack 0.52s ease-out;
+}
+
+.cb-sprite--hero.is-hit {
+  animation: cbHeroHit 0.42s ease-in-out;
+}
+
+.cb-sprite--enemy.is-attacking {
+  animation: cbEnemyAttack 0.52s ease-out;
+}
+
+.cb-sprite--enemy.is-hit {
+  animation: cbEnemyHit 0.42s ease-in-out;
+}
+
+@keyframes cbHeroAttack {
+  0% {
+    transform: translateX(0);
+  }
+  40% {
+    transform: translateX(64px) rotate(-4deg) scale(1.03);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes cbEnemyAttack {
+  0% {
+    transform: scaleX(-1) translateX(0);
+  }
+  40% {
+    transform: scaleX(-1) translateX(64px) rotate(4deg) scale(1.03);
+  }
+  100% {
+    transform: scaleX(-1) translateX(0);
+  }
+}
+
+@keyframes cbHeroHit {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-12px) rotate(-3deg);
+    filter: drop-shadow(0 0 12px rgba(214, 84, 64, 0.65)) brightness(1.35);
+  }
+  60% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes cbEnemyHit {
+  0%,
+  100% {
+    transform: scaleX(-1) translateX(0);
+  }
+  25% {
+    transform: scaleX(-1) translateX(-12px) rotate(3deg);
+    filter: drop-shadow(0 0 12px rgba(214, 84, 64, 0.65)) brightness(1.35);
+  }
+  60% {
+    transform: scaleX(-1) translateX(4px);
+  }
+}
+
+/* ---- result ---- */
+
+.cb--result {
+  display: grid;
+  place-items: center;
+  min-height: 420px;
+}
+
+.cb-result {
+  width: min(520px, 100%);
+  padding: 26px 28px 22px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+}
+
+.cb-result h2 {
+  font-size: 22px;
+}
+
+.cb-result__stars {
+  margin-top: 8px;
+  font-size: 24px;
+  letter-spacing: 0.12em;
+  color: var(--sand-deep);
+}
+
+.cb-result__why {
+  margin: 14px 0 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.cb-result__row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* -------------------------------- dark ----------------------------------- */
+
+[data-theme='dark'] .cb-hero {
+  background: linear-gradient(180deg, rgba(40, 42, 46, 0.9), rgba(28, 30, 34, 0.9));
+}
+
+[data-theme='dark'] .cb-spot__tag {
+  background: rgba(34, 36, 40, 0.9);
+}
+
+[data-theme='dark'] .cb-spot__name {
+  color: #f1efe9;
+}
+
+[data-theme='dark'] .cb-dock {
+  background: rgba(30, 31, 36, 0.94);
+}
+
+[data-theme='dark'] .cb-stage {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme='dark'] .cb-quiz,
+[data-theme='dark'] .cb-result {
+  background: rgba(30, 31, 36, 0.92);
+}
+
+[data-theme='dark'] .cb-field {
+  background:
+    radial-gradient(120% 90% at 50% 100%, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0) 70%),
+    rgba(255, 255, 255, 0.03);
+}
+
+@media (max-width: 760px) {
+  .cb-select__row {
+    grid-template-columns: 1fr;
+  }
+
+  .cb--battle {
+    height: auto;
+  }
+
+  .cb-field {
+    height: 180px;
+  }
+}
+
+/* ---- bosses, impact and the review pause -------------------------------- */
+
+/* The island's colour rides on the section as --cb-foe, so the boss frame and
+   badge are tinted by the world rather than looking identical everywhere. */
+.cb-hud__foe {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: #fdf3d8;
+  background: rgba(30, 20, 10, 0.34);
+  border: 1px solid color-mix(in srgb, var(--cb-foe, #c9a227) 65%, transparent);
+}
+
+.cb-quiz__round {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.cb-sprite--boss {
+  height: 238px;
+}
+
+.cb--battle.is-boss .cb-field {
+  min-height: 280px;
+}
+
+/* A tinted halo around the boss health frame: same frame, island colour. */
+.cb-hearts--foe {
+  filter: drop-shadow(0 3px 6px rgba(16, 22, 18, 0.28))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--cb-foe, var(--sage)) 70%, transparent));
+}
+
+/* Damage: a flash on the side that was hit, plus a number that leaves. */
+.cb-side.is-hurt .cb-sprite {
+  animation: cbHurtFlash 0.42s ease-out;
+}
+
+@keyframes cbHurtFlash {
+  0% {
+    filter: drop-shadow(0 0 0 rgba(255, 96, 72, 0)) drop-shadow(0 12px 14px rgba(16, 22, 18, 0.34))
+      brightness(1);
+  }
+  22% {
+    filter: drop-shadow(0 0 16px rgba(255, 96, 72, 0.85))
+      drop-shadow(0 12px 14px rgba(16, 22, 18, 0.34)) brightness(1.4) saturate(0.8);
+  }
+  100% {
+    filter: drop-shadow(0 0 0 rgba(255, 96, 72, 0)) drop-shadow(0 12px 14px rgba(16, 22, 18, 0.34))
+      brightness(1);
+  }
+}
+
+.cb-dmg {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  z-index: 3;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffe9c9;
+  text-shadow:
+    0 2px 0 rgba(96, 24, 16, 0.7),
+    0 0 14px rgba(255, 122, 82, 0.8);
+  transform: translate(-50%, 0);
+  pointer-events: none;
+  animation: cbDmgFloat 0.95s ease-out forwards;
+}
+
+@keyframes cbDmgFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.12);
+  }
+  62% {
+    opacity: 1;
+    transform: translate(-50%, -34px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -56px) scale(0.94);
+  }
+}
+
+/* Screen shake: light for a mob, heavier when a boss connects. */
+.cb-field.is-shaking {
+  animation: cbShake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.cb-field.is-shaking-strong {
+  animation: cbShakeStrong 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes cbShake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-4px, 2px);
+  }
+  45% {
+    transform: translate(3px, -3px);
+  }
+  70% {
+    transform: translate(-2px, 1px);
+  }
+}
+
+@keyframes cbShakeStrong {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  15% {
+    transform: translate(-8px, 4px) rotate(-0.3deg);
+  }
+  38% {
+    transform: translate(7px, -6px) rotate(0.35deg);
+  }
+  62% {
+    transform: translate(-5px, 3px) rotate(-0.2deg);
+  }
+  84% {
+    transform: translate(3px, -1px);
+  }
+}
+
+/* Boss entrance banner: it is in the DOM for 1.7 s and then gone. */
+.cb-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--cb-foe, var(--ink)) 26%, transparent),
+    transparent 72%
+  );
+  animation: cbIntroVeil 1.7s ease-out forwards;
+}
+
+.cb-intro__tag {
+  padding: 2px 12px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #fff;
+  background: color-mix(in srgb, var(--cb-foe, var(--ink)) 78%, #000 22%);
+}
+
+.cb-intro__name {
+  font-size: 26px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.65);
+  animation: cbIntroName 1.7s ease-out forwards;
+}
+
+@keyframes cbIntroVeil {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes cbIntroName {
+  0% {
+    transform: translateY(10px) scale(0.92);
+    letter-spacing: 0.2em;
+  }
+  30% {
+    transform: translateY(0) scale(1);
+    letter-spacing: 0.02em;
+  }
+  100% {
+    transform: translateY(-4px) scale(1);
+  }
+}
+
+/* The review pause: no timer, one button, the right line in plain sight. */
+.cb-review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: cbReviewIn 0.25s var(--ease);
+}
+
+@keyframes cbReviewIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.cb-review__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cb-review__label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.cb-code--answer {
+  border-left: 3px solid var(--sage-deep);
+  background: color-mix(in srgb, var(--sage-soft) 70%, var(--surface));
+  color: var(--ink);
+}
+
+.cb-review__why {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.cb-review__go {
+  align-self: flex-end;
+  margin-top: 2px;
+}
+
+.cb-result__score {
+  margin: 2px 0 8px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* The boss stage chip carries the island's colour. */
+.cb-stage.is-boss {
+  border-color: color-mix(in srgb, var(--foe, var(--sand-deep)) 55%, transparent);
+  background: color-mix(in srgb, var(--foe, var(--sand)) 14%, var(--surface));
+}
+
+.cb-stage.is-boss .cb-stage__num {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+/* Dark theme: the pale mix above would put pale text on a pale chip. */
+[data-theme='dark'] .cb-stage.is-boss {
+  background: color-mix(in srgb, var(--foe, var(--sand)) 26%, #1f2126);
+  border-color: color-mix(in srgb, var(--foe, var(--sand)) 62%, transparent);
+}
+
+[data-theme='dark'] .cb-stage.is-boss .cb-stage__num {
+  color: #f3f1ea;
+}
+
+.cb-dock__foe {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--foe, var(--sage)) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foe, var(--sage)) 38%, transparent);
+}
+
+[data-theme='dark'] .cb-code--answer {
+  background: rgba(122, 154, 120, 0.16);
+  color: #e6e2d8;
+}
+
+[data-theme='dark'] .cb-intro__name {
+  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.9);
+}
+
+/* The verdict can carry a one-line reason under the headline. */
+.cb-verdict.is-right {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cb-verdict__why {
+  font-size: 10.5px;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+[data-theme='dark'] .cb-verdict__why {
+  color: #b9b6ac;
+}
+
+/* ---- intro film --------------------------------------------------------- */
+
+.cb--intro {
+  display: grid;
+  place-items: center;
+  min-height: 460px;
+}
+
+.cb-film {
+  width: min(1000px, 100%);
+}
+
+/* 16:9, dark frame: the film should look like a screening, not an embed. */
+.cb-film__video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0c0f13;
+  border-radius: 18px;
+  box-shadow: 0 26px 64px rgba(16, 24, 20, 0.34);
+  object-fit: contain;
+}
+
+.cb-film__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.cb-film__tag {
+  margin-right: auto;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+
+.cb-film__skip {
+  padding: 7px 14px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.cb-film__skip:hover {
+  color: var(--ink);
+  border-color: var(--sage);
+}
+
+/* Replay entry on the map, next to the title. */
+.cb-map__film {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.cb-map__film:hover {
+  color: var(--ink);
+  border-color: var(--sage);
+}
+
+.cb-map__film svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* When the film ends, the Start button quietly asks to be pressed. */
+.btn.is-ready {
+  animation: cbReady 1.8s ease-in-out infinite;
+}
+
+@keyframes cbReady {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(122, 154, 120, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(122, 154, 120, 0.22);
+  }
+}
