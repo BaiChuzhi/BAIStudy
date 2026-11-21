@@ -45,22 +45,64 @@
   const ITEM_ICON = { freeze: 'snowflake', purify: 'droplet', hint: 'bulb', shield: 'heartShield' };
   const ITEM_KEY = { freeze: 'F', purify: 'P', hint: 'H', shield: 'S' };
 
+  /**
+   * Word Garden's painted art, produced by `tools/prepare-game-art.js` from
+   * `素材/游戏1素材/`: five island backdrops plus two level-select maps. The maps
+   * carry baked labels, so the language picks the sheet rather than us painting
+   * text over them.
+   */
+  const ART = {
+    dir: '../assets/games/word-garden/',
+  };
+
+  const art = (name) => ART.dir + name;
+
+  /** The painted map, used as the backdrop of the menu and the select screen. */
+  const mapArt = () => art('scene/map.jpg');
+
   const IMG = {
-    map: '../assets/img/bg-world-map.jpg',
-    boss: '../assets/img/bg-boss-canopy.jpg',
     mascot: '../assets/img/mascot-sprout-96.png',
   };
 
-  /** `gate` = stars needed in the *previous* world before this one opens. */
+  /**
+   * Five islands, one painted backdrop each. `gate` = stars needed in the
+   * *previous* world before this one opens; four stages per world means a
+   * maximum of twelve, so eight is "most of them, not all".
+   */
   const WORLDS = [
-    {
-      n: 1,
-      bg: '../assets/img/level-1.png',
-      bgLate: '../assets/img/bg-world-1-grove.jpg',
-      gate: 0,
-    },
-    { n: 2, bg: '../assets/img/level-2.png', bgLate: '', gate: 12 },
-    { n: 3, bg: '../assets/img/level-3.png', bgLate: '', gate: 14 },
+    { n: 1, bg: 'world-1-meadow.jpg', gate: 0 },
+    { n: 2, bg: 'world-2-snow.jpg', gate: 8 },
+    { n: 3, bg: 'world-3-rice.jpg', gate: 8 },
+    { n: 4, bg: 'world-4-volcano.jpg', gate: 8 },
+    { n: 5, bg: 'world-5-nether.jpg', gate: 8 },
+  ];
+
+  /**
+   * One medallion per island (`assets/games/word-garden/levels/`), generated so
+   * each level button is a real object with its own hover and press state
+   * instead of a hit area painted onto the map.
+   */
+  /**
+   * The painted scene: one clean backdrop with empty clearings, plus a terrain
+   * patch per level that sits on its clearing. Nothing is baked into the
+   * background, so each level is a real object that can lift and sink.
+   */
+  const SCENE = {
+    map: 'scene/map.jpg',
+    node: (n) => `scene/trim/patch-${n}.png`,
+  };
+
+  /**
+   * Where each level sits on the backdrop, in percent of the painted image.
+   * `w` is the patch width; the level-5 clearing is tighter and closer to the
+   * corner, so it gets a slightly smaller patch.
+   */
+  const SPOTS = [
+    { n: 1, x: 16.6, y: 79.0, w: 30 },
+    { n: 2, x: 32.4, y: 53.6, w: 28 },
+    { n: 3, x: 51.2, y: 36.6, w: 28 },
+    { n: 4, x: 70.0, y: 22.6, w: 27 },
+    { n: 5, x: 87.4, y: 13.0, w: 24 },
   ];
 
   /**
@@ -68,293 +110,332 @@
    * background framing), `boss` stages sit after them.
    * gold / thornRate = per-round chance; items = which tools this stage allows.
    */
-  const LEVELS = [
-    // ── World 1 · Sprout Meadow ──────────────────────────────────────────
-    {
-      id: 'w1-1',
-      world: 1,
-      order: 1,
-      goal: 8,
-      speed: 68,
-      gap: 0.4,
-      hearts: 3,
-      time: 0,
-      par: 137,
-      gold: 0,
-      thornRate: 0,
-      thornMax: 0,
-      feverAt: 6,
-    },
-    {
-      id: 'w1-2',
-      world: 1,
-      order: 2,
-      goal: 10,
-      speed: 76,
-      gap: 0.36,
-      hearts: 3,
-      time: 0,
-      par: 192,
-      gold: 0.08,
-      thornRate: 0,
-      thornMax: 0,
-      feverAt: 6,
-    },
-    {
-      id: 'w1-3',
-      world: 1,
-      order: 3,
-      goal: 10,
-      speed: 84,
-      gap: 0.34,
-      hearts: 3,
-      time: 0,
-      par: 211,
-      gold: 0.08,
-      thornRate: 0,
-      thornMax: 0,
-      comboPulse: true,
-      feverAt: 6,
-    },
-    {
-      id: 'w1-4',
-      world: 1,
-      order: 4,
-      goal: 12,
-      speed: 92,
-      gap: 0.32,
-      hearts: 3,
-      time: 0,
-      par: 245,
-      gold: 0.08,
-      thornRate: 0.3,
-      thornMax: 1,
-      feverAt: 5,
-    },
-    {
-      id: 'w1-5',
-      world: 1,
-      order: 5,
-      goal: 12,
-      speed: 100,
-      gap: 0.3,
-      hearts: 3,
-      time: 0,
-      par: 245,
-      gold: 0.08,
-      thornRate: 0.3,
-      thornMax: 1,
-      feverAt: 5,
-    },
-    {
-      id: 'w1-b',
-      world: 1,
-      boss: true,
-      bossHp: 100,
-      shields: 1,
-      speed: 92,
-      gap: 0.32,
-      hearts: 3,
-      time: 100,
-      par: 218,
-      gold: 0.08,
-      thornRate: 0,
-      thornMax: 0,
-      feverAt: 5,
-    },
-    // ── World 2 · Dune Bloom ────────────────────────────────────────────
-    {
-      id: 'w2-1',
-      world: 2,
-      order: 1,
-      goal: 14,
-      speed: 96,
-      gap: 0.3,
-      hearts: 3,
-      time: 0,
-      par: 305,
-      gold: 0.08,
-      thornRate: 0.3,
-      thornMax: 1,
-      items: ['freeze', 'hint'],
-    },
-    {
-      id: 'w2-2',
-      world: 2,
-      order: 2,
-      goal: 14,
-      speed: 104,
-      gap: 0.3,
-      hearts: 3,
-      time: 0,
-      par: 305,
-      gold: 0.08,
-      thornRate: 0.35,
-      thornMax: 1,
-      items: ['freeze', 'hint'],
-    },
-    {
-      id: 'w2-3',
-      world: 2,
-      order: 3,
-      goal: 16,
-      speed: 112,
-      gap: 0.28,
-      hearts: 3,
-      time: 90,
-      par: 366,
-      gold: 0.1,
-      thornRate: 0.35,
-      thornMax: 1,
-      items: ['freeze', 'hint'],
-    },
-    {
-      id: 'w2-4',
-      world: 2,
-      order: 4,
-      goal: 16,
-      speed: 120,
-      gap: 0.28,
-      hearts: 2,
-      time: 0,
-      par: 366,
-      gold: 0.1,
-      thornRate: 0.35,
-      thornMax: 1,
-      items: ['freeze', 'hint', 'purify'],
-      wrongLinger: 2.5,
-    },
-    {
-      id: 'w2-5',
-      world: 2,
-      order: 5,
-      goal: 18,
-      speed: 126,
-      gap: 0.26,
-      hearts: 2,
-      time: 0,
-      par: 407,
-      gold: 0.1,
-      thornRate: 0.35,
-      thornMax: 1,
-      items: ['freeze', 'hint', 'purify'],
-      noFeverSlow: true,
-    },
-    {
-      id: 'w2-b',
-      world: 2,
-      boss: true,
-      bossHp: 160,
-      shields: 2,
-      speed: 112,
-      gap: 0.28,
-      hearts: 3,
-      time: 120,
-      par: 332,
-      gold: 0.1,
-      thornRate: 0,
-      thornMax: 0,
-      items: ['freeze', 'hint', 'purify'],
-      noFeverSlow: true,
-    },
-    // ── World 3 · Canopy Night ──────────────────────────────────────────
-    {
-      id: 'w3-1',
-      world: 3,
-      order: 1,
-      goal: 20,
-      speed: 128,
-      gap: 0.26,
-      hearts: 3,
-      time: 0,
-      par: 468,
-      gold: 0.1,
-      thornRate: 0.35,
-      thornMax: 2,
-      items: ['freeze', 'hint', 'purify'],
-      noFeverSlow: true,
-    },
-    {
-      id: 'w3-2',
-      world: 3,
-      order: 2,
-      goal: 20,
-      speed: 134,
-      gap: 0.24,
-      hearts: 3,
-      time: 90,
-      par: 468,
-      gold: 0.12,
-      thornRate: 0.35,
-      thornMax: 2,
-      items: ITEM_KEYS.slice(),
-      noFeverSlow: true,
-    },
-    {
-      id: 'w3-3',
-      world: 3,
-      order: 3,
-      goal: 22,
-      speed: 140,
-      gap: 0.24,
-      hearts: 3,
-      time: 0,
-      par: 509,
-      gold: 0.12,
-      thornRate: 0.4,
-      thornMax: 2,
-      items: ITEM_KEYS.slice(),
-      noFeverSlow: true,
-    },
-    {
-      id: 'w3-4',
-      world: 3,
-      order: 4,
-      goal: 22,
-      speed: 144,
-      gap: 0.22,
-      hearts: 2,
-      time: 100,
-      par: 509,
-      gold: 0.12,
-      thornRate: 0.4,
-      thornMax: 2,
-      items: ITEM_KEYS.slice(),
-      noFeverSlow: true,
-    },
-    {
-      id: 'w3-5',
-      world: 3,
-      order: 5,
-      goal: 24,
-      speed: 148,
-      gap: 0.22,
-      hearts: 2,
-      time: 0,
-      par: 549,
-      gold: 0.15,
-      thornRate: 0.4,
-      thornMax: 2,
-      items: ITEM_KEYS.slice(),
-      noFeverSlow: true,
-    },
-    {
-      id: 'w3-b',
-      world: 3,
-      boss: true,
-      bossHp: 240,
-      shields: 3,
-      speed: 140,
-      gap: 0.24,
-      hearts: 3,
-      time: 150,
-      par: 509,
-      gold: 0.12,
-      thornRate: 0,
-      thornMax: 0,
-      items: ITEM_KEYS.slice(),
-      noFeverSlow: true,
-    },
+const LEVELS = [
+      {
+        id: 'w1-1',
+        world: 1,
+        order: 1,
+        goal: 8,
+        speed: 68,
+        gap: 0.4,
+        hearts: 3,
+        time: 0,
+        par: 137,
+        gold: 0,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 6,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w1-2',
+        world: 1,
+        order: 2,
+        goal: 10,
+        speed: 76,
+        gap: 0.36,
+        hearts: 3,
+        time: 0,
+        par: 192,
+        gold: 0.08,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 6,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w1-3',
+        world: 1,
+        order: 3,
+        goal: 10,
+        speed: 84,
+        gap: 0.34,
+        hearts: 3,
+        time: 0,
+        par: 211,
+        gold: 0.08,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 6,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w1-b',
+        world: 1,
+        boss: true,
+        bossHp: 100,
+        shields: 1,
+        speed: 92,
+        gap: 0.32,
+        hearts: 3,
+        time: 100,
+        par: 218,
+        gold: 0.08,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 5,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w2-1',
+        world: 2,
+        order: 1,
+        goal: 12,
+        speed: 92,
+        gap: 0.32,
+        hearts: 3,
+        time: 0,
+        par: 245,
+        gold: 0.08,
+        thornRate: 0.3,
+        thornMax: 1,
+        feverAt: 5,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w2-2',
+        world: 2,
+        order: 2,
+        goal: 12,
+        speed: 100,
+        gap: 0.3,
+        hearts: 3,
+        time: 0,
+        par: 245,
+        gold: 0.08,
+        thornRate: 0.3,
+        thornMax: 1,
+        feverAt: 5,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w2-3',
+        world: 2,
+        order: 3,
+        goal: 14,
+        speed: 96,
+        gap: 0.3,
+        hearts: 3,
+        time: 0,
+        par: 305,
+        gold: 0.08,
+        thornRate: 0.3,
+        thornMax: 1,
+        feverAt: 6,
+        items: ['freeze', 'hint'],
+      },
+      {
+        id: 'w2-b',
+        world: 2,
+        boss: true,
+        bossHp: 120,
+        shields: 1,
+        speed: 106,
+        gap: 0.3,
+        hearts: 3,
+        time: 100,
+        par: 262,
+        gold: 0.08,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 5,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w3-1',
+        world: 3,
+        order: 1,
+        goal: 14,
+        speed: 104,
+        gap: 0.3,
+        hearts: 3,
+        time: 0,
+        par: 305,
+        gold: 0.08,
+        thornRate: 0.35,
+        thornMax: 1,
+        feverAt: 6,
+        items: ['freeze', 'hint'],
+      },
+      {
+        id: 'w3-2',
+        world: 3,
+        order: 2,
+        goal: 16,
+        speed: 112,
+        gap: 0.28,
+        hearts: 3,
+        time: 90,
+        par: 366,
+        gold: 0.1,
+        thornRate: 0.35,
+        thornMax: 1,
+        feverAt: 6,
+        items: ['freeze', 'hint'],
+      },
+      {
+        id: 'w3-3',
+        world: 3,
+        order: 3,
+        goal: 16,
+        speed: 120,
+        gap: 0.28,
+        hearts: 2,
+        time: 0,
+        par: 366,
+        gold: 0.1,
+        thornRate: 0.35,
+        thornMax: 1,
+        feverAt: 6,
+        items: ['freeze', 'hint', 'purify'],
+      },
+      {
+        id: 'w3-b',
+        world: 3,
+        boss: true,
+        bossHp: 140,
+        shields: 2,
+        speed: 118,
+        gap: 0.29,
+        hearts: 3,
+        time: 100,
+        par: 306,
+        gold: 0.08,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 5,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w4-1',
+        world: 4,
+        order: 1,
+        goal: 18,
+        speed: 126,
+        gap: 0.26,
+        hearts: 2,
+        time: 0,
+        par: 407,
+        gold: 0.1,
+        thornRate: 0.35,
+        thornMax: 1,
+        feverAt: 6,
+        items: ['freeze', 'hint', 'purify'],
+      },
+      {
+        id: 'w4-2',
+        world: 4,
+        order: 2,
+        goal: 20,
+        speed: 128,
+        gap: 0.26,
+        hearts: 3,
+        time: 0,
+        par: 468,
+        gold: 0.1,
+        thornRate: 0.35,
+        thornMax: 2,
+        feverAt: 6,
+        items: ['freeze', 'hint', 'purify'],
+      },
+      {
+        id: 'w4-3',
+        world: 4,
+        order: 3,
+        goal: 20,
+        speed: 134,
+        gap: 0.24,
+        hearts: 3,
+        time: 90,
+        par: 468,
+        gold: 0.12,
+        thornRate: 0.35,
+        thornMax: 2,
+        feverAt: 6,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w4-b',
+        world: 4,
+        boss: true,
+        bossHp: 168,
+        shields: 2,
+        speed: 130,
+        gap: 0.27,
+        hearts: 3,
+        time: 100,
+        par: 350,
+        gold: 0.08,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 5,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w5-1',
+        world: 5,
+        order: 1,
+        goal: 22,
+        speed: 140,
+        gap: 0.24,
+        hearts: 3,
+        time: 0,
+        par: 509,
+        gold: 0.12,
+        thornRate: 0.4,
+        thornMax: 2,
+        feverAt: 6,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w5-2',
+        world: 5,
+        order: 2,
+        goal: 22,
+        speed: 144,
+        gap: 0.22,
+        hearts: 2,
+        time: 100,
+        par: 509,
+        gold: 0.12,
+        thornRate: 0.4,
+        thornMax: 2,
+        feverAt: 6,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w5-3',
+        world: 5,
+        order: 3,
+        goal: 24,
+        speed: 148,
+        gap: 0.22,
+        hearts: 2,
+        time: 0,
+        par: 549,
+        gold: 0.15,
+        thornRate: 0.4,
+        thornMax: 2,
+        feverAt: 6,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
+      {
+        id: 'w5-b',
+        world: 5,
+        boss: true,
+        bossHp: 200,
+        shields: 3,
+        speed: 142,
+        gap: 0.25,
+        hearts: 3,
+        time: 100,
+        par: 396,
+        gold: 0.08,
+        thornRate: 0,
+        thornMax: 0,
+        feverAt: 5,
+        items: ['freeze', 'purify', 'hint', 'shield'],
+      },
   ];
 
   /** Endless pacing — every 5 correct answers the garden steps up (GDD §3). */
@@ -800,47 +881,48 @@
 
     function setBackground(cfg) {
       if (!cfg || cfg.mode === 'menu') {
-        dom.bg.style.backgroundImage = `url("${IMG.map}")`;
+        dom.bg.style.backgroundImage = `url("${mapArt()}")`;
         dom.bg.style.backgroundPosition = 'center 55%';
         dom.tint.style.background = 'transparent';
         return;
       }
       if (cfg.mode === 'map') {
-        dom.bg.style.backgroundImage = `url("${IMG.map}")`;
+        // The panel already shows the painted map; repeating it behind would
+        // read as a doubled image, so the island the player is on sits behind.
+        const here = worldOf((levelById(S.data.game.unlock.level || 'w1-1') || LEVELS[0]).world);
+        dom.bg.style.backgroundImage = `url("${art(here.bg)}")`;
         dom.bg.style.backgroundPosition = 'center 60%';
         dom.tint.style.background = 'transparent';
         return;
       }
       if (cfg.mode === 'endless') {
-        dom.bg.style.backgroundImage = `url("${WORLDS[0].bgLate}")`;
+        dom.bg.style.backgroundImage = `url("${art(WORLDS[0].bg)}")`;
         dom.bg.style.backgroundPosition = 'center 66%';
         dom.tint.style.background = 'transparent';
         return;
       }
       if (cfg.mode === 'daily') {
-        dom.bg.style.backgroundImage = `url("${WORLDS[2].bg}")`;
+        dom.bg.style.backgroundImage = `url("${art(WORLDS[2].bg)}")`;
         dom.bg.style.backgroundPosition = 'center 62%';
         dom.tint.style.background = 'rgba(28,29,32,0.06)';
         return;
       }
-      // campaign: one picture per world, three framings per world (GDD §3)
+      const world = worldOf(cfg.world);
+      // Boss stages borrow their island's art and darken it: the painted set
+      // has one backdrop per world, not a separate arena.
       if (cfg.boss) {
-        dom.bg.style.backgroundImage = `url("${IMG.boss}")`;
-        dom.bg.style.backgroundPosition = 'center 85%';
-        dom.tint.style.background = 'rgba(28,29,32,0.12)';
+        dom.bg.style.backgroundImage = `url("${art(world.bg)}")`;
+        dom.bg.style.backgroundPosition = 'center 62%';
+        dom.tint.style.background = 'rgba(18,12,28,0.42)';
         return;
       }
-      const world = worldOf(cfg.world);
-      const late = cfg.world === 1 && cfg.order >= 4 && world.bgLate;
-      dom.bg.style.backgroundImage = `url("${late || world.bg}")`;
+      // Campaign: one painting per island, three framings inside it, so two
+      // stages of the same world do not look identical.
+      dom.bg.style.backgroundImage = `url("${art(world.bg)}")`;
       dom.bg.style.backgroundPosition =
-        cfg.order <= 2 ? 'center 70%' : cfg.order <= 4 ? 'center 55%' : 'center 85%';
+        cfg.order <= 1 ? 'center 74%' : cfg.order === 2 ? 'center 52%' : 'center 30%';
       dom.tint.style.background =
-        cfg.order <= 2
-          ? 'transparent'
-          : cfg.order <= 4
-            ? 'rgba(246,245,242,0.06)'
-            : 'rgba(28,29,32,0.10)';
+        cfg.order <= 1 ? 'transparent' : cfg.order === 2 ? 'rgba(246,245,242,0.05)' : 'rgba(28,29,32,0.10)';
     }
 
     function measure() {
@@ -963,61 +1045,105 @@
       });
     }
 
+    /** Stage buttons for one island, shown in the sheet under the map. */
+    function stageList(n) {
+      const g = S.data.game;
+      return LEVELS.filter((lv) => lv.world === n)
+        .map((lv) => {
+          const open = isUnlocked(g, lv.id);
+          const stars = levelStars(g, lv.id);
+          const label = lv.boss ? t('play.map.boss') : String(lv.order);
+          const marks = open && stars ? starText(stars) : open ? '· · ·' : icon('lock', 12);
+          return `
+            <button class="gw-step ${open ? '' : 'is-locked'} ${stars ? 'is-done' : ''}"
+                    data-level="${lv.id}" ${open ? '' : 'disabled'}>
+              <span class="gw-step__num">${esc(label)}</span>
+              <span class="gw-step__stars">${marks}</span>
+            </button>`;
+        })
+        .join('');
+    }
+
+    /**
+     * The select screen is the map itself: a painted backdrop with five empty
+     * clearings, and one terrain patch sitting on each clearing. A patch is a
+     * button — it lifts on hover, sinks on press, greys out when gated — so a
+     * level is picked by clicking the place, the way a game does it.
+     */
     function paintMap() {
       const g = S.data.game;
-      const rows = WORLDS.map((world) => {
-        const levels = LEVELS.filter((l) => l.world === world.n);
-        const ws = worldStars(g, world.n);
+      const here = (levelById(g.unlock.level || 'w1-1') || LEVELS[0]).world;
+
+      const spots = SPOTS.map((spot) => {
+        const world = worldOf(spot.n);
+        const levels = LEVELS.filter((lv) => lv.world === spot.n);
+        const ws = worldStars(g, spot.n);
         const wMax = levels.length * 3;
-        const gated = world.gate > 0 && worldStars(g, world.n - 1) < world.gate;
-        const nodes = levels
-          .map((lv) => {
-            const open = isUnlocked(g, lv.id);
-            const stars = levelStars(g, lv.id);
-            const label = lv.boss ? t('play.map.boss') : String(lv.order);
-            const glyph = open ? (lv.boss ? 'crown' : 'leaf') : 'lock';
-            // only earned stars are worth ink — an empty \u2606 x3 row just adds noise
-            const marks =
-              open && stars > 0 ? `<span class="gw-node__marks">${starText(stars)}</span>` : '';
-            const current = lv.id === (g.unlock.level || 'w1-1');
-            return `
-            <button class="gw-node ${lv.boss ? 'gw-node--boss' : ''} ${open ? '' : 'is-locked'} ${current ? 'is-current' : ''}"
-                    data-level="${lv.id}" ${open ? '' : 'disabled'}
-                    title="${esc(t('play.level', { n: levelIndex(lv.id) + 1 }))}">
-              <span class="gw-node__ic">${icon(glyph, lv.boss ? 20 : 17)}</span>
-              <span class="gw-node__num">${esc(label)}</span>
-              ${marks}
-            </button>`;
-          })
-          .join('');
+        const gated = world.gate > 0 && worldStars(g, spot.n - 1) < world.gate;
+        const cleared = levels.every((lv) => levelStars(g, lv.id) > 0);
         return `
-          <div class="gw-world gw-world--w${world.n}">
-            <div class="gw-world__top">
-              <span>${esc(t('play.world.n', { n: world.n }))}</span>
-              <span>${esc(t('play.map.stars', { n: ws, total: wMax }))}</span>
-            </div>
-            <div class="gw-nodes">${nodes}</div>
-            ${gated ? `<div class="gw-world__hint">${icon('lock', 11)} ${t('play.map.locked')}</div>` : ''}
-          </div>`;
+          <button class="gw-spot ${gated ? 'is-locked' : ''} ${cleared ? 'is-cleared' : ''} ${
+            spot.n === here ? 'is-current' : ''
+          }"
+                  style="--x:${spot.x}%; --y:${spot.y}%; --w:${spot.w}%"
+                  data-world="${spot.n}" ${gated ? 'disabled' : ''}
+                  aria-label="${esc(t('play.world.' + spot.n))}">
+            <img class="gw-spot__art" src="${art(SCENE.node(spot.n))}" alt="" decoding="async" />
+            <span class="gw-spot__tag">
+              <span class="gw-spot__num">${spot.n}</span>
+              <span class="gw-spot__name">${esc(t('play.world.' + spot.n))}</span>
+              <span class="gw-spot__stars">${esc(t('play.map.stars', { n: ws, total: wMax }))}</span>
+            </span>
+            ${gated ? `<span class="gw-spot__lock">${icon('lock', 13)}</span>` : ''}
+          </button>`;
       }).join('');
 
       dom.map.innerHTML = `
-        <img class="gw-map__mascot" src="${IMG.mascot}" alt="" aria-hidden="true" />
-        <div class="gw-map">
+        <div class="gw-scene">
           <div class="gw-map__head">
             <button class="gw-back" data-nav="menu">${icon('chevronLeft', 15)} ${t('common.back')}</button>
             <span class="gw-map__title">${t('play.mode.campaign')}</span>
             <span class="gw-map__meta">${t('play.map.stars', { n: totalStars(g), total: LEVELS.length * 3 })}</span>
           </div>
-          <div class="gw-map__rows">${rows}</div>
+          <div class="gw-scene__stage" style="background-image:url('${art(SCENE.map)}')">
+            ${spots}
+            <div class="gw-dock" id="gw-dock" hidden></div>
+          </div>
         </div>`;
+
+      const dock = dom.map.querySelector('#gw-dock');
+      const openDock = (n) => {
+        const levels = LEVELS.filter((lv) => lv.world === n);
+        dock.hidden = false;
+        dock.innerHTML = `
+          <div class="gw-dock__head">
+            <span class="gw-dock__title">${esc(t('play.world.' + n))}</span>
+            <span class="gw-dock__meta">${esc(
+              t('play.map.stars', { n: worldStars(g, n), total: levels.length * 3 }),
+            )}</span>
+            <button class="gw-dock__close" data-close aria-label="${esc(t('common.close'))}">${icon('x', 13)}</button>
+          </div>
+          <div class="gw-dock__row">${stageList(n)}</div>`;
+        dock.querySelectorAll('[data-level]').forEach((b) => {
+          b.addEventListener('click', () => startLevel(b.dataset.level));
+        });
+        dock.querySelector('[data-close]').addEventListener('click', () => {
+          dock.hidden = true;
+          dom.map.querySelectorAll('.gw-spot').forEach((b) => b.classList.remove('is-open'));
+        });
+        dom.map.querySelectorAll('.gw-spot').forEach((b) => {
+          b.classList.toggle('is-open', Number(b.dataset.world) === n);
+        });
+      };
 
       dom.map.querySelectorAll('[data-nav]').forEach((b) => {
         b.addEventListener('click', () => showMenu());
       });
-      dom.map.querySelectorAll('[data-level]').forEach((b) => {
-        b.addEventListener('click', () => startLevel(b.dataset.level));
+      dom.map.querySelectorAll('[data-world]').forEach((b) => {
+        b.addEventListener('click', () => openDock(Number(b.dataset.world)));
       });
+      // Open the island the player is standing on, so the map never starts blank.
+      openDock(here);
     }
 
     /* ------------------------------ starting --------------------------- */

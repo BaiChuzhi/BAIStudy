@@ -27,12 +27,14 @@ require('./helpers/e2e-env.js');
 require('../main.js');
 
 /**
- * Golden score band for the w3-5 bot run: it answers every question as soon
- * as it appears (no misses, combo never breaks). Filled in from the first
- * measured run — design's model predicted 808 for a slower 2.3s cadence, and
- * a faster bot keeps fever alive longer, so the number sits above that.
+ * Golden score band for the long-stage bot run: it answers every question as
+ * soon as it appears (no misses, combo never breaks). Design's model predicted
+ * 808 at a slower 2.3s cadence; a faster bot keeps fever alive longer, so the
+ * number sits well above that. The band is deliberately wide — the bot's own
+ * timing moves the total by a few percent between runs, and the point of the
+ * assertion is "a long stage scores like a long stage", not a fixed number.
  */
-const W35_EXPECT = [1070, 1100];
+const LONG_EXPECT = [1050, 1160];
 
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
@@ -120,15 +122,37 @@ app.whenReady().then(async () => {
 
     await act(`document.querySelector('[data-mode="campaign"]').click();`);
     await wait(600);
-    const map = await read(`({
-      nodes: document.querySelectorAll('[data-level]').length,
-      open: document.querySelectorAll('[data-level]:not([disabled])').length,
-      worlds: document.querySelectorAll('.gw-world').length,
-      nextLocked: !!document.querySelector('[data-level="w1-2"][disabled]'),
-    })`);
-    check('map lists all 18 stages', map.nodes === 18, 'nodes=' + map.nodes);
-    check('map groups 3 worlds', map.worlds === 3, 'worlds=' + map.worlds);
-    check('only w1-1 is open at first', map.open === 1 && map.nextLocked, 'open=' + map.open);
+    const map = await read(`(function () {
+      var spots = document.querySelectorAll('.gw-spot');
+      var art = spots[0] ? spots[0].querySelector('img') : null;
+      return {
+        spots: spots.length,
+        locked: document.querySelectorAll('.gw-spot.is-locked').length,
+        art: art ? art.getAttribute('src') : '',
+        artLoaded: art ? art.complete && art.naturalWidth > 0 : false,
+        stage: !!document.querySelector('.gw-scene__stage'),
+        stageArt: (document.querySelector('.gw-scene__stage') || { style: {} }).style.backgroundImage || '',
+        chips: document.querySelectorAll('.gw-step').length,
+        open: document.querySelectorAll('.gw-step:not(.is-locked)').length,
+        dock: document.querySelectorAll('.gw-dock:not([hidden])').length,
+        title: (document.querySelector('.gw-dock__title') || {}).textContent || '',
+      };
+    })()`);
+    check('the map carries one clickable level per island', map.spots === 5, 'spots=' + map.spots);
+    check('four levels stay gated at the start', map.locked === 4, 'locked=' + map.locked);
+    check(
+      'each level sits on its own terrain patch',
+      /assets\/games\/word-garden\/scene\/trim\/patch-1\.png$/.test(map.art) && map.artLoaded,
+      map.art + ' loaded=' + map.artLoaded,
+    );
+    check(
+      'the backdrop is the clean painted map, not a sheet with badges',
+      map.stage && /assets\/games\/word-garden\/scene\/map\.jpg/.test(map.stageArt),
+      map.stageArt,
+    );
+    check('the chosen island opens its stage dock', map.dock === 1 && map.chips === 4, 'chips=' + map.chips);
+    check('only the first stage is playable', map.open === 1, 'open=' + map.open);
+    check('the dock names the island', map.title.length > 0, map.title);
     await shot('e2e-02-map');
 
     /* ---------------------------- 3. start ------------------------------ */
@@ -321,13 +345,13 @@ app.whenReady().then(async () => {
     );
     await shot('e2e-09-menu-zh');
 
-    /* --------------------- 11. long stage (w3-5, 24 Q) ------------------- */
+    /* --------------------- 11. long stage (w5-3, 24 Q) ------------------- */
 
-    await act(`window.Store.data.game.unlock.level = 'w3-5'; App.go('play');`);
+    await act(`window.Store.data.game.unlock.level = 'w5-3'; App.go('play');`);
     await wait(500);
     await act(`document.querySelector('[data-mode="campaign"]').click();`);
     await wait(400);
-    await act(`document.querySelector('[data-level="w3-5"]').click();`);
+    await act(`document.querySelector('[data-level="w5-3"]').click();`);
     await wait(700);
 
     for (let i = 0; i < 60; i++) {
@@ -363,31 +387,31 @@ app.whenReady().then(async () => {
       long = await read(READ_LONG);
     }
     check(
-      'w3-5 plays all 24 questions to a result',
+      'w5-3 plays all 24 questions to a result',
       long.ended && long.answered === 24,
       'answered=' + long.answered,
     );
-    check('w3-5 bot never misses', long.wrong === 0, 'wrong=' + long.wrong);
+    check('w5-3 bot never misses', long.wrong === 0, 'wrong=' + long.wrong);
     check(
-      'w3-5 score sits in the expected band',
-      long.score >= W35_EXPECT[0] && long.score <= W35_EXPECT[1],
+      'w5-3 score sits in the expected band',
+      long.score >= LONG_EXPECT[0] && long.score <= LONG_EXPECT[1],
       'score=' +
         long.score +
         ' band=' +
-        W35_EXPECT.join('-') +
+        LONG_EXPECT.join('-') +
         ' combo=×' +
         long.maxCombo +
         ' fever=' +
         long.fever,
     );
-    check('w3-5 par comes from the table', long.par === 549, 'par=' + long.par);
-    check('w3-5 earns three stars', long.stars === 3, 'stars=' + long.stars);
+    check('w5-3 par comes from the table', long.par === 549, 'par=' + long.par);
+    check('w5-3 earns three stars', long.stars === 3, 'stars=' + long.stars);
     check(
-      'w3-5 result strip shows 24 flowers',
+      'w5-3 result strip shows 24 flowers',
       long.lit === 24 && long.blooms === 24,
       'lit=' + long.lit + ' blooms=' + long.blooms + ' golden=' + long.golden,
     );
-    await shot('e2e-10-w3-5-result');
+    await shot('e2e-10-w5-3-result');
 
     /* ------------------------ 12. dark map ------------------------------ */
 

@@ -2884,6 +2884,343 @@ html.is-booting .shell {
   flex-direction: column;
   gap: 8px;
 }
+/* ---- painted campaign map (Word Garden) -------------------------------- */
+
+/* The map is the screen: a painted backdrop with empty clearings, one terrain
+   patch per level sitting on its clearing. Nothing is baked into the picture,
+   so each level is a real button that can lift, sink and grey out. */
+.gw-scene {
+  width: min(920px, 100%);
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.gw-scene__stage {
+  position: relative;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 3 / 2;
+  margin-inline: auto;
+  border-radius: 20px;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 20px 48px rgba(20, 28, 24, 0.28);
+}
+
+/* ---- one level, sitting on the map ---- */
+
+.gw-spot {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: filter 0.2s var(--ease);
+}
+
+.gw-spot__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 10px 14px rgba(18, 26, 22, 0.38));
+  transform-origin: 50% 82%;
+  transition:
+    transform 0.18s var(--ease),
+    filter 0.2s var(--ease);
+}
+
+.gw-spot:hover .gw-spot__art,
+.gw-spot:focus-visible .gw-spot__art {
+  transform: translateY(-7px) scale(1.04);
+  filter: drop-shadow(0 20px 24px rgba(18, 26, 22, 0.42));
+}
+
+.gw-spot:active .gw-spot__art {
+  transform: translateY(-1px) scale(0.965);
+  filter: drop-shadow(0 8px 12px rgba(18, 26, 22, 0.45));
+}
+
+.gw-spot__tag {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 4px 10px rgba(18, 26, 22, 0.22);
+  white-space: nowrap;
+  transition:
+    background 0.2s var(--ease),
+    box-shadow 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+
+.gw-spot:hover .gw-spot__tag,
+.gw-spot.is-open .gw-spot__tag {
+  background: #fff;
+  box-shadow: 0 8px 18px rgba(18, 26, 22, 0.26);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.gw-spot__num {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--sage-deep);
+}
+
+.gw-spot__name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gw-spot__stars {
+  font-size: 10px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Locked: the place is still there and still readable, it just refuses. */
+.gw-spot.is-locked {
+  cursor: not-allowed;
+}
+
+.gw-spot.is-locked .gw-spot__art {
+  filter: saturate(0.5) brightness(0.92) drop-shadow(0 8px 12px rgba(18, 26, 22, 0.32));
+  opacity: 0.92;
+}
+
+.gw-spot.is-locked .gw-spot__tag {
+  background: rgba(248, 247, 244, 0.8);
+}
+
+.gw-spot.is-locked .gw-spot__num {
+  background: var(--ink-3);
+}
+
+.gw-spot__lock {
+  position: absolute;
+  top: 4%;
+  right: 6%;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(22, 26, 32, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* The level the player stopped at gets a slow pulse under it. */
+.gw-spot.is-current::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  width: 58%;
+  height: 16%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 236, 170, 0.75), rgba(255, 236, 170, 0));
+  animation: gwSpotPulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes gwSpotPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateX(-50%) scale(0.9);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translateX(-50%) scale(1.05);
+  }
+}
+
+/* ---- stage dock ---- */
+
+/* Bottom-right, over the river: the bottom-left corner is where level 1 sits,
+   so the dock must not live there. */
+.gw-dock {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: min(320px, 44%);
+  padding: 8px 11px 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 14px 32px rgba(14, 22, 18, 0.26);
+  backdrop-filter: blur(12px);
+  text-align: left;
+  animation: gwDockIn 0.22s var(--ease);
+}
+
+@keyframes gwDockIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.gw-dock__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.gw-dock__title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gw-dock__meta {
+  font-size: 10.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.gw-dock__close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.gw-dock__close:hover {
+  color: var(--ink);
+  border-color: var(--sage);
+}
+
+.gw-dock__row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* ---- stage chips ---- */
+
+.gw-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px 6px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--ease),
+    transform 0.15s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+
+.gw-step:hover {
+  border-color: var(--sage);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(24, 32, 28, 0.12);
+}
+
+.gw-step:active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+}
+
+.gw-step__num {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gw-step__stars {
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: var(--sand-deep);
+}
+
+.gw-step.is-done {
+  border-color: rgba(122, 154, 120, 0.55);
+  background: var(--sage-soft);
+}
+
+.gw-step.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gw-step.is-locked .gw-step__stars {
+  color: var(--ink-3);
+}
+
+[data-theme='dark'] .gw-scene__stage {
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .gw-spot__tag {
+  background: rgba(34, 36, 40, 0.9);
+}
+
+[data-theme='dark'] .gw-spot:hover .gw-spot__tag,
+[data-theme='dark'] .gw-spot.is-open .gw-spot__tag {
+  background: rgba(46, 48, 54, 0.96);
+}
+
+[data-theme='dark'] .gw-spot__name {
+  color: #f1efe9;
+}
+
+[data-theme='dark'] .gw-dock {
+  background: rgba(30, 31, 36, 0.92);
+}
+
+[data-theme='dark'] .gw-step {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme='dark'] .gw-step.is-done {
+  background: rgba(122, 154, 120, 0.16);
+}
+
+/* Narrow windows: the dock takes the full width and the map keeps its ratio. */
+@media (max-width: 720px) {
+  .gw-scene {
+    height: auto;
+  }
+
+  .gw-dock {
+    width: calc(100% - 20px);
+    right: 10px;
+    bottom: 10px;
+  }
+}
+
 .gw-world {
   position: relative;
   background: rgba(255, 255, 255, 0.94);
@@ -3794,7 +4131,7 @@ html.is-booting .shell {
   transition: height 0.35s var(--ease);
 }
 .gw-stage:has(.gw-layer--map:not([hidden])) {
-  height: 552px;
+  height: 600px;
 }
 
 /* ============================================================
