@@ -551,7 +551,7 @@ body.is-lobby .wincontrols__btn:hover {
 
 .lb-card__cover {
   position: relative;
-  flex: 0 0 52%;
+  flex: 0 0 56%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -577,6 +577,68 @@ body.is-lobby .wincontrols__btn:hover {
 }
 .lb-cover--focus {
   background: radial-gradient(120% 120% at 50% 10%, #6f5622 0%, #3a2c12 46%, #15100a 100%);
+}
+
+/* A card with painted art is a full-bleed plate: the painting runs under the
+   text, and one scrim (::after, below) does the legibility work. The cover
+   block keeps only its badge, kicker and name, so nothing is drawn twice. */
+.lb-card__art {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(1.06) brightness(1.18) contrast(1.03);
+  transform: scale(1.005);
+  transition: transform 0.7s var(--lb-ease);
+}
+
+.lb-card:hover .lb-card__art {
+  transform: scale(1.045);
+}
+
+.lb-card__inner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(7, 12, 20, 0) 0%,
+    rgba(7, 12, 20, 0.08) 26%,
+    rgba(7, 12, 20, 0.44) 44%,
+    rgba(7, 12, 20, 0.8) 62%,
+    rgba(7, 12, 20, 0.93) 100%
+  );
+}
+
+.lb-card--art .lb-card__cover {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.lb-card--art .lb-card__cover::after {
+  display: none;
+}
+
+/* Text has to clear the scrim that sits above the painting. */
+.lb-card--art .lb-card__badge,
+.lb-card--art .lb-card__kicker,
+.lb-card--art .lb-card__name {
+  z-index: 2;
+}
+
+.lb-card--art .lb-card__info {
+  background: transparent;
+}
+
+.lb-card--art .lb-card__row,
+.lb-card--art .lb-card__desc {
+  position: relative;
+  z-index: 2;
 }
 
 .lb-card__cover::after {
@@ -1820,4 +1882,18 @@ body.is-lobby .wincontrols__btn:hover {
     align-items: center;
     justify-content: flex-start;
   }
+}
+
+/* Over a painting the muted palette loses its footing: lift the small print a
+   step so a minute count and a two-line description stay readable. */
+.lb-card--art .lb-card__kicker {
+  color: rgba(243, 220, 150, 0.82);
+}
+
+.lb-card--art .lb-card__meta {
+  color: rgba(243, 220, 150, 0.88);
+}
+
+.lb-card--art .lb-card__desc {
+  color: rgba(236, 233, 222, 0.84);
 }

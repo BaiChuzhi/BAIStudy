@@ -29,12 +29,40 @@
    * declarative means the copy and the figure can never drift apart.
    */
   const CARDS = [
-    { id: 'play', module: 'play', cover: 'word', icon: 'leaf', stat: 'best' },
-    { id: 'study', module: 'study', cover: 'memory', icon: 'book', stat: 'due' },
-    { id: 'dictation', module: 'dictation', cover: 'grammar', icon: 'mic', stat: 'today' },
-    { id: 'scenario', module: 'scenario', cover: 'lab', icon: 'compass', stat: 'sessions' },
-    { id: 'challenge', module: 'challenge', cover: 'math', icon: 'flag', stat: 'sessions' },
-    { id: 'micro', module: 'micro', cover: 'focus', icon: 'timer', stat: 'sessions' },
+    { id: 'play', module: 'play', cover: 'word', art: 'play', icon: 'leaf', stat: 'best' },
+    { id: 'study', module: 'study', cover: 'memory', art: 'study', icon: 'book', stat: 'due' },
+    {
+      id: 'dictation',
+      module: 'dictation',
+      cover: 'grammar',
+      art: 'dictation',
+      icon: 'mic',
+      stat: 'today',
+    },
+    {
+      id: 'scenario',
+      module: 'scenario',
+      cover: 'lab',
+      art: 'scenario',
+      icon: 'compass',
+      stat: 'sessions',
+    },
+    {
+      id: 'challenge',
+      module: 'challenge',
+      cover: 'math',
+      art: 'challenge',
+      icon: 'flag',
+      stat: 'sessions',
+    },
+    {
+      id: 'micro',
+      module: 'micro',
+      cover: 'focus',
+      art: 'micro',
+      icon: 'timer',
+      stat: 'sessions',
+    },
   ];
 
   /**
@@ -124,18 +152,18 @@
     const desc = t('lobby.card.' + c.id + '.desc');
     const time = t('lobby.card.' + c.id + '.time');
     return `
-      <button class="lb-card" data-card="${c.id}" aria-haspopup="dialog"
-        aria-label="${esc(name)} — ${esc(desc)}">
+      <button class="lb-card ${c.art ? 'lb-card--art' : ''}" data-card="${c.id}"
+        aria-haspopup="dialog" aria-label="${esc(name)} — ${esc(desc)}">
         <span class="lb-card__inner">
+          ${
+            c.art
+              ? `<img class="lb-card__art" src="../assets/lobby/hall-${c.art}.jpg" alt=""
+                      decoding="async" />`
+              : ''
+          }
           <span class="lb-card__cover lb-cover--${c.cover}">
             <span class="lb-card__badge">${esc(t('lobby.type.' + c.id))}</span>
-            <span class="lb-card__glyph" aria-hidden="true">${
-              c.id === 'scenario'
-                ? '<img class="lb-card__scene-image" src="../assets/scenarios/cafe.png" alt="" />'
-                : c.id === 'micro'
-                  ? '<img class="lb-card__micro-image" src="../assets/micro/entry.png" alt="" />'
-                  : icon(c.icon, 76)
-            }</span>
+            <span class="lb-card__glyph" aria-hidden="true">${c.art ? '' : icon(c.icon, 76)}</span>
             <span class="lb-card__kicker">${esc(kicker)}</span>
             <span class="lb-card__name">${esc(name)}</span>
             <span class="lb-card__play" aria-hidden="true">

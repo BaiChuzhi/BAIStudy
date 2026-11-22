@@ -432,18 +432,6 @@
   object-fit: cover;
 }
 
-.lb-card[data-card='scenario'] .lb-card__glyph {
-  opacity: 1;
-}
-
-.lb-card__scene-image {
-  width: 82px;
-  height: 76px;
-  object-fit: cover;
-  border-radius: 14px;
-  box-shadow: 0 5px 14px rgba(10, 20, 18, 0.28);
-}
-
 @media (max-width: 900px) {
   .scen .scen-card {
     gap: 14px;

@@ -665,18 +665,6 @@
 
 /* ----------------------------- entry photos ---------------------------- */
 
-.lb-card__micro-image {
-  width: 82px;
-  height: 76px;
-  object-fit: cover;
-  border-radius: 14px;
-  box-shadow: 0 5px 14px rgba(10, 20, 18, 0.28);
-}
-
-.lb-card[data-card='micro'] .lb-card__glyph {
-  opacity: 1;
-}
-
 /* ----------------------------- responsive ------------------------------ */
 
 @media (max-width: 860px) {

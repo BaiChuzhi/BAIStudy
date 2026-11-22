@@ -103,7 +103,7 @@ app.whenReady().then(async () => {
       hidden: window.Luma.list({ surface: 'hidden' }).map(function (m) { return m.id; }),
       nav: window.Luma.list({ surface: 'nav' }).length,
     })`);
-    check('28 modules are registered', reg.ids.length === 28, reg.ids.join(','));
+    check('29 modules are registered', reg.ids.length === 29, reg.ids.join(','));
     check(
       'all nine phase-2 programs are registered',
       [
@@ -123,7 +123,7 @@ app.whenReady().then(async () => {
     // the pet took its nav slot.
     check(
       'phase-2 programs stay out of the nav',
-      reg.nav === 10 && reg.hidden.length === 17,
+      reg.nav === 10 && reg.hidden.length === 18,
       `nav=${reg.nav} hidden=${reg.hidden.length}`,
     );
 
@@ -413,11 +413,11 @@ app.whenReady().then(async () => {
     await shot('scenario-entry-hub');
     await act(`App.go('lobby')`);
     check(
-      'the lobby scenario entry uses a photo',
-      await read(`!!document.querySelector('[data-card="scenario"] .lb-card__scene-image')`),
+      'the lobby scenario entry uses a painted cover',
+      await read(`!!document.querySelector('[data-card="scenario"] .lb-card__art')`),
     );
     await waitFor(
-      `document.querySelector('.lb-card__scene-image').complete && document.querySelector('.lb-card__scene-image').naturalWidth > 0`,
+      `document.querySelector('[data-card="scenario"] .lb-card__art').complete && document.querySelector('[data-card="scenario"] .lb-card__art').naturalWidth > 0`,
     );
     await shot('scenario-entry-lobby');
     await act(`App.go('scenario')`);
