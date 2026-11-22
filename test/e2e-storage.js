@@ -35,8 +35,13 @@ const { app, BrowserWindow } = require('electron');
 
 /* --------------------------- isolation ------------------------------- */
 
-// The real location, captured before the sandbox takes over.
-const REAL_USER_DATA = app.getPath('userData');
+// The real location, captured before the sandbox takes over. Composed from
+// `appData` rather than read from `getPath('userData')`: that call makes
+// Electron create the default profile directory, so on a clean machine the
+// suite itself would produce a brand-new %APPDATA%\Electron — which the
+// isolation guard (test/lib/isolation.js) rightly reports as a stray profile.
+// `appData` is a plain lookup and creates nothing.
+const REAL_USER_DATA = path.join(app.getPath('appData'), app.getName() || 'Electron');
 const REAL_SAVE = path.join(REAL_USER_DATA, 'luma-data.json');
 
 const signature = (file) => {

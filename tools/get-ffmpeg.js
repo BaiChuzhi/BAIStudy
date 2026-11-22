@@ -71,13 +71,43 @@ async function download(target) {
 
 function extract(zip, outDir) {
   fs.mkdirSync(outDir, { recursive: true });
+  const quote = (value) => String(value).replace(/'/g, "''");
+
+  // `tar` first: bsdtar reads zips and does not go through the PowerShell
+  // module stack. On a PowerShell 7 host `Expand-Archive` throws
+  // "Cannot find an overload ... argument count: 3" and can still exit 0,
+  // leaving an empty folder — exactly what the CI runner did.
+  try {
+    execFileSync('tar', ['-xf', zip, '-C', outDir], { stdio: 'ignore' });
+    return;
+  } catch {
+    /* fall through to .NET */
+  }
+
+  try {
+    execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+          `[System.IO.Compression.ZipFile]::ExtractToDirectory('${quote(zip)}', '${quote(outDir)}')`,
+      ],
+      { stdio: 'inherit' },
+    );
+    return;
+  } catch {
+    /* fall through to the module */
+  }
+
   execFileSync(
     'powershell.exe',
     [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      `Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${outDir.replace(/'/g, "''")}' -Force`,
+      `Expand-Archive -LiteralPath '${quote(zip)}' -DestinationPath '${quote(outDir)}' -Force`,
     ],
     { stdio: 'inherit' },
   );

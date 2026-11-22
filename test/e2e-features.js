@@ -59,7 +59,14 @@ app
     };
 
     /* ---- 1. isolation: this run must not touch the shared profile ---- */
-    const storePath = await js('window.Store.path');
+    // `Store.path` is filled by the first `store.load()` round-trip, so it is
+    // empty until that resolves. A fixed sleep raced it on a slow runner (the
+    // read came back ""), which made the isolation check meaningless there.
+    let storePath = await js('window.Store.path');
+    for (let i = 0; i < 60 && !storePath; i += 1) {
+      await wait(100);
+      storePath = await js('window.Store.path');
+    }
     const expectedPath = path.join(USER_DATA, 'luma-data.json');
     check(
       'store path is redirected into the throw-away profile',

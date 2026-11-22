@@ -77,7 +77,12 @@
     window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /**
-   * @param {{clip?: 'light'|'dark', instant?: boolean}} [opts]
+   * `ignoreReducedMotion` exists for the one caller that has to see the clip
+   * on a machine where the OS turns animations off: the e2e suite that checks
+   * the overlay and the hidden shell. Without it the suite silently tests the
+   * "reduced motion" branch on such a runner while claiming to test the clip.
+   *
+   * @param {{clip?: 'light'|'dark', instant?: boolean, ignoreReducedMotion?: boolean}} [opts]
    */
   function play(opts) {
     const node = el();
@@ -94,7 +99,7 @@
     node.classList.remove('is-out');
     root.classList.add('is-booting');
 
-    if (reduceMotion()) {
+    if (reduceMotion() && !(opts && opts.ignoreReducedMotion)) {
       later(reveal, 400);
       return;
     }

@@ -56,6 +56,29 @@
 - 测试：`BAI_SKIP_SPLASH=1`（`e2e-env.js` 与 `smoke.js` 默认设置）跳过；
   `modules` 95/95 新增两条（开屏覆盖且 shell 透明、结束后淡入完成），完整 `test:e2e` 10/10。
 
+### 修复 CI：三处只在干净 runner 上才炸的失败
+
+本地全绿、GitHub Actions 红五个 job，原因都是「干净机器」才具备的条件，不是功能回归：
+
+- **ffmpeg 解压（影响 `unit` 与 `modes`）**：`Expand-Archive` 在 PowerShell 7 宿主上会抛
+  `Cannot find an overload for ExtractToDirectory and the argument count: 3`，却仍以 0 退出，
+  留下空目录——于是单测报 `no ffmpeg binary in the archive`，`modes` 在 `fetch:ffmpeg` 就死了。
+  解压顺序改成 `tar`（bsdtar，1803+ 自带）→ .NET `ZipFile` 两参重载 → `Expand-Archive` 兜底，
+  `tools/get-ffmpeg.js` 与 `main/video/ffmpeg-download.js` 两处同步。
+- **开屏动画（影响 `modules`）**：runner 关掉了系统动画，`prefers-reduced-motion: reduce` 命中，
+  `BaiSplash.play()` 走「只淡入」分支，视频 `src` 为空，断言自然失败。`play()` 新增
+  `ignoreReducedMotion`（只有那条测试会传），测试显式要求播片——用 CDP 模拟 reduce 验证过：
+  不传是 `src:"" booting:false`，传了是 `src:…/dark.webm booting:true`。
+- **存储隔离（影响 `storage`）**：`test/e2e-storage.js` 在重定向之前读了 `app.getPath('userData')`，
+  这个调用会**创建**默认 profile 目录；干净 runner 上于是凭空出现 `%APPDATA%\Electron`，
+  被隔离守卫判为「污染共享 profile」。改成用 `appData` + `app.getName()` 拼路径（纯查询、不建目录），
+  用空 `APPDATA` 复跑，结果为 `shared profiles untouched`。
+- **`features` 的竞态**：`window.Store.path` 要等 `store.load()` 往返后才填，慢 runner 上 2.2 s 还没到，
+  断言读到空串（而且空串能让下一条「不在共享目录」糊过去）。改成轮询等待，最多 6 s。
+
+验证：`test:e2e` 10/10、`test:unit` 150、`test:guard`、`lint` 全绿；另用 `git archive` 还原的干净树
+加空 `APPDATA` 复跑 `storage` / `features`，两个都 `isolated=true`。
+
 ### 大厅六张卡换成满版插画；信号迷宫补了 47 秒开场片
 
 - **大厅六张卡不再「空白素材」**：`assets/lobby/hall-*.jpg`（1000×608，6 张共 ~390 KB）由

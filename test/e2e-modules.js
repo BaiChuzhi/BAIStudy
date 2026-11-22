@@ -144,8 +144,11 @@ app.whenReady().then(async () => {
     /* ---------------------------- 1b. splash ----------------------------- */
 
     // Suites boot with BAI_SKIP_SPLASH=1; play the clip on demand so the flow
-    // itself is still covered — overlay, hidden shell, one crossfade.
-    await act(`window.BaiSplash.play({ clip: 'dark' })`);
+    // itself is still covered — overlay, hidden shell, one crossfade. The
+    // force flag matters on a runner whose OS has animations switched off:
+    // splash.js would otherwise take its reduced-motion branch and this check
+    // would quietly stop testing the clip.
+    await act(`window.BaiSplash.play({ clip: 'dark', ignoreReducedMotion: true })`);
     await wait(700);
     const splash = await read(`({
       node: !!document.getElementById('splash'),

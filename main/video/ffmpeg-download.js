@@ -96,12 +96,46 @@ async function downloadZip(opts) {
 }
 
 /**
- * Unzip with the tools a Windows box already has: PowerShell's Expand-Archive
- * first, `tar` (bsdtar reads zips since 1803) as the fallback. Both are quiet —
- * the progress bar already told the user what is happening.
+ * Unzip with the tools a Windows box already has, in order of reliability.
+ *
+ * `tar` (bsdtar, present since 1803) goes first: it reads zips, has no
+ * dependency on the PowerShell module stack, and never "succeeds" with an
+ * error in the middle. That last point is why the order changed — on a
+ * PowerShell 7 host `Expand-Archive` throws
+ * "Cannot find an overload for ExtractToDirectory and the argument count: 3"
+ * and can still exit 0, leaving an empty folder and a confusing
+ * "no ffmpeg binary in the archive" three lines later. The CI runner is such
+ * a host, so Expand-Archive is the last resort rather than the first choice.
  */
 function extract(zip, out) {
   const quote = (value) => String(value).replace(/'/g, "''");
+
+  try {
+    execFileSync('tar', ['-xf', zip, '-C', out], { stdio: 'ignore', timeout: 180000 });
+    return;
+  } catch {
+    /* fall through to .NET */
+  }
+
+  // .NET's ZipFile with the two-argument overload, which exists on both
+  // Windows PowerShell and PowerShell 7.
+  try {
+    execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+          `[System.IO.Compression.ZipFile]::ExtractToDirectory('${quote(zip)}', '${quote(out)}')`,
+      ],
+      { stdio: 'ignore', timeout: 180000, windowsHide: true },
+    );
+    return;
+  } catch {
+    /* fall through to the module */
+  }
+
   try {
     execFileSync(
       'powershell.exe',
@@ -113,12 +147,6 @@ function extract(zip, out) {
       ],
       { stdio: 'ignore', timeout: 180000, windowsHide: true },
     );
-    return;
-  } catch {
-    /* fall through to tar */
-  }
-  try {
-    execFileSync('tar', ['-xf', zip, '-C', out], { stdio: 'ignore', timeout: 180000 });
     return;
   } catch {
     throw fail('EXTRACT_FAILED', 'the archive could not be unpacked');
