@@ -32,7 +32,26 @@
       accent: 'rose',
       cover: 'assets/games/code-clash/cover.jpg',
       sort: 5,
-      plan: ['Five islands, one enemy each', 'Fill the missing line', 'Right answers strike, wrong ones hurt'],
+      plan: [
+        'Five islands, one enemy each',
+        'Fill the missing line',
+        'Right answers strike, wrong ones hurt',
+      ],
+    },
+    {
+      slug: 'signal-maze',
+      title: 'Signal Maze',
+      kind: 'logic',
+      status: 'live',
+      module: 'signal',
+      accent: 'logic',
+      cover: 'assets/games/signal-maze/cover.jpg',
+      sort: 6,
+      plan: [
+        'Gates, memory, delays and splitters',
+        'Hidden test sequences, not just the sample',
+        'A sandbox for counters and locks',
+      ],
     },
     {
       slug: 'word-garden',

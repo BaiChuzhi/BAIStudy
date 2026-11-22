@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
       'dictation',
       'contrast',
     ];
-    check('kernel registers 28 modules', reg.ids.length === 28 && !reg.dup, reg.ids.join(','));
+    check('kernel registers 29 modules', reg.ids.length === 29 && !reg.dup, reg.ids.join(','));
     check(
       'registry ids match the contract',
       expectIds.every((id) => reg.ids.includes(id)),
@@ -362,6 +362,21 @@ app.whenReady().then(async () => {
       hall.cards === 6 && hall.active === 'hall',
       JSON.stringify(hall),
     );
+    const hallArt = await read(`(function () {
+      var cards = Array.prototype.slice.call(document.querySelectorAll('#lb-grid [data-card]'));
+      return {
+        withArt: cards.filter(function (c) { return !!c.querySelector('.lb-card__art'); }).length,
+        loaded: cards.every(function (c) {
+          var img = c.querySelector('.lb-card__art');
+          return img && img.complete && img.naturalWidth > 0;
+        }),
+      };
+    })()`);
+    check(
+      'every door carries a painted cover, and all six decode',
+      hallArt.withArt === 6 && hallArt.loaded,
+      JSON.stringify(hallArt),
+    );
     await shot('mod-04-lobby-hall');
 
     await act(`document.querySelector('.lb-railbtn[data-section="games"]').click()`);
@@ -377,13 +392,13 @@ app.whenReady().then(async () => {
     })`);
     check(
       'the library lists every game',
-      lib.section === 'games' && lib.cards === 9,
+      lib.section === 'games' && lib.cards === 10,
       JSON.stringify(lib),
     );
     check('three cabinets are still placeholders', lib.planned === 3, JSON.stringify(lib));
     // Three placeholders plus Word Garden, which now has a painted cover of
     // its own — an unloaded image would report naturalWidth 0.
-    check('every cover that exists loads', lib.photos === 5, JSON.stringify(lib));
+    check('every cover that exists loads', lib.photos === 6, JSON.stringify(lib));
     await shot('mod-04b-lobby-games');
 
     // one finished run, recorded through the same path the games use
@@ -399,7 +414,7 @@ app.whenReady().then(async () => {
     })`);
     check(
       'the ranking offers every game and its empty state',
-      rank.section === 'ranking' && rank.chips === 10 && rank.empty,
+      rank.section === 'ranking' && rank.chips === 11 && rank.empty,
       JSON.stringify(rank),
     );
 
@@ -769,6 +784,144 @@ app.whenReady().then(async () => {
       JSON.stringify(clashBoss),
     );
     await shot('mod-06d-clash-boss');
+
+    /* --------------------------- 3e. signal maze ------------------------- */
+
+    await act(
+      `window.Store.data.signal = { stars: {}, unlocked: 1, introSeen: false };
+       window.Store.save(); App.go('signal')`,
+    );
+    await wait(1100);
+    const mazeFilm = await read(`(function () {
+      var v = document.querySelector('.sg-film__video');
+      return {
+        video: !!v,
+        src: v ? v.querySelector('source').getAttribute('src') : '',
+        poster: v ? v.getAttribute('poster') : '',
+        skip: !!document.querySelector('[data-skip]'),
+        start: !!document.querySelector('[data-start]'),
+      };
+    })()`);
+    check(
+      'first entry to signal maze plays the intro film',
+      mazeFilm.video &&
+        /intro\/signal-maze-intro\.mp4$/.test(mazeFilm.src) &&
+        /intro\/poster\.jpg$/.test(mazeFilm.poster) &&
+        mazeFilm.skip &&
+        mazeFilm.start,
+      JSON.stringify(mazeFilm),
+    );
+    await shot('mod-07a-signal-intro');
+
+    await act(`document.querySelector('[data-skip]').click()`);
+    await wait(700);
+    check(
+      'skipping the film is remembered',
+      (await read(`window.Store.data.signal.introSeen`)) === true &&
+        (await read(`document.querySelectorAll('[data-level]').length`)) === 12,
+    );
+
+    const maze = await read(`({
+      levels: document.querySelectorAll('[data-level]').length,
+      sandbox: !!document.querySelector('[data-sandbox]'),
+      chapters: document.querySelectorAll('.sg-chapter').length,
+      replay: !!document.querySelector('[data-film]'),
+    })`);
+    check(
+      'signal maze opens with 12 levels, 4 chapters, a sandbox and a replay pill',
+      maze.levels === 12 && maze.chapters === 4 && maze.sandbox && maze.replay,
+      JSON.stringify(maze),
+    );
+
+    await act(`document.querySelector('[data-level="m1"]').click()`);
+    await wait(600);
+    const mazeStraight = await read(`({
+      tools: document.querySelectorAll('.sg-tool').length,
+      cells: document.querySelectorAll('.sg-cell').length,
+      empty: (document.querySelector('.sg-empty') || {}).textContent || '',
+    })`);
+    check(
+      'the first level is wiring only, with no parts',
+      mazeStraight.tools === 0 && mazeStraight.cells === 54 && mazeStraight.empty.length > 0,
+      JSON.stringify(mazeStraight),
+    );
+
+    await act(`(function () {
+      document.querySelector('[data-port="a:0:out"]').click();
+      document.querySelector('[data-port="out1:0:in"]').click();
+    })()`);
+    await wait(300);
+    check(
+      'a wire can be drawn between two ports',
+      (await read(`document.querySelectorAll('.sg-wire:not(.is-preview)').length`)) === 1,
+    );
+    await act(`document.querySelector('[data-action="submit"]').click()`);
+    await wait(600);
+    const mazeFirst = await read(`({
+      stars: window.Store.data.signal.stars.m1 || 0,
+      unlocked: window.Store.data.signal.unlocked,
+      text: (document.querySelector('.sg-result__text') || {}).textContent || '',
+    })`);
+    check(
+      'the first level passes its seven cases and unlocks the next',
+      mazeFirst.stars === 3 && mazeFirst.unlocked === 2 && /7/.test(mazeFirst.text),
+      JSON.stringify(mazeFirst),
+    );
+
+    await act(`document.querySelector('[data-action="back"]').click()`);
+    await wait(500);
+    await act(`document.querySelector('[data-level="m2"]').click()`);
+    await wait(500);
+    await act(`(function () {
+      document.querySelector('.sg-tool[data-type="not"]').click();
+      document.querySelector('[data-cx="4"][data-cy="2"]').click();
+    })()`);
+    await wait(300);
+    const notId = await read(`document.querySelector('.sg-part').dataset.id`);
+    await act(`(function () {
+      document.querySelector('[data-port="a:0:out"]').click();
+      document.querySelector('[data-port="${notId}:0:in"]').click();
+      document.querySelector('[data-port="${notId}:0:out"]').click();
+      document.querySelector('[data-port="out1:0:in"]').click();
+    })()`);
+    await wait(300);
+    const wired = await read(`({
+      wires: document.querySelectorAll('.sg-wire:not(.is-preview)').length,
+      cost: (document.querySelector('[data-chip-cost]') || {}).textContent || '',
+    })`);
+    check(
+      'placing a NOT and wiring both ends costs one',
+      wired.wires === 2 && /1/.test(wired.cost),
+      JSON.stringify(wired),
+    );
+
+    await act(`document.querySelector('[data-action="submit"]').click()`);
+    await wait(600);
+    const mazeNot = await read(`({
+      stars: window.Store.data.signal.stars.m2 || 0,
+      unlocked: window.Store.data.signal.unlocked,
+    })`);
+    check(
+      'a correct build passes the hidden cases too, not just the sample',
+      mazeNot.stars === 3 && mazeNot.unlocked === 3,
+      JSON.stringify(mazeNot),
+    );
+    await shot('mod-07-signal');
+
+    await act(`document.querySelector('[data-action="back"]').click()`);
+    await wait(500);
+    await act(`document.querySelector('[data-sandbox]').click()`);
+    await wait(600);
+    const sandbox = await read(`({
+      tools: document.querySelectorAll('.sg-tool').length,
+      inputs: document.querySelectorAll('[data-wave-input]').length,
+      budget: (document.querySelector('[data-chip-cost]') || {}).textContent || '',
+    })`);
+    check(
+      'the sandbox offers every part and editable input waveforms',
+      sandbox.tools === 7 && sandbox.inputs > 0 && !/\/\s*$/.test(sandbox.budget),
+      JSON.stringify(sandbox),
+    );
 
     /* ----------------------------- 4. micro ----------------------------- */
 

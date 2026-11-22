@@ -200,6 +200,12 @@
        */
       battle: { hero: '', stars: {}, unlock: 'w1-1', introSeen: false },
       /**
+       * Signal Maze progress: best stars per level, how many levels are open
+       * (1-based count, so a fresh profile can play level 1) and whether the
+       * intro film has been shown.
+       */
+      signal: { stars: {}, unlocked: 1, introSeen: false },
+      /**
        * The cat. `decayAt` is the anchor for the "you stopped feeding me"
        * penalty, so opening the page repeatedly cannot charge twice.
        */
