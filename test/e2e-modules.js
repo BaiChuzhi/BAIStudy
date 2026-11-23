@@ -196,6 +196,40 @@ app.whenReady().then(async () => {
       nav.badgeVisible && nav.badge === '99+',
       'badge=' + nav.badge,
     );
+
+    // The home page is supposed to sell the product with real figures, so the
+    // check compares its shelf against the same registries the modules read —
+    // a hard-coded number would drift the first time content is added.
+    const home = await read(`(function () {
+      var shelf = Array.prototype.map.call(document.querySelectorAll('.shelf-card__num'), function (n) {
+        return Number(n.textContent);
+      });
+      return {
+        nextCards: document.querySelectorAll('.next-card').length,
+        shelfCards: document.querySelectorAll('.shelf-card').length,
+        stats: document.querySelectorAll('.stat').length,
+        shelf: shelf,
+        courses: (window.CourseData && window.CourseData.courses.length) || 0,
+        games: ((window.LobbyGames && window.LobbyGames.GAMES) || []).filter(function (g) {
+          return g.status === 'live';
+        }).length,
+        quiz: (window.CodeQuiz && window.CodeQuiz.questions.length) || 0,
+        abilities: (window.Catalog && window.Catalog.entries.length) || 0,
+      };
+    })()`);
+    check(
+      'home offers three next steps, four stats and four shelf plates',
+      home.nextCards === 3 && home.stats === 4 && home.shelfCards === 4,
+      JSON.stringify(home),
+    );
+    check(
+      'the shelf counts match the registries, not a typed-in number',
+      home.shelf[0] === home.courses &&
+        home.shelf[1] === home.games &&
+        home.shelf[2] === home.quiz &&
+        home.shelf[3] === home.abilities,
+      JSON.stringify(home),
+    );
     await shot('mod-01-home');
 
     /* -------------------------- 2b. card library ------------------------- */

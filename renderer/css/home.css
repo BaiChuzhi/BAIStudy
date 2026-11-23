@@ -1,0 +1,262 @@
+/* Home — the two rows that carry the product: what to do next, what is inside.
+   The hero and stat cards stay in app.css; this file adds the blocks that make
+   the page show its content instead of describing it. */
+
+/* Three actions need a little more room than the two-button hero had; the
+   plate gives it up without shrinking to a thumbnail. */
+.hero {
+  grid-template-columns: 1.16fr 0.84fr;
+}
+
+/* The fourth number (stages cleared) needs a column the old grid did not have. */
+.stat-row--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.hero__scale {
+  margin-top: -2px;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+
+.section-note {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* ---- next: three things that are actually waiting for you --------------- */
+
+.next-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.next-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px 13px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition:
+    transform 0.18s var(--ease),
+    border-color 0.18s var(--ease),
+    box-shadow 0.22s var(--ease);
+}
+
+.next-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--sage);
+  box-shadow: 0 12px 26px rgba(32, 40, 34, 0.09);
+}
+
+.next-card__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sage-deep);
+}
+
+.next-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.next-card__meta {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.next-card__bar {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.next-card__fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--sage-deep);
+  transition: width 0.4s var(--ease);
+}
+
+/* ---- shelf: four plates of real content --------------------------------- */
+
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.shelf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 15px 13px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition:
+    transform 0.18s var(--ease),
+    border-color 0.18s var(--ease),
+    box-shadow 0.22s var(--ease);
+}
+
+.shelf-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--sage);
+  box-shadow: 0 12px 26px rgba(32, 40, 34, 0.09);
+}
+
+.shelf-card:hover .shelf-card__go {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.shelf-card__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.shelf-card__ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 2px;
+  border-radius: 9px;
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+}
+
+.shelf-card__num {
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-card__unit {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.shelf-card__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.shelf-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.shelf-row b {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-row__tag {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.shelf-row--game img {
+  width: 38px;
+  height: 24px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.shelf-row--more {
+  justify-content: flex-end;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.shelf-card__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--sage-deep);
+}
+
+/* ---- dark theme --------------------------------------------------------- */
+
+[data-theme='dark'] .shelf-card__ic {
+  color: #cfe0c9;
+  background: rgba(122, 154, 120, 0.18);
+}
+
+[data-theme='dark'] .next-card:hover,
+[data-theme='dark'] .shelf-card:hover {
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4);
+}
+
+/* ---- narrow windows ----------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .next-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stat-row--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .shelf {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
