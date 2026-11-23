@@ -1085,8 +1085,24 @@ app.whenReady().then(async () => {
     await act(`Prefs.setAp('theme', 'light')`);
     await wait(450);
 
+    // The prompt and its option buttons render in one pass, but the previous
+    // card stays on screen for a beat after "next". A fixed 160 ms sleep was
+    // long enough on a warm machine and not on the CI runner, where the read
+    // saw the old prompt beside the new options and reported the right word as
+    // missing. Wait for the prompt to actually change instead.
     const learned = [];
+    let prevPrompt = '';
     for (let i = 0; i < 5; i++) {
+      if (i > 0) {
+        await waitFor(
+          `(function () {
+             var p = document.querySelector('.mcb-prompt');
+             return !!p && p.textContent.trim() !== ${JSON.stringify(prevPrompt)};
+           })()`,
+          4000,
+          'micro question ' + (i + 1) + ' renders',
+        );
+      }
       const picked = await read(`(function(){
         var prompt = document.querySelector('.mcb-prompt').textContent.trim();
         var pool = window.Quiz.poolFrom(window.Store.data.decks);
@@ -1094,7 +1110,7 @@ app.whenReady().then(async () => {
         var buttons = Array.prototype.slice.call(document.querySelectorAll('.mcb-option'));
         var index = buttons.findIndex(function (b) { return !!card && b.textContent.indexOf(card.front) >= 0; });
         if (index >= 0) buttons[index].click();
-        return { index: index, word: card && card.front };
+        return { index: index, word: card && card.front, prompt: prompt };
       })()`);
       check(
         'recognition ' + (i + 1) + ' offers the right word',
@@ -1102,27 +1118,39 @@ app.whenReady().then(async () => {
         JSON.stringify(picked),
       );
       learned.push(picked.word);
-      await wait(160);
+      prevPrompt = picked.prompt;
       await act(`document.getElementById('mcb-next').click()`);
-      await wait(160);
     }
+    await waitFor(`!!document.getElementById('mcb-answer')`, 6000, 'spelling takes over');
     check('choosing hands over to spelling', await read(`!!document.getElementById('mcb-answer')`));
 
     for (let i = 0; i < 5; i++) {
+      if (i > 0) {
+        // Same race, one screen later: the answer box is still filled with the
+        // previous word until the next card mounts.
+        await waitFor(
+          `(function () {
+             var el = document.getElementById('mcb-answer');
+             return !!el && el.value === '';
+           })()`,
+          4000,
+          'spelling card ' + (i + 1) + ' renders',
+        );
+      }
       await act(`(function(){
         var el = document.getElementById('mcb-answer');
         el.value = ${JSON.stringify(learned[i] || '')};
         el.dispatchEvent(new Event('input', { bubbles: true }));
         document.getElementById('mcb-form').requestSubmit();
       })()`);
-      await wait(180);
-      check(
-        'spelling ' + (i + 1) + ' is accepted',
-        await read(`!!document.querySelector('.mcb-feedback.is-right')`),
+      const accepted = await waitFor(
+        `!!document.querySelector('.mcb-feedback.is-right')`,
+        4000,
+        'spelling ' + (i + 1) + ' accepted',
       );
+      check('spelling ' + (i + 1) + ' is accepted', accepted);
       if (i === 0) await shot('mod-05c-micro-spell');
       await act(`document.getElementById('mcb-next').click()`);
-      await wait(180);
     }
 
     const report = await read(`({
