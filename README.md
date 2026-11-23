@@ -1,74 +1,162 @@
 # BAIStudy
 
-> 一株会发光的幼苗。简单学习，快乐学习。
+<div align="center">
 
-一款 ins 风极简、贴合 Windows 11 视觉规范的桌面学习应用。**27 项学习能力**共享一个模块化内核：
-今天能用的直接跑，没做的以「规划中 + 路线图」的形式显式占位，并标明属于哪个阶段、下一步做什么。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-light.png" />
+  <img src="assets/brand/png/lockup.png" width="360" alt="BAIStudy" />
+</picture>
 
-- 界面全量中英双语，**默认英文**，设置页切换并长期保留
-- 数据默认只存在本地：无账号、无强制联网；可选接入自己的 MySQL 做镜像备份（设置 → 数据）
-- **16 项可用 · 3 项内测 · 8 项规划**；25 个功能模块
-- 本轮回归：`e2e-modules` **32/32**、`e2e-programs` **74/74**、领域层单测 **110/110**；视觉规则、改动文件 ESLint / Prettier 检查通过，桌面测试 0 console error
+**一株会发光的幼苗。简单学习，快乐学习。**
 
-安装位置：`D:\BAIStudy`
+27 项学习能力跑在同一个模块化内核上：12 门课 206 章、5,028 张记忆卡片、
+90 道代码题、两款自己写的游戏。全部离线，无账号。
 
-![品牌](assets/brand/png/lockup.png)
+<img alt="Electron 33" src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" />
+<img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white" />
+<img alt="Node 20.19+" src="https://img.shields.io/badge/Node-20.19%2B-339933?logo=nodedotjs&logoColor=white" />
+<img alt="MIT" src="https://img.shields.io/badge/license-MIT-9a7b4f" />
+<img alt="offline first" src="https://img.shields.io/badge/data-local%20only-6d8b74" />
 
----
+<a href="#快速开始">快速开始</a> ·
+<a href="#里面有什么">里面有什么</a> ·
+<a href="#架构">架构</a> ·
+<a href="#测试">测试</a> ·
+<a href="#路线图">路线图</a> ·
+<a href="CHANGELOG.md">更新日志</a>
 
-## 一键启动
+</div>
 
-| 入口 | 说明 |
-| --- | --- |
-| **桌面「BAIStudy」快捷方式** | 双击即启动，带应用图标（开始菜单里也有一个） |
-| `D:\BAIStudy\Start BAIStudy.bat` | 双击启动；找不到运行时会自动执行一次 `npm install` |
-| `D:\BAIStudy\Start BAIStudy (debug).bat` | 带控制台，启动失败时用这个看报错 |
+![首页：四个数字、三张「接下来」、四块「这里有什么」](docs/screenshots/home.jpg)
 
-启动器做三件事：切到应用目录、清掉 `ELECTRON_RUN_AS_NODE`（某些 IDE 会注入，会让 Electron 变成纯 Node 而启动失败）、
-用 `node_modules\electron\dist\electron.exe` 直接拉起应用。**单实例**：重复双击只会把已打开的窗口提到前台。
+## 它是什么
 
-> 两个 `.bat` 都用 `%~dp0` 定位自身，**项目搬到任意目录都不用改脚本**（当前在 `D:\BAIStudy`，原 `D:\Astudy` 已废弃）；
-> 但桌面与开始菜单里的快捷方式存的是绝对路径，目录一搬就要右键 → 属性 → 目标 重指一次。
+不是又一个刷题 App，而是把「学一件事」拆成 27 种做法：卡片与间隔重复、微学习、内置长课、
+代码对战、逻辑电路、情境对话、听写、播客、训练营、微证书……它们共享同一份学习数据——
+今天在卡片里记住的词，明天会出现在微学习和游戏里。
 
-> 因为单实例只做「提到前台」而不重新加载，**改完代码要先关掉旧窗口再双击**，
-> 否则看到的还是上次那份渲染结果。命令行参数会原样透传，方便挂调试器：
->
-> ```bash
-> "Start BAIStudy.bat" --remote-debugging-port=9222
-> ```
+三条刻意不做的事：
+
+- **不联网也能用。** 没有账号、不强制登录，进度只写在本机；想多设备就接自己的 MySQL 做镜像。
+- **不假装有进度。** 没开始的关卡写「还没开始 · 先去选角色」，而不是画一条 0% 的进度条。
+- **不写死数字。** 首页和游戏大厅的每个计数都从内容里数出来，端到端测试逐项比对，
+  哪个数字是手敲的，测试立刻红。
+
+## 界面
+
+|  |  |
+| :--: | :--: |
+| <img src="docs/screenshots/lobby.jpg" width="440" /> | <img src="docs/screenshots/battle-map.jpg" width="440" /> |
+| **游戏大厅**：六张卡把散落的练习收进一屏，卡面数字直接读真实进度 | **一行之差**：五座岛二十关，补全缺少的那一行代码，答错扣血 |
+| <img src="docs/screenshots/signal-board.jpg" width="440" /> | <img src="docs/screenshots/courses.jpg" width="440" /> |
+| **信号迷宫**：用门电路、延迟、分线器把输入波形变成目标波形，错了会告诉你是第几拍 | **课程库**：数据结构、计组、操作系统、网络、Python、Java，各 5–46 章 |
+| <img src="docs/screenshots/hub.jpg" width="440" /> | <img src="docs/screenshots/micro-card.jpg" width="440" /> |
+| **学习中心**：27 项能力，可用／内测／规划中一目了然 | **微学习**：3／5／10 分钟一组词，记 → 选 → 拼，学过的下组不再重复 |
+
+<sub>截图由 `node tools/shoot-readme.js` 现拍：真 Electron、1440×900、浅色主题、中文界面，
+按内容高度自动裁到最后一个完整元素，再压成 JPG（8 张共 1.1 MB）。</sub>
+
+## 里面有什么
+
+| 内容 | 规模 | 数据在哪 |
+| --- | --- | --- |
+| 课程 | **12 门**（6 个主题各中英两版）· 206 章 · 约 274 学时 | `content/courses/` |
+| 记忆卡片 | **5,028 张**，自带遗忘曲线调度 | `domain/srs.js` |
+| 代码题 | **90 道**补全题，5 座岛 20 关，满分 60 星 | `content/code-quiz.js` |
+| 逻辑电路 | **12 关**四章 + 沙盒，**84 组**隐藏用例 | `content/signal-levels.js` |
+| 游戏化练习 | **10 款**：6 款可玩、1 款内测、3 款规划 | `content/games.js` |
+| 能力 | **27 项**：16 可用、3 内测、8 规划 | `catalog.js` |
+| 代码 | **29 个模块**，全部登记在同一个注册表里 | `core/kernel.js` |
+
+## 快速开始
 
 ```bash
-cd /d D:\BAIStudy
-unset ELECTRON_RUN_AS_NODE   # Git Bash；CMD 里用 set ELECTRON_RUN_AS_NODE=
+git clone https://github.com/BaiChuzhi/BAIStudy.git
+cd BAIStudy
+npm install
 npm start
 ```
 
-> 视频演示课要用 ffmpeg 现场合成 MP4。先跑一次 `npm run fetch:ffmpeg`，它会把
-> `ffmpeg.exe / ffprobe.exe` 取到 `tools/ffmpeg/`（约 100 MB，已被 `.gitignore` 排除）。
-> 不取也能启动：那一页会显示「缺少 ffmpeg」并把命令写在旁边；系统里装了 ffmpeg
-> （在 `PATH` 上）同样会被找到，`BAI_FFMPEG` 环境变量可以指定任意路径。
+需要 **Node 20.19+** 与 Windows 10/11（窗口效果、锁机用的都是系统接口）。
+唯一的运行时依赖是 `mysql2`——只有开启 MySQL 镜像时才会用到，其余全是原生 JS。
+
+视频演示课要用 ffmpeg 现场合成 MP4，可选：
+
+```bash
+npm run fetch:ffmpeg   # 取一份静态 ffmpeg 到 tools/ffmpeg/（约 100 MB，不入库）
+```
+
+不装也能启动：那一页会显示「缺少 ffmpeg」并给出命令；系统 PATH 上有 ffmpeg 同样会被找到，
+`BAI_FFMPEG` 可以指定任意路径。
+
+仓库里还带两个 Windows 启动器：`Start BAIStudy.bat`（找不到运行时会自动 `npm install`）
+与 `Start BAIStudy (debug).bat`（保留控制台看报错）。两者都用 `%~dp0` 定位自身，搬到别的目录不用改。
+
+> 单实例：重复双击只把已打开的窗口提到前台。因此**改完代码要先关掉旧窗口再启动**，
+> 否则看到的还是上次那份渲染结果。
+
+## 架构
+
+```
+main.js  preload.js            主进程：窗口、文件、锁机、ffmpeg、可选 MySQL
+renderer/js/core               内核：模块注册表、路由、i18n、主题、图标
+renderer/js/domain             纯逻辑：存档、调度、电路仿真、游戏规则、课程
+renderer/js/content            内容：课程、题库、关卡、游戏清单
+renderer/js/modules/<name>     每个能力一个模块：自己 mount、自己 unmount
+```
+
+- **模块只通过 `window.Luma.define({...})` 登记**，没有中心路由文件也就没有「改了这里忘了那里」。
+- **`domain/` 不碰 DOM**，所以调度、仿真、计分都能用 `node --test` 直接跑（150 条）。
+- **内容与逻辑分离**：加一关只改 `content/`，题型由 `domain/` 提供。
+- **中英双语是同一份内容的两个版本**，语言过滤在渲染前完成，不是运行时翻译。
+
+细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 与 [docs/decisions/](docs/decisions/)。
+
+## 测试
+
+```bash
+npm run test        # 门禁 + 单测 + 题库 + 关卡 + 端到端，一条命令全跑
+npm run test:e2e    # 只跑真 Electron 的十个套件
+```
+
+| 命令 | 覆盖什么 | 现状 |
+| --- | --- | --- |
+| `test:guard` | 视觉规则：不用 emoji 当图标、图标用量、颜色变量 | OK |
+| `test:unit` | `domain/` 的纯逻辑 | 150 条 |
+| `test:quiz` | 题库里每段代码真跑一遍 | 74 段 Python |
+| `test:levels` | 12 关 × 参考解法 × 84 个用例，另验坏电路确实会失败 | 84/84 |
+| `test:e2e` | 真 Electron，十个套件 | 10/10 · 453 条 |
+
+端到端套件会各起一个临时 profile，跑完核对共享存档没被动过；截图落在 `test/shots/`（不入库）。
+具体怎么写的见 [docs/TESTING.md](docs/TESTING.md)。
+
+## 路线图
+
+8 项在规划中，每一张能力卡上都写着它缺什么：
+
+- **沉浸式学习（VR/AR/XR）** —— 词语长在房间里的 AR 花园，与 VR 记忆宫殿
+- **MOOC** —— 聚合公开课，把知识点自动拆成复习卡片
+- **探究式学习** —— 提问 → 检索 → 验证 → 沉淀为卡片
+- **社群驱动学习** —— 小组共学、互相出题、打卡排行（需要账号体系）
+- **导师制 / 辅导** —— 把学习档案交给导师或 AI 导师
+- **终身成长型学习** —— 跨年度的成长档案，看知识如何复利
+- **非正式学习** —— 随手记的笔记与心情，悄悄变成学习素材
+- **云端学校** —— 人人可建校、可上学的学习生态
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 内核、模块边界、数据流 |
+| [docs/TESTING.md](docs/TESTING.md) | 五个门禁、套件隔离、怎么加一条断言 |
+| [docs/BRAND.md](docs/BRAND.md) | 命名、颜色、字体与图标规则 |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 打包、安装包、MySQL 部署 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 提交前要跑的检查与约定 |
+| [CHANGELOG.md](CHANGELOG.md) | 每一轮做了什么、踩了什么坑 |
 
 ---
 
-## 现在就能用的（第一阶段）
-
-| 能力 | 状态 | 入口 |
-| --- | --- | --- |
-| 学习卡片 + 间隔重复 | 可用 | Study |
-| **微学习 / 短格式学习** | 可用 | Micro：3 分钟 5 词 / 5 分钟 8 词 / 10 分钟 15 词，记 → 选 → 拼，学过的词可回看 |
-| **碎片化学习** | 可用 | Micro（同一引擎，抽中的词下一组不再重复，已学词可搜索回看） |
-| **游戏化学习** | 可用 | 游戏大厅 → 一行之差（代码对战）、信号迷宫（逻辑电路） |
-| **内置课程库** | 可用 | Courses：四门 CS 基础 + Python / Java 长课（各 10 万字） |
-| 锁机专注 | 可用 | Focus：1–240 分钟，可暂停其它播放 |
-| **AI 学伴** | 内测 | Companion：由真实学习数据生成今日计划 |
-| **按需学习** | 内测 | Companion：想到什么就检索什么，答案带出处卡片 |
-
-学伴目前是**规则版**（`Beta · local edition`），不假装是大模型；真对话辅导在路线图里。
-
-侧边栏还有一个**游戏大厅**（`lobby`）：把散落在各处的练习收进一屏六张卡，卡面数字直接读真实学习数据，详见下文。
-
-从**学习中心**进入任意能力模块时，左侧栏会**自动收起**，把整幅宽度让给内容（顶部只剩一个小箭头），
-点箭头可以随时拉回来；回到 Hub、首页这类导航页时又会自动展开——导航页需要它，练习页不需要。
+**下面按能力逐章展开**——从首页到游戏大厅，每一处都写了为什么这么做、以及当时踩到的坑。
 
 ## 首页（Home）
 
@@ -505,7 +593,7 @@ MySQL 里那份是**镜像**，由 `npm run seed:courses` 写入，供查询/导
 | 分区 | 做什么 | 数据从哪来 |
 | --- | --- | --- |
 | **大厅 Hall** | 六张金框卡 + 今日数据 + 「开始学习」 | `Store`（本地存档） |
-| **游戏库 Library** | 8 款游戏：5 款可玩、1 款内测、3 款占位（每张带封面、计划清单、最高分与次数） | `games:catalog` → `bai_games` + `bai_game_scores` |
+| **游戏库 Library** | 10 款游戏：6 款可玩、1 款内测、3 款占位（每张带封面、计划清单、最高分与次数） | `games:catalog` → `bai_games` + `bai_game_scores` |
 | **排行榜 Ranking** | 每款游戏的玩家最好成绩，可按游戏筛选 | `games:ranking` → `GROUP BY player` |
 | **战绩 Records** | 最近 30 局：游戏、分数、对错数、时间 | `games:recent` → 记分表；连不上时用本地镜像 |
 | **设置 Settings** | 榜上显示的名字、声音、动效、数据库状态与「打开完整设置」 | `Store` + `Prefs` + `db-config` |
@@ -589,6 +677,8 @@ MySQL 里那份是**镜像**，由 `npm run seed:courses` 写入，供查询/导
 
 不是写代码，而是用逻辑门、记忆、延迟器和分线器搭一台「信号处理机」：把输入波形变成目标波形。
 一章一个概念，最后用「修一台坏掉的半加器」把调试也变成关卡。
+
+![十二关四章，外加一个沙盒](docs/screenshots/signal-select.jpg)
 
 | 环节 | 规则 |
 | --- | --- |
@@ -835,18 +925,18 @@ unset ELECTRON_RUN_AS_NODE
 
 # 门禁（不启动 Electron，秒级）
 npm run test:guard      # 视觉/图标等硬规则
-npm run test:unit       # 领域层单测（node:test）— 137 条
+npm run test:unit       # 领域层单测（node:test）— 150 条
 npm run test:contract   # 存储层契约：主进程 + 渲染层 — 112 条
 
 # 端到端（真 Electron）
 npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
 npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 77 条
 npm run test:banner     # 存档告警横幅 — 15 条
-npm run test:modules    # 内核/开屏/导航/卡片库/Hub/大厅/宠物/双语 — 95 条
+npm run test:modules    # 内核/开屏/导航/首页/卡片库/Hub/大厅/宠物/双语 — 121 条
 npm run test:programs   # 第二阶段九项 + 四场景完整流程与异常交互 — 74 条
-npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 31 条
+npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 32 条
 npm run test:modes      # 五种新学习方式全流程（含真实视频渲染）— 66 条
-npm run test:game       # 词语花园全流程 — 36 条
+npm run test:game       # 词语花园全流程 — 40 条
 npm run test:focus      # 真实锁机流程 — 14 条
 npm run test:features   # 自定义背景 / 媒体暂停 / 自由时长 — 14 条
 npm run test:ui         # 逐页截图 + console 错误汇总
@@ -858,8 +948,8 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
-Scenario practice、微学习与卡片库本轮回归：**modules 95/95、programs 74/74、modes 66/66、unit 137/137**，
-两套桌面端测试均使用隔离的临时用户目录，console error 为 0；视觉规则与改动文件的 ESLint / Prettier 检查通过。
+本轮回归：`test:e2e` **10/10 套件、453 条断言**，`test:unit` **150**，`test:quiz` **74 段**，
+`test:levels` **84 个用例**，`test:guard` OK；每个套件都用隔离的临时用户目录，console error 为 0。
 Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口、空提交、错答、跳过、严格 / 宽松拼写、
 输入法组合状态、重复按键、语言切换保留草稿、再次练习、路由卸载、一次记录与匹配卡片的 SRS 更新。
 微学习覆盖 3/5/10 分钟的词量、卡组限定抽词、三张时长背景加载与切换、记忆 → 选词 → 拼写完整流程、
@@ -872,16 +962,16 @@ Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口�
 以及中英文案。
 听写覆盖三个阶段的照片带（设置页耳机、练习页音箱、结束页笔记本）、波形与输入框位置、
 逐字比对的三种结果与结束统计；导航覆盖「Hub 卡片进入模块 → 侧栏收起 → 箭头拉回 → 回导航页展开」。
-大厅覆盖五栏切换、8 款游戏（含 3 款占位封面加载）、排行榜空态与筛选、**一次真实记录落到战绩列表**、
+大厅覆盖五栏切换、10 款游戏（含 3 款占位封面加载）、排行榜空态与筛选、**一次真实记录落到战绩列表**、
 设置项写回存档，以及退出按钮回到导航。
 宠物覆盖「两短一长的任务板 / 视频真的挂上并解码 / 空食物柜禁用喂食 / 每个任务的跳转落到对应模块 /
 背包四格与领取后的数量 / 完成听写后领取猫粮 / 喂食扣食物并加两点好感 / 一天不喂掉六点」；个性化覆盖「设置里嵌的是同一份面板」与导航换人。
 
-本轮完整 `test:e2e` 实测 **10/10 套件通过**：contract 112/112、storage 77/77、banner 15/15、
-modules 95/95、programs 74/74、studio 32/32、modes 66/66、game 36/36、focus 14/14、
-features 14/14、unit 137/137；每个套件的共享 profile 守护均为 `isolated=true`。
-`ui` 截图套件也通过；测试环境没有注册 MySQL 面板的 IPC，因此会打印既有的
-`db:status` console error，不影响该套件结果。
+本轮完整 `test:e2e` 实测 **10/10 套件通过、453 条断言**：modules 121/121、storage 77/77、
+programs 74/74、modes 66/66、game 40/40、studio 32/32、banner 15/15、features 14/14、
+focus 14/14，`ui` 截图套件通过；每个套件的共享 profile 守护均为 `isolated=true`。
+存储契约另跑 `npm run test:contract` — 112 条。测试环境没有注册 MySQL 面板的 IPC，
+因此会打印既有的 `db:status` console error，不影响套件结果。
 
 ---
 
