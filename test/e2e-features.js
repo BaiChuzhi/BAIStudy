@@ -12,6 +12,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { app } = require('electron');
+const { storePath: waitStorePath } = require('./helpers/store-path');
 
 /* ------------------------------------------------------------------ */
 /* Test isolation — see the note in e2e-focus.js. The redirect has to   */
@@ -59,14 +60,7 @@ app
     };
 
     /* ---- 1. isolation: this run must not touch the shared profile ---- */
-    // `Store.path` is filled by the first `store.load()` round-trip, so it is
-    // empty until that resolves. A fixed sleep raced it on a slow runner (the
-    // read came back ""), which made the isolation check meaningless there.
-    let storePath = await js('window.Store.path');
-    for (let i = 0; i < 60 && !storePath; i += 1) {
-      await wait(100);
-      storePath = await js('window.Store.path');
-    }
+    const storePath = await waitStorePath(js);
     const expectedPath = path.join(USER_DATA, 'luma-data.json');
     check(
       'store path is redirected into the throw-away profile',

@@ -26,6 +26,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { app } = require('electron');
+const { storePath: waitStorePath } = require('./helpers/store-path');
 
 // the real dictionary, so the copy can be checked against it
 const { storeMessages } = require('./unit/helpers/i18n-dict.js');
@@ -198,7 +199,7 @@ app
 
     /* --------------------------- 7. isolation ---------------------------- */
 
-    const storePath = await js('window.Store.path');
+    const storePath = await waitStorePath(js);
     check(
       'the store path is redirected into the throw-away profile',
       storePath === path.join(USER_DATA, 'luma-data.json'),

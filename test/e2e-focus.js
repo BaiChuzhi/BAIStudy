@@ -11,6 +11,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { app } = require('electron');
+const { storePath: waitStorePath } = require('./helpers/store-path');
 
 /* ------------------------------------------------------------------ */
 /* Test isolation                                                      */
@@ -60,7 +61,7 @@ app
     const js = (code) => win.webContents.executeJavaScript(code);
 
     /* ---- 1. isolation: the store must live in the throw-away profile ---- */
-    const storePath = await js('window.Store.path');
+    const storePath = await waitStorePath(js);
     const expectedPath = path.join(USER_DATA, 'luma-data.json');
     check(
       'store path is redirected into the throw-away profile',
