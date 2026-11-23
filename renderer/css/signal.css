@@ -147,8 +147,13 @@
   color: var(--line-strong, var(--line));
 }
 
-.sg-star.is-on {
-  color: var(--sand-deep);
+/* The glyph is a closed path drawn with fill="none", so tinting the stroke
+   alone left an earned star looking exactly like an empty one — the level list
+   said "21 / 36" above twelve rows of identical outlines. Filling the shape is
+   what makes a cleared level readable at a glance. */
+.sg-star.is-on svg {
+  fill: var(--sand-deep);
+  stroke: var(--sand-deep);
 }
 
 .sg-sandbox {
