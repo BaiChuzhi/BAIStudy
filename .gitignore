@@ -14,6 +14,8 @@ build/
 test/shots/
 # Screenshots produced by test/e2e-*.js runs.
 test/**/*.png
+# Full-resolution frames kept by `node tools/shoot-readme.js --raw`.
+docs/screenshots/raw/
 # Playwright / temp profiles used by e2e runs.
 test/.tmp/
 test/tmp/
