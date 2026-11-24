@@ -37,8 +37,8 @@ test('store.load: a missing save yields the factory seed', async () => {
 
   assert.strictEqual(
     data.decks.length,
-    5,
-    'the seed should ship the two exam decks plus three sample decks',
+    7,
+    'the seed should ship the four exam decks plus three sample decks',
   );
   assert.strictEqual(data.settings.lang, 'en', 'the seed language should be English');
   assert.strictEqual(data.settings.theme, 'light', 'the seed theme should be light');
@@ -73,13 +73,19 @@ test('store.load: the bundled exam decks carry the full core lists', async () =>
   const { data } = await load(null);
   const cet4 = data.decks.find((deck) => deck.builtinKey === 'deck.cet4');
   const cet6 = data.decks.find((deck) => deck.builtinKey === 'deck.cet6');
+  const ielts = data.decks.find((deck) => deck.builtinKey === 'deck.ielts');
+  const toefl = data.decks.find((deck) => deck.builtinKey === 'deck.toefl');
 
   assert.ok(cet4, 'the CET-4 deck should ship with the seed');
   assert.ok(cet6, 'the CET-6 deck should ship with the seed');
+  assert.ok(ielts, 'the IELTS deck should ship with the seed');
+  assert.ok(toefl, 'the TOEFL deck should ship with the seed');
   assert.strictEqual(cet4.cards.length, 2000, 'CET-4 should hold 2000 core words');
   assert.strictEqual(cet6.cards.length, 3000, 'CET-6 should hold 3000 core words');
+  assert.strictEqual(ielts.cards.length, 1200, 'IELTS should hold 1200 core words');
+  assert.strictEqual(toefl.cards.length, 2700, 'TOEFL should hold 2700 core words');
 
-  for (const card of cet4.cards.concat(cet6.cards)) {
+  for (const card of cet4.cards.concat(cet6.cards, ielts.cards, toefl.cards)) {
     assert.match(card.front, /^[a-z][a-z'-]*$/, 'a card front should be a single lowercase word');
     assert.match(card.back, /[\u4e00-\u9fff]/, 'a card back should carry a Chinese meaning');
     assert.strictEqual(typeof card.phonetic, 'string', 'the phonetic column should always exist');
@@ -87,14 +93,25 @@ test('store.load: the bundled exam decks carry the full core lists', async () =>
     assert.strictEqual(card.interval, 0, 'a bundled card should start unreviewed');
   }
 
-  const cet4Words = new Set(cet4.cards.map((card) => card.front));
-  const repeated = cet6.cards.filter((card) => cet4Words.has(card.front));
-  assert.strictEqual(repeated.length, 0, 'the CET-6 deck should not repeat the CET-4 2000');
+  // The exam decks are a ladder, not four copies: every word appears once
+  // across all four, so one word never carries two independent SRS states.
+  const seen = new Map();
+  for (const deck of [cet4, cet6, ielts, toefl]) {
+    for (const card of deck.cards) {
+      const owner = seen.get(card.front);
+      assert.strictEqual(
+        owner,
+        undefined,
+        `${deck.builtinKey} repeats "${card.front}" from ${owner}`,
+      );
+      seen.set(card.front, deck.builtinKey);
+    }
+  }
 });
 
 test('store.load: a v2 save gains the exam decks once, without duplicating one', async () => {
   // The user already has a CET-4 deck (possibly edited): the migration must
-  // leave it alone and only add the deck that is missing.
+  // leave it alone and only add the decks that are missing.
   const { data } = await load({
     version: 2,
     decks: [
@@ -103,8 +120,8 @@ test('store.load: a v2 save gains the exam decks once, without duplicating one',
     ],
   });
 
-  assert.strictEqual(data.version, 3, 'a v2 save should be lifted to v3');
-  assert.strictEqual(data.decks.length, 3, 'one existing deck plus the missing CET-6 deck');
+  assert.strictEqual(data.version, 4, 'a v2 save should be lifted to the current version');
+  assert.strictEqual(data.decks.length, 5, 'the two decks it had, plus CET-6, IELTS and TOEFL');
   assert.strictEqual(
     data.decks.filter((deck) => deck.builtinKey === 'deck.cet4').length,
     1,
@@ -114,6 +131,35 @@ test('store.load: a v2 save gains the exam decks once, without duplicating one',
     data.decks.find((deck) => deck.builtinKey === 'deck.cet4').cards.length,
     0,
     'an edited built-in deck must keep its cards',
+  );
+});
+
+test('store.load: a v3 save gains IELTS and TOEFL, and keeps its own CET decks', async () => {
+  // The interesting case for v3 -> v4: the save already carries CET-4 and
+  // CET-6 (possibly with cards the user edited), so only the two new exam
+  // decks may be appended — and nothing may be re-ordered.
+  const cet4 = {
+    id: 'deck-cet4',
+    builtinKey: 'deck.cet4',
+    color: 'sand',
+    createdAt: 1,
+    cards: [{ id: 'x', front: 'kept', back: '保留' }],
+  };
+  const { data } = await load({
+    version: 3,
+    decks: [cet4, { id: 'deck-en', builtinKey: 'deck.en', color: 'sage', createdAt: 1, cards: [] }],
+  });
+
+  assert.strictEqual(data.version, 4, 'a v3 save should be lifted to v4');
+  assert.deepStrictEqual(
+    data.decks.map((deck) => deck.builtinKey),
+    ['deck.cet4', 'deck.en', 'deck.cet6', 'deck.ielts', 'deck.toefl'],
+    'only the missing exam decks are appended, in wordbook order',
+  );
+  assert.strictEqual(
+    data.decks.find((deck) => deck.builtinKey === 'deck.cet4').cards[0].front,
+    'kept',
+    'the existing CET-4 deck keeps its edited cards',
   );
 });
 
@@ -146,7 +192,7 @@ test('store.load: a corrupt save still gives the UI a usable shape', async () =>
 
   assert.strictEqual(
     data.decks.length,
-    5,
+    7,
     'a damaged save should still leave the UI with the factory shape',
   );
   assert.strictEqual(

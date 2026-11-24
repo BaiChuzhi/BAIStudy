@@ -25,6 +25,8 @@
   --sky-deep: #7a929c;
   --rose: #efdfdb;
   --clay: #b98a72;
+  --violet: #e7e3f0;
+  --violet-deep: #7e7597;
   /* diff states need more contrast than the general "soft" tokens */
   --ok-bg: #cfe4d1;
   --ok-ink: #2f5138;
@@ -64,6 +66,8 @@
   --sky-deep: #a9c1ca;
   --rose: rgba(185, 138, 114, 0.16);
   --clay: #d8a98f;
+  --violet: rgba(126, 117, 151, 0.2);
+  --violet-deep: #bab1d2;
   --ok-bg: rgba(126, 200, 142, 0.26);
   --ok-ink: #a9dcb6;
   --bad-bg: rgba(205, 96, 74, 0.3);
@@ -1471,6 +1475,14 @@ html.is-booting .shell {
 .deck__mark--sky {
   background: var(--sky);
   color: var(--sky-deep);
+}
+.deck__mark--rose {
+  background: var(--rose);
+  color: var(--clay);
+}
+.deck__mark--violet {
+  background: var(--violet);
+  color: var(--violet-deep);
 }
 .deck__title {
   font-size: 15px;

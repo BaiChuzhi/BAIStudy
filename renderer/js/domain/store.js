@@ -17,7 +17,7 @@
    * `migrate()` helpers) instead of keeping a version of their own, so the
    * save can never disagree with itself.
    */
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
   const now = () => Date.now();
@@ -44,17 +44,23 @@
     }));
 
   /**
-   * The two exam decks that ship with the app.
+   * The exam decks that ship with the app.
    *
    * The word lists live in `renderer/js/data/wordbooks.js` (generated from
-   * ECDICT, MIT) instead of this file: 5000 cards are content, not schema,
-   * and keeping them out of the seed literal makes both files readable.
-   * If the data file is missing the app still boots with the three small
-   * sample decks — a broken wordbook must never block the whole store.
+   * ECDICT, MIT) instead of this file: thousands of cards are content, not
+   * schema, and keeping them out of the seed literal makes both files
+   * readable. If the data file is missing the app still boots with the three
+   * small sample decks — a broken wordbook must never block the whole store.
+   *
+   * Order is the order they appear in the library, and it matters: each deck
+   * is built from the exam list *minus* the words in the decks above it, so a
+   * word never ends up with two independent SRS states.
    */
   const WORDBOOK_DECKS = [
     { key: 'cet4', id: 'deck-cet4', color: 'sand' },
     { key: 'cet6', id: 'deck-cet6', color: 'sky' },
+    { key: 'ielts', id: 'deck-ielts', color: 'rose' },
+    { key: 'toefl', id: 'deck-toefl', color: 'violet' },
   ];
 
   /**
@@ -259,6 +265,7 @@
   const MIGRATIONS = {
     1: (data) => migrateV1toV2(data),
     2: (data) => migrateV2toV3(data),
+    3: (data) => migrateV3toV4(data),
   };
 
   /**
@@ -284,16 +291,18 @@
   }
 
   /**
-   * v2 -> v3: add the bundled CET-4 / CET-6 decks.
+   * Add every bundled wordbook deck the save does not have yet.
    *
    * A migration, not a one-off seed edit, because an existing save already
    * has a `decks` array and `mergeDefaults` would keep it wholesale. The
    * step only fills the gap: a deck with the same id or builtinKey is left
    * alone, so running it twice adds nothing (the migration contract).
+   *
+   * Returns the deck array rather than mutating, so both version steps can
+   * share it and a caller can see exactly what was appended.
    */
-  function migrateV2toV3(raw) {
-    const data = Object.assign({}, raw);
-    const decks = Array.isArray(data.decks) ? data.decks.slice() : [];
+  function addWordbookDecks(raw) {
+    const decks = Array.isArray(raw.decks) ? raw.decks.slice() : [];
     const present = new Set(decks.map((deck) => deck.builtinKey || deck.id));
     // Anchor the new decks to the save itself (join time, else the epoch):
     // the same save must always migrate to the same bytes.
@@ -303,8 +312,25 @@
       decks.push(deck);
       present.add(deck.builtinKey);
     }
-    data.decks = decks;
+    return decks;
+  }
+
+  /** v2 -> v3: the save predates the exam decks, so it gets whichever ones
+   *  the shipped wordbook carries (CET-4 / CET-6 originally, and now also
+   *  IELTS / TOEFL — a v2 save skips straight to the current list). */
+  function migrateV2toV3(raw) {
+    const data = Object.assign({}, raw);
+    data.decks = addWordbookDecks(raw);
     data.version = 3;
+    return data;
+  }
+
+  /** v3 -> v4: add the IELTS and TOEFL decks to a save that already has
+   *  CET-4 / CET-6. Idempotent: an already-present deck is skipped. */
+  function migrateV3toV4(raw) {
+    const data = Object.assign({}, raw);
+    data.decks = addWordbookDecks(raw);
+    data.version = 4;
     return data;
   }
 

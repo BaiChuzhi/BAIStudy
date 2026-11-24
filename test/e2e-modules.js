@@ -243,10 +243,12 @@ app.whenReady().then(async () => {
       }),
     })`);
     check(
-      'card library ships the CET-4 and CET-6 core decks',
-      library.decks.length === 5 &&
+      'card library ships the four exam decks, CET first and exams after',
+      library.decks.length === 7 &&
         library.decks[0] === 'CET-4 Core|2000 cards' &&
-        library.decks[1] === 'CET-6 Core|3000 cards',
+        library.decks[1] === 'CET-6 Core|3000 cards' &&
+        library.decks[2] === 'IELTS Core|1200 cards' &&
+        library.decks[3] === 'TOEFL Core|2700 cards',
       library.decks.join(','),
     );
 
@@ -975,7 +977,11 @@ app.whenReady().then(async () => {
       })(),
     })`);
     check('micro setup offers 3 lengths', setup.lens === 3, 'lens=' + setup.lens);
-    check('micro setup offers all decks + 5 builtin', setup.decks === 6, 'decks=' + setup.decks);
+    check(
+      'micro setup offers every deck plus the "all cards" chip',
+      setup.decks === 8,
+      'decks=' + setup.decks,
+    );
     check('micro can start with the seed decks', setup.startEnabled);
     check(
       'the default slot shows its own photo and word count',

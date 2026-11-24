@@ -31,6 +31,8 @@
       'deck.bio': 'Biology 101',
       'deck.cet4': 'CET-4 Core',
       'deck.cet6': 'CET-6 Core',
+      'deck.ielts': 'IELTS Core',
+      'deck.toefl': 'TOEFL Core',
       'goal.sample1': 'Review 10 cards today',
       'goal.sample2': 'Write one line in the journal',
 
@@ -1657,6 +1659,8 @@
       'deck.bio': '生物入门',
       'deck.cet4': '四级核心词',
       'deck.cet6': '六级核心词',
+      'deck.ielts': '雅思核心词',
+      'deck.toefl': '托福核心词',
       'goal.sample1': '今天复习 10 张卡片',
       'goal.sample2': '在随笔里写一句话',
 

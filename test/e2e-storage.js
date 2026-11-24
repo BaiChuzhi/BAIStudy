@@ -212,9 +212,14 @@ app.whenReady().then(async () => {
       'the saved file holds the data',
       exists(file) && readJson(file).profile.name === 'Round Trip',
     );
+    // Read the version from the renderer instead of hard-coding it: this
+    // assertion is about "the file on disk carries whatever the app writes
+    // now", not about which number that is this month.
+    const currentVersion = await run(`window.Store.migrations.CURRENT_VERSION`);
     check(
       'the saved file carries the schema version',
-      exists(file) && readJson(file).version === 3,
+      exists(file) && readJson(file).version === currentVersion,
+      'file=' + (exists(file) ? readJson(file).version : 'missing') + ' app=' + currentVersion,
     );
 
     const restarted = await restart();
@@ -453,6 +458,7 @@ app.whenReady().then(async () => {
       var d = window.Store.data;
       return {
         version: d.version,
+        current: window.Store.migrations.CURRENT_VERSION,
         name: d.profile.name,
         game: d.game,
         programs: d.programs,
@@ -460,9 +466,9 @@ app.whenReady().then(async () => {
       };
     })()`);
     check(
-      'the top level version is migrated to 3',
-      migrated.version === 3,
-      'version=' + migrated.version,
+      'the top level version is migrated to the current schema',
+      migrated.version === migrated.current,
+      'version=' + migrated.version + ' current=' + migrated.current,
     );
     check(
       'the legacy profile survives the migration',

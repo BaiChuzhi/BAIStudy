@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the bundled CET-4 / CET-6 core wordbooks.
+"""Build the bundled CET-4 / CET-6 / IELTS / TOEFL core wordbooks.
 
 Source: ECDICT (https://github.com/skywind3000/ECDICT), MIT licensed.
 The raw CSV is a 66 MB development-time input and is deliberately NOT
@@ -22,6 +22,10 @@ Selection rules
   words come first; the remaining slots go to CET-6-tagged words that
   missed the CET-4 cut (a CET-6 list may include that band, but the two
   decks are never copies of each other).
+* IELTS and TOEFL follow the same rule, cumulatively: each deck is the
+  exam list minus everything already shipped in the decks before it.  A
+  word in two decks would mean two independent SRS states for one word,
+  which is a bug in a scheduler, not a feature.
 
 The output is deterministic: same CSV in, same wordbooks.js out.
 """
@@ -34,6 +38,13 @@ from pathlib import Path
 
 CET4_TARGET = 2000
 CET6_TARGET = 3000
+# Measured against ECDICT: 4,920 usable IELTS words and 6,911 TOEFL words,
+# but most of each already ships in CET-4/6, and the two exam lists overlap
+# with each other. After the cumulative exclusion plus the frequency floor
+# 1,268 IELTS and 2,782 TOEFL words remain; the targets sit a little under
+# that so an ECDICT refresh does not fail the build.
+IELTS_TARGET = 1200
+TOEFL_TARGET = 2700
 
 # Skip the ~1200 most frequent English lemmas. They are function words and
 # everyday basics (state, point, system) that no CET candidate needs a card
@@ -213,13 +224,23 @@ def main():
     cet4_rows = [r for r in rows if "cet4" in r["tags"] and usable(r)]
     cet6_rows = [r for r in rows if "cet6" in r["tags"] and usable(r)]
     cet6_only = [r for r in cet6_rows if "cet4" not in r["tags"]]
+    ielts_rows = [r for r in rows if "ielts" in r["tags"] and usable(r)]
+    toefl_rows = [r for r in rows if "toefl" in r["tags"] and usable(r)]
 
-    print(f"source rows      : {len(rows)}")
-    print(f"usable CET-4 pool: {len(cet4_rows)}")
-    print(f"usable CET-6 pool: {len(cet6_rows)} (advanced only {len(cet6_only)})")
+    print(f"source rows       : {len(rows)}")
+    print(f"usable CET-4 pool : {len(cet4_rows)}")
+    print(f"usable CET-6 pool : {len(cet6_rows)} (advanced only {len(cet6_only)})")
+    print(f"usable IELTS pool : {len(ielts_rows)}")
+    print(f"usable TOEFL pool : {len(toefl_rows)}")
 
     if stats_only:
-        for label, pool in (("cet4", cet4_rows), ("cet6", cet6_rows), ("cet6-only", cet6_only)):
+        for label, pool in (
+            ("cet4", cet4_rows),
+            ("cet6", cet6_rows),
+            ("cet6-only", cet6_only),
+            ("ielts", ielts_rows),
+            ("toefl", toefl_rows),
+        ):
             sample = sorted(
                 [r for r in pool if as_int(r.get("frq")) > FREQ_FLOOR], key=rank
             )[:12]
@@ -240,16 +261,30 @@ def main():
         filler.sort(key=rank)
         cet6.extend(filler[: CET6_TARGET - len(cet6)])
 
-    if len(cet4) < CET4_TARGET or len(cet6) < CET6_TARGET:
-        raise SystemExit(
-            f"not enough usable words: CET-4 {len(cet4)}/{CET4_TARGET}, "
-            f"CET-6 {len(cet6)}/{CET6_TARGET}"
+    used |= {r["word"] for r in cet6}
+    ielts = pick(rows, "ielts", IELTS_TARGET, used)
+    used |= {r["word"] for r in ielts}
+    toefl = pick(rows, "toefl", TOEFL_TARGET, used)
+
+    short = [
+        f"{label} {len(picked)}/{target}"
+        for label, picked, target in (
+            ("CET-4", cet4, CET4_TARGET),
+            ("CET-6", cet6, CET6_TARGET),
+            ("IELTS", ielts, IELTS_TARGET),
+            ("TOEFL", toefl, TOEFL_TARGET),
         )
+        if len(picked) < target
+    ]
+    if short:
+        raise SystemExit("not enough usable words: " + ", ".join(short))
 
     payload = {
         "source": "ECDICT (MIT) — https://github.com/skywind3000/ECDICT",
         "cet4": {"words": [card(r) for r in cet4]},
         "cet6": {"words": [card(r) for r in cet6]},
+        "ielts": {"words": [card(r) for r in ielts]},
+        "toefl": {"words": [card(r) for r in toefl]},
     }
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -261,11 +296,17 @@ def main():
         " */\n"
         "window.Wordbooks = " + body + ";\n",
         encoding="utf-8",
+        # Never let Windows line endings into the generated file: the same CSV
+        # must produce byte-identical output on every machine, and a CRLF copy
+        # would show up as a whole-file diff.
+        newline="\n",
     )
 
     print(f"\nwrote {OUT.relative_to(ROOT)}")
     print(f"CET-4 cards: {len(cet4)}")
     print(f"CET-6 cards: {len(cet6)}")
+    print(f"IELTS cards: {len(ielts)}")
+    print(f"TOEFL cards: {len(toefl)}")
     print(f"size: {OUT.stat().st_size / 1024:.0f} KB")
 
 
