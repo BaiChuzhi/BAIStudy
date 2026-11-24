@@ -1187,25 +1187,41 @@ html.is-booting .shell {
   position: relative;
   overflow: hidden;
 }
-.hero__media img {
+/* Two plates, one per theme: dark mode used to run a daylight picture through
+   brightness(0.58), which reads as a photo seen through sunglasses. The night
+   plate is drawn at night, so it keeps its own glow and needs no filter. */
+.hero__art {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 45%;
-  transform: scale(1.02);
+  /* The plate is 3:2 and the card is narrower, so the fit alone leaves the
+     subject small in a field of paper; the small zoom puts the book back at
+     the size it reads well at, and the paper edge stays outside the card. */
+  object-position: 62% 52%;
+  transform: scale(1.16);
 }
+.hero__art--night {
+  display: none;
+}
+[data-theme='dark'] .hero__art--day {
+  display: none;
+}
+[data-theme='dark'] .hero__art--night {
+  display: block;
+}
+/* The plates already leave the left third empty paper, so the fade only has to
+   join the picture to the card — a long gradient smeared the paper instead. */
 .hero__media::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, var(--surface) 0%, rgba(255, 255, 255, 0) 38%);
+  background: linear-gradient(90deg, var(--surface) 0%, rgba(255, 255, 255, 0) 24%);
   pointer-events: none;
 }
 [data-theme='dark'] .hero__media::after {
-  background: linear-gradient(90deg, var(--surface) 0%, rgba(30, 32, 35, 0) 42%);
-}
-[data-theme='dark'] .hero__media img {
-  filter: brightness(0.58) saturate(0.8) contrast(1.02);
+  background: linear-gradient(90deg, var(--surface) 0%, rgba(16, 26, 43, 0) 24%);
 }
 
 .stat-row {

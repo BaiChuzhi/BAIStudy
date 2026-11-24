@@ -180,7 +180,10 @@
             </div>
           </div>
           <div class="hero__media">
-            <img src="../assets/img/hero.png" alt="" />
+            <img class="hero__art hero__art--day" src="../assets/img/home/hero-day.jpg"
+                 alt="" decoding="async" />
+            <img class="hero__art hero__art--night" src="../assets/img/home/hero-night.jpg"
+                 alt="" decoding="async" />
           </div>
         </section>
 
@@ -255,7 +258,7 @@
         <div class="shelf">
           <button class="shelf-card" data-module="courses">
             <div class="shelf-card__head">
-              <span class="shelf-card__ic">${icon('graduation', 18)}</span>
+              <span class="shelf-card__stamp"><img src="../assets/img/home/stamp-courses.jpg" alt="" /></span>
               <span class="shelf-card__num">${f.courses}</span>
               <span class="shelf-card__unit">${t('home.shelf.courses')}</span>
             </div>
@@ -279,7 +282,7 @@
 
           <button class="shelf-card" data-module="lobby">
             <div class="shelf-card__head">
-              <span class="shelf-card__ic">${icon('sword', 18)}</span>
+              <span class="shelf-card__stamp"><img src="../assets/img/home/stamp-games.jpg" alt="" /></span>
               <span class="shelf-card__num">${f.games}</span>
               <span class="shelf-card__unit">${t('home.shelf.games')}</span>
             </div>
@@ -316,7 +319,7 @@
 
           <button class="shelf-card" data-module="battle">
             <div class="shelf-card__head">
-              <span class="shelf-card__ic">${icon('layers', 18)}</span>
+              <span class="shelf-card__stamp"><img src="../assets/img/home/stamp-practice.jpg" alt="" /></span>
               <span class="shelf-card__num">${f.quiz}</span>
               <span class="shelf-card__unit">${t('home.shelf.quiz')}</span>
             </div>
@@ -341,7 +344,7 @@
 
           <button class="shelf-card" data-module="hub">
             <div class="shelf-card__head">
-              <span class="shelf-card__ic">${icon('compass', 18)}</span>
+              <span class="shelf-card__stamp"><img src="../assets/img/home/stamp-abilities.jpg" alt="" /></span>
               <span class="shelf-card__num">${f.abilities}</span>
               <span class="shelf-card__unit">${t('home.shelf.abilities')}</span>
             </div>

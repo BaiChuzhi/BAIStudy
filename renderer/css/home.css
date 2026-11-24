@@ -139,15 +139,24 @@
   gap: 7px;
 }
 
-.shelf-card__ic {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin-right: 2px;
-  border-radius: 9px;
-  color: var(--sage-deep);
-  background: var(--sage-soft);
+/* A 44px plate instead of a 30px glyph: the numbers stay the headline, the
+   stamp says what kind of thing is being counted without a legend. */
+.shelf-card__stamp {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: 3px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 2px 7px rgba(28, 34, 28, 0.1);
+}
+.shelf-card__stamp img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .shelf-card__num {
@@ -227,9 +236,8 @@
 
 /* ---- dark theme --------------------------------------------------------- */
 
-[data-theme='dark'] .shelf-card__ic {
-  color: #cfe0c9;
-  background: rgba(122, 154, 120, 0.18);
+[data-theme='dark'] .shelf-card__stamp img {
+  filter: brightness(0.9) saturate(0.95);
 }
 
 [data-theme='dark'] .next-card:hover,

@@ -1,25 +1,31 @@
 'use strict';
 
 /**
- * tools/gen-home-art.js — the plates the home page was missing.
+ * tools/gen-home-art.js — the pictures the home page shows.
  *
- * The home hero used one still-life and the rest of the page was type and
- * icons, so a project with twelve courses, two games and twenty-seven
- * capabilities looked like a to-do app. These five plates carry the shelves.
+ * The hero used one 4:3 still-life that had to be darkened by a CSS filter for
+ * the dark theme, and the four shelf cards were type plus a 30px grey icon.
+ * This script makes the six plates that replace them:
  *
- * One style clause for all five: the shipped hero.png is a soft gouache
- * still-life on warm cream paper with sage, terracotta and sand — anything
- * glossier or darker would read as a different product.
+ *   hero-day / hero-night   2:1 plates for the hero column, one per theme, so
+ *                           dark mode gets a real night scene instead of a
+ *                           brightness(0.58) filter over a daylight picture.
+ *   stamp-*                 four 1:1 tiles that sit at 44px inside the shelf
+ *                           cards — one object each, because anything busier
+ *                           turns to mush at that size.
+ *
+ * One style clause for all of them, taken from docs/BRAND.md: warm ivory
+ * paper, sage, brass, ink navy, a single rose accent, gouache grain.
  *
  * Credentials come from the environment, never the repo:
  *   IMG_API_URL   default https://foropencode.com
  *   IMG_API_KEY   the channel key
  *   IMG_MODEL     default gpt-image-2.6-sunburst
  *
- *   node tools/gen-home-art.js [--force] [--only hero,games]
+ *   node tools/gen-home-art.js [--force] [--only hero-day,stamp-games]
  *
  * Raw output: 素材/首页配图/raw/*.png
- * Shipped:    assets/home/*.jpg
+ * Shipped:    assets/img/home/*.jpg
  */
 
 const fs = require('fs');
@@ -28,7 +34,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const RAW = path.join(ROOT, '素材', '首页配图', 'raw');
-const OUT = path.join(ROOT, 'assets', 'home');
+const OUT = path.join(ROOT, 'assets', 'img', 'home');
 const FFMPEG = path.join(__dirname, 'ffmpeg', 'ffmpeg.exe');
 
 const API_URL = (process.env.IMG_API_URL || 'https://foropencode.com').replace(/\/+$/, '');
@@ -45,52 +51,68 @@ const only =
         .filter(Boolean)
     : null;
 
-/** Matches `assets/img/hero.png`: gouache, cream paper, muted sage. */
+/**
+ * The house style. Everything in this app is drawn in it: soft gouache on warm
+ * paper, no outlines, one rose accent, and the paper is always visible.
+ */
 const STYLE =
-  'Soft gouache still-life illustration on a warm cream paper background (#F2EEE3), muted palette of ' +
-  'sage green, pale terracotta, sand and warm grey, gentle diffuse daylight from the upper left, ' +
-  'subtle paper grain, flat matte shading with very soft long shadows, no outlines, minimal calm ' +
-  'composition with generous empty paper around the objects, no text, no letters, no numbers, ' +
-  'no watermark, no border, no UI';
+  'Soft gouache illustration on warm ivory paper (#F3EFE6), muted palette of sage green (#7C8B7E), ' +
+  'dusty brass (#B28E63), warm grey and ink navy (#1B2438), at most one small rose (#E3B8BA) accent, ' +
+  'visible paper grain, flat matte shading with a very soft shadow, gentle diffuse daylight, ' +
+  'calm and deliberate composition with generous empty paper, no outlines, no text, no letters, ' +
+  'no numbers, no watermark, no border, no user interface';
+
+const DESK =
+  'An open cloth-bound book lies flat with a small living sprout growing out of its pages, four ' +
+  'leaves and a thin stem, softly lit; beside it a small brass cup, a fan of three blank cards, and ' +
+  'a matchbox-sized circuit tile with two brass traces. Low three-quarter view, the sprout slightly ' +
+  'right of centre, the left third of the paper left empty. The whole plant — stem and every leaf — ' +
+  'sits well inside the frame with a wide band of empty paper above it; nothing is cropped and no ' +
+  'object runs off the edge';
 
 const SPECS = [
+  { id: 'hero-day', size: '1536x1024', prompt: `${DESK}. ${STYLE}.` },
   {
-    id: 'hero',
+    id: 'hero-night',
+    size: '1536x1024',
     prompt:
-      'An open notebook with a sage-green cover lies flat, and around it, arranged like a quiet ' +
-      'desk at the end of a working day: a small stack of index cards, a brass compass, a single ' +
-      'glowing amber circuit tile the size of a domino, and a cream cup of tea. The objects should ' +
-      `suggest study and play at once, without clutter. ${STYLE}.`,
+      `${DESK}. ${STYLE}. The scene is at night: deep ink-navy paper (#101A2B), the sprout and the ` +
+      'brass cup glowing warm amber and being the only light, the rest in cool blue shadow, the paper ' +
+      'grain unchanged. One single undivided picture — no split view, no diptych, no day-and-night ' +
+      'comparison, no panels, no border, no text, no letters, no watermark',
   },
   {
-    id: 'courses',
+    id: 'stamp-courses',
+    size: '1024x1024',
     prompt:
-      'Four cloth-bound books stacked slightly askew, the top one open with a thin terracotta ' +
-      `ribbon marker hanging out, a pencil resting against the stack, nothing else. ${STYLE}.`,
+      'A single object filling most of the square: three cloth-bound books stacked flat, their ' +
+      `upright spines facing the viewer in sage, brass and ivory. Nothing else. ${STYLE}.`,
   },
   {
-    id: 'games',
+    id: 'stamp-games',
+    size: '1024x1024',
     prompt:
-      'A small handmade board game on the paper: a winding path of pale tiles, two simple wooden ' +
-      'pawns, one brass token and a single six-sided die, arranged as if a game just paused. The ' +
-      `mood is playful but still and quiet, not a product shot. ${STYLE}.`,
+      'A single object filling most of the square: one oversized hand-made wooden six-sided die ' +
+      `showing five pips, and one small brass pawn standing beside it. Nothing else. ${STYLE}.`,
   },
   {
-    id: 'practice',
+    id: 'stamp-practice',
+    size: '1024x1024',
     prompt:
-      'A fan of blank index cards held by a brass ring, one card standing upright, and a small ' +
-      `round kitchen timer beside them set to a quarter turn. ${STYLE}.`,
+      'A single object filling most of the square: three blank cards fanned out, held together by ' +
+      `a brass ring at the corner, seen from above at a slight angle. Nothing else. ${STYLE}.`,
   },
   {
-    id: 'atlas',
+    id: 'stamp-abilities',
+    size: '1024x1024',
     prompt:
-      'A small brass compass lying open on a folded paper map with soft abstract contours, a ' +
-      `pencil and a paper clip beside it, the map mostly empty parchment. ${STYLE}.`,
+      'A single object filling most of the square: a brass compass rose lying flat, eight points, ' +
+      `a thin engraved ring around it, seen directly from above. Nothing else. ${STYLE}.`,
   },
 ];
 
 async function generate(spec) {
-  const body = { model: MODEL, prompt: spec.prompt, n: 1, size: '1536x1024' };
+  const body = { model: MODEL, prompt: spec.prompt, n: 1, size: spec.size };
   const res = await fetch(`${API_URL}/v1/images/generations`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
@@ -108,16 +130,20 @@ async function generate(spec) {
 }
 
 /**
- * Hero keeps 3:2 (the block is close to that); the shelf plates are 4:3 so
- * four of them sit in a row without a letterbox.
+ * The hero column is roughly 2:1 at the default window, so the 1536×1024 plate
+ * is cropped to that shape from the lower two thirds (the subject sits there).
+ * The stamps ship at 320px: they render at 44px, and the extra room is for a
+ * HiDPI screen and for the card to grow.
  */
 function finish(spec) {
   const src = path.join(RAW, `${spec.id}.png`);
   const out = path.join(OUT, `${spec.id}.jpg`);
-  const filter =
-    spec.id === 'hero'
-      ? 'scale=1200:-2:flags=lanczos'
-      : 'crop=1365:1024:86:0,scale=900:-2:flags=lanczos';
+  // The hero ships the full 3:2 plate: the card is narrower than that, so CSS
+  // does the little vertical crop it needs — pre-cropping here only cut the
+  // top of the plant twice.
+  const filter = spec.id.startsWith('hero')
+    ? 'scale=1200:-2:flags=lanczos'
+    : 'crop=1024:1024:0:0,scale=320:-2:flags=lanczos';
   execFileSync(
     FFMPEG,
     ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-vf', filter, '-q:v', '4', out],
