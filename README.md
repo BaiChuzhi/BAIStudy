@@ -993,8 +993,11 @@ focus 14/14，`ui` 截图套件通过；每个套件的共享 profile 守护均�
 | --- | --- |
 | `node tools/build-brand.js` | 去角标、抠白底、去碎屑、归一化、导出 9 档 + ICO + 横竖组合 |
 | `node tools/prepare-assets.js` | 裁掉生成器右下角水印（hero / welcome / 三张关卡） |
+| `node tools/gen-home-art.js` | 首页成套插画：日 / 夜两张主图 + 四枚 44px 书架小印（6 张共 160 KB） |
 
-两套脚本共用 `tools/lib/png.js`，所以 PNG 编解码在这个仓库里只有一份实现。
+前两套共用 `tools/lib/png.js`，所以 PNG 编解码在这个仓库里只有一份实现；第三套按
+`docs/BRAND.md` 的色板写死一段风格子句，换渠道只改 `IMG_API_*`，不用改提示词。
+六张图全部由 `gpt-image-2.6-sunburst` 生成，`--only` 可单张重画，`--force` 才覆盖已有原图。
 
 ### 情境练习素材（`assets/scenarios/`）
 
