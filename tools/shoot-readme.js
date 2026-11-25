@@ -190,6 +190,31 @@ app.whenReady().then(async () => {
     await shot('micro-card');
   });
 
+  // The profile page and its medal wall: the wall only says something once the
+  // medals are earned, so these last two shots get a finished save.
+  await step('profile', async () => {
+    await js(`(function () {
+      var b = {};
+      var s = {};
+      for (var w = 1; w <= 5; w += 1) {
+        for (var st = 1; st <= 4; st += 1) b['w' + w + '-' + st] = 3;
+      }
+      for (var i = 1; i <= 12; i += 1) s['m' + i] = 3;
+      window.Store.data.battle.stars = b;
+      window.Store.data.signal.stars = s;
+      window.Medals.mark();
+      window.Medals.setText('code-clash', '只差一行');
+      window.Medals.setText('signal-maze', '把波形接回家');
+      window.Store.save();
+    })()`);
+    await js(`App.go('profile', { tab: 'overview' })`);
+    await wait(1400);
+    await shot('profile');
+    await js(`App.go('profile', { tab: 'medals' })`);
+    await wait(1200);
+    await shot('medals');
+  });
+
   console.log('errors', errors.length, errors.slice(0, 3));
 
   for (const file of fs.readdirSync(RAW).filter((f) => f.endsWith('.png'))) {
