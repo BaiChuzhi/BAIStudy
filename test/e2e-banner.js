@@ -67,7 +67,7 @@ function check(name, pass, extra) {
 app
   .whenReady()
   .then(async () => {
-    await wait(2600);
+    await wait(1200);
     const win = BrowserWindow.getAllWindows()[0];
     if (!win) {
       console.log('FAIL  no window');
@@ -75,6 +75,21 @@ app
       return;
     }
     const js = (code) => win.webContents.executeJavaScript(code);
+
+    // Wait for the state, not for a stopwatch: booting a damaged save means
+    // parsing the wordbooks into the seed decks, and on a 2-core runner that
+    // used to finish after the fixed 2.6s the suite slept for.
+    const deadline = Date.now() + 12000;
+    let raised = false;
+    while (!raised && Date.now() < deadline) {
+      raised = await js(
+        `(function () {
+           var host = document.getElementById('shell-banner');
+           return !!host && !host.hidden;
+         })()`,
+      );
+      if (!raised) await wait(150);
+    }
 
     /* ------------------------- 1. the banner is up ---------------------- */
 
