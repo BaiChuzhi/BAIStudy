@@ -1191,6 +1191,34 @@
   border-color: var(--sage);
 }
 
+/* Same pill as the film button: both are "look at this", not "play". */
+.cb-map__medal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--sand-deep);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.cb-map__medal:hover {
+  color: var(--ink);
+  border-color: var(--sand-deep);
+}
+
+.cb-map__medal.is-earned {
+  color: var(--sand-deep);
+  border-color: rgba(178, 142, 99, 0.45);
+  background: rgba(178, 142, 99, 0.1);
+}
+
 .cb-map__film svg {
   width: 11px;
   height: 11px;

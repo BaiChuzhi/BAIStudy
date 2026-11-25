@@ -175,6 +175,9 @@
             <p>${t('signal.sub')}</p>
           </div>
           <div class="sg-select__aside">
+            <button class="sg-select__film ${
+              window.Medals && window.Medals.earned('signal-maze') ? 'is-earned' : ''
+            }" data-medal-open>${icon('medal', 11)} ${t('signal.medal')}</button>
             <button class="sg-select__film" data-film>${icon('play', 11)} ${t('signal.intro.replay')}</button>
             <span class="sg-select__total">${t('signal.stars', { n: Object.values(data.stars).reduce((a, b) => a + b, 0), total: L.levels.length * 3 })}</span>
           </div>
@@ -196,6 +199,10 @@
     el.querySelector('[data-sandbox]').addEventListener('click', () => startLevel(el, null, true));
     const film = el.querySelector('[data-film]');
     if (film) film.addEventListener('click', () => paintIntro(el, () => paintSelect(el)));
+    const medal = el.querySelector('[data-medal-open]');
+    if (medal && window.Medal3D) {
+      medal.addEventListener('click', () => window.Medal3D.preview('signal-maze'));
+    }
   }
 
   /* -------------------------------- build -------------------------------- */
@@ -1057,6 +1064,8 @@
     const index = L.levels.findIndex((l) => l.id === st.level.id);
     if (index + 2 > data.unlocked) data.unlocked = Math.min(L.levels.length, index + 2);
     window.Store.save();
+    // Twelve cleared levels earn the medal; stamp the date here, not on the wall.
+    if (window.Medals && window.Medals.mark()) window.Store.save();
     st.viewCase = 0;
     st.result = {
       kind: 'pass',

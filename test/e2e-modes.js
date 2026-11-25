@@ -103,11 +103,15 @@ app.whenReady().then(async () => {
         .join(','),
     );
     check(
-      '28 modules in total, 10 in the nav',
-      reg.modules === 29 && reg.nav === 10,
+      '30 modules in total, 11 in the nav',
+      reg.modules === 30 && reg.nav === 11,
       `modules=${reg.modules} nav=${reg.nav}`,
     );
-    check('catalog still lists 27 capabilities', reg.catalog.total === 27, JSON.stringify(reg.catalog));
+    check(
+      'catalog still lists 27 capabilities',
+      reg.catalog.total === 27,
+      JSON.stringify(reg.catalog),
+    );
 
     await act(`App.go('hub')`);
     await wait(600);
@@ -603,7 +607,11 @@ app.whenReady().then(async () => {
       green: document.querySelectorAll('.dict-diff__ch.is-same').length,
       red: document.querySelectorAll('.dict-diff__ch.is-diff').length,
     })`);
-    check('a one-letter slip is graded as close', close.close, `close=${close.close} word=${word2}`);
+    check(
+      'a one-letter slip is graded as close',
+      close.close,
+      `close=${close.close} word=${word2}`,
+    );
     check(
       'the diff keeps the letters that line up',
       close.green >= 1 && close.red >= 1,

@@ -308,6 +308,9 @@
         <div class="cb-map__head">
           <span class="cb-map__title">${t('battle.name')}</span>
           <button class="cb-map__film" data-film>${icon('play', 12)} ${t('battle.intro.replay')}</button>
+          <button class="cb-map__medal ${
+            window.Medals && window.Medals.earned('code-clash') ? 'is-earned' : ''
+          }" data-medal-open>${icon('medal', 12)} ${t('battle.medal')}</button>
           <span class="cb-map__hero">${t(HEROES[data.hero || 'male'].name)}</span>
           <span class="cb-map__stars">${t('battle.stars', { n: totalStars(), total: WORLDS.length * STAGES_PER_WORLD * 3 })}</span>
         </div>
@@ -363,6 +366,10 @@
     if (film) {
       film.addEventListener('click', () => paintIntro(el, () => paintMap(el)));
     }
+    // The medal is previewable from here on purpose: a player picking a stage
+    // should be able to see what clearing all of them is worth.
+    const medal = el.querySelector('[data-medal-open]');
+    if (medal && window.Medal3D) medal.addEventListener('click', () => window.Medal3D.preview('code-clash'));
     openDock(hereWorld);
   }
 
@@ -731,6 +738,9 @@
         if (nextKey > current) battle().unlock = nextKey;
       }
       window.Store.save();
+      // Clearing the last stage is what earns the medal; stamp it now so the
+      // wall can say when, not "whenever the wall was opened".
+      if (window.Medals && window.Medals.mark()) window.Store.save();
       if (window.LumaGames && window.LumaGames.record) {
         window.LumaGames.record({
           slug: 'code-clash',

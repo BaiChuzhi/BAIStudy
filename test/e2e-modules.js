@@ -128,12 +128,12 @@ app.whenReady().then(async () => {
       'dictation',
       'contrast',
     ];
-    check('kernel registers 29 modules', reg.ids.length === 29 && !reg.dup, reg.ids.join(','));
+    check('kernel registers 30 modules', reg.ids.length === 30 && !reg.dup, reg.ids.join(','));
     check(
       'registry ids match the contract',
       expectIds.every((id) => reg.ids.includes(id)),
     );
-    check('nav surface has 10 entries', reg.nav.length === 10, reg.nav.join(','));
+    check('nav surface has 11 entries', reg.nav.length === 11, reg.nav.join(','));
     check(
       'every module declares mount+unmount',
       await read(
@@ -187,7 +187,7 @@ app.whenReady().then(async () => {
       badge: (document.querySelector('[data-badge="study"]') || {}).textContent,
       badgeVisible: document.querySelector('[data-badge="study"]') && !document.querySelector('[data-badge="study"]').hidden,
     })`);
-    check('nav renders 10 items', nav.items === 10, 'items=' + nav.items);
+    check('nav renders 11 items', nav.items === 11, 'items=' + nav.items);
     check('nav has 4 group captions', nav.captions === 4, 'captions=' + nav.captions);
     check(
       'study badge shows due count',
@@ -231,6 +231,136 @@ app.whenReady().then(async () => {
       JSON.stringify(home),
     );
     await shot('mod-01-home');
+
+    /* ------------------------ 1b. profile & medals ----------------------- */
+
+    const navIds = await read(
+      `window.Luma.list({ surface: 'nav' }).map(function (m) { return m.id; })`,
+    );
+    check(
+      'the nav carries a profile page and no longer a studio entry',
+      navIds.indexOf('profile') >= 0 && navIds.indexOf('studio') < 0,
+      navIds.join(','),
+    );
+
+    // The two games' progress is temporarily maxed to earn the medals; the
+    // snapshot puts it back so the rest of the suite still sees a fresh save.
+    const progressBefore = await read(
+      `JSON.stringify({ battle: window.Store.data.battle, signal: window.Store.data.signal, medals: window.Store.data.medals })`,
+    );
+
+    await act(`App.go('profile', { tab: 'medals' })`);
+    await wait(700);
+    const wallLocked = await read(`({
+      cards: document.querySelectorAll('.medal-card').length,
+      locked: document.querySelectorAll('.medal-card.is-locked').length,
+      plates: document.querySelectorAll('.medal3d__plate').length,
+      inputs: document.querySelectorAll('[data-plate-input]').length,
+    })`);
+    check(
+      'the wall shows two locked medals and offers no plate yet',
+      wallLocked.cards === 2 &&
+        wallLocked.locked === 2 &&
+        wallLocked.plates === 2 &&
+        wallLocked.inputs === 0,
+      JSON.stringify(wallLocked),
+    );
+    await shot('mod-01b-medals-locked');
+
+    await act(`(function () {
+      var b = {};
+      var s = {};
+      for (var w = 1; w <= 5; w += 1) {
+        for (var st = 1; st <= 4; st += 1) b['w' + w + '-' + st] = 3;
+      }
+      for (var i = 1; i <= 12; i += 1) s['m' + i] = 3;
+      window.Store.data.battle.stars = b;
+      window.Store.data.signal.stars = s;
+      window.Medals.mark();
+      window.Store.save();
+      App.go('profile', { tab: 'medals' });
+    })()`);
+    await wait(800);
+    const earned = await read(`({
+      earned: document.querySelectorAll('.medal-card.is-earned').length,
+      inputs: document.querySelectorAll('[data-plate-input]').length,
+      dates: document.querySelectorAll('.medal-card__date').length,
+    })`);
+    check(
+      'clearing both games earns both medals and unlocks the plate editor',
+      earned.earned === 2 && earned.inputs === 2 && earned.dates === 2,
+      JSON.stringify(earned),
+    );
+
+    await act(`(function () {
+      var input = document.querySelector('[data-plate-input="code-clash"]');
+      input.value = '只差一行';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await wait(600);
+    const plate = await read(`({
+      text: document.querySelector('.medal3d[data-medal="code-clash"] .medal3d__plate').textContent.trim(),
+      stored: window.Store.data.medals['code-clash'].text,
+    })`);
+    check(
+      'the line typed on the plate shows on the card and is stored',
+      plate.text === '只差一行' && plate.stored === '只差一行',
+      JSON.stringify(plate),
+    );
+    await shot('mod-01c-medals-earned');
+
+    const spun = await read(`(function () {
+      var card = document.querySelector('.medal3d[data-medal="signal-maze"] .medal3d__card');
+      var before = card.style.transform;
+      card.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      return { before: before, after: card.style.transform };
+    })()`);
+    check('an arrow key turns the medal', spun.before !== spun.after, JSON.stringify(spun));
+
+    // Both games open on an intro/hero screen for a fresh profile; skip those
+    // so the check lands on the level select, which is where the button is.
+    await act(`(function () {
+      window.Store.data.battle.hero = 'male';
+      window.Store.data.battle.introSeen = true;
+      window.Store.data.signal.introSeen = true;
+      window.Store.save();
+      App.go('battle');
+    })()`);
+    await wait(900);
+    await act(`document.querySelector('[data-medal-open]').click()`);
+    await wait(500);
+    const preview = await read(`({
+      open: document.getElementById('modal-root').classList.contains('is-open'),
+      card: !!document.querySelector('#modal-root .medal3d'),
+      title: (document.querySelector('#modal-root h3') || {}).textContent || '',
+      expected: window.t('medal.code-clash.name'),
+    })`);
+    check(
+      'the battle level select previews its medal',
+      preview.open && preview.card && preview.title === preview.expected,
+      JSON.stringify(preview),
+    );
+    await shot('mod-01d-medal-preview');
+    await act(`document.querySelector('#modal-root [data-act="close"]').click()`);
+    await wait(300);
+
+    await act(`App.go('signal')`);
+    await wait(900);
+    check(
+      'the signal level select previews its medal',
+      await read(`!!document.querySelector('[data-medal-open]')`),
+    );
+
+    await act(`(function () {
+      var before = ${progressBefore};
+      window.Store.data.battle = before.battle;
+      window.Store.data.signal = before.signal;
+      window.Store.data.medals = before.medals;
+      window.Store.save();
+    })()`);
+
+    await act(`App.go('home')`);
+    await wait(500);
 
     /* -------------------------- 2b. card library ------------------------- */
 

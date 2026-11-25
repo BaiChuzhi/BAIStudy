@@ -248,14 +248,17 @@
             </div>
           </div>
 
-          <!-- Personalisation used to be its own nav page; its panel now lives
-               here, and the nav slot is the pet. -->
+          <!-- The panel itself grew a page of its own: it now sits under
+               Profile, next to the medal wall. Settings keeps the signpost so
+               nobody has to guess where their colours went. -->
           <div class="card" id="personalization">
             <div class="card__head">
               <span class="card__title">${t('settings.personalization')}</span>
-              <span class="card__hint">${t('settings.personalizationHint')}</span>
+              <span class="card__hint">${t('settings.personalizationMoved')}</span>
             </div>
-            <div id="personalization-body"></div>
+            <button class="btn btn--soft" data-open-profile>
+              ${icon('palette', 16)} ${t('settings.openProfile')}
+            </button>
           </div>
 
           <div class="card">
@@ -329,9 +332,9 @@
 
       // The personalisation panel owns its own tabs and re-renders itself; the
       // container is the only thing Settings has to provide.
-      const personalization = el.querySelector('#personalization-body');
-      if (personalization && window.StudioView) {
-        window.StudioView.render(personalization, { compact: true });
+      const profileBtn = el.querySelector('[data-open-profile]');
+      if (profileBtn) {
+        profileBtn.addEventListener('click', () => window.App.go('profile', { tab: 'studio' }));
       }
 
       // The paths in the health row (the damaged file, the backup it came

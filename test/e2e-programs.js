@@ -103,7 +103,7 @@ app.whenReady().then(async () => {
       hidden: window.Luma.list({ surface: 'hidden' }).map(function (m) { return m.id; }),
       nav: window.Luma.list({ surface: 'nav' }).length,
     })`);
-    check('29 modules are registered', reg.ids.length === 29, reg.ids.join(','));
+    check('30 modules are registered', reg.ids.length === 30, reg.ids.join(','));
     check(
       'all nine phase-2 programs are registered',
       [
@@ -119,11 +119,11 @@ app.whenReady().then(async () => {
       ].every((id) => reg.phase2.includes(id)),
       reg.phase2.join(','),
     );
-    // 16 since Studio moved into Settings (still registered, now hidden) and
-    // the pet took its nav slot.
+    // 11 since Profile took the old Studio slot: it is shell navigation
+    // (phase 1), so none of the phase-2 programs sit in the rail.
     check(
       'phase-2 programs stay out of the nav',
-      reg.nav === 10 && reg.hidden.length === 18,
+      reg.nav === 11 && reg.hidden.length === 18,
       `nav=${reg.nav} hidden=${reg.hidden.length}`,
     );
 

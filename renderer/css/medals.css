@@ -1,0 +1,595 @@
+/* ---------------------------------------------------------------------------
+   Profile page, its two second-level panels, and the 3D medal card.
+
+   The card is deliberately a physical object: two photographed faces, 7px of
+   thickness between them, a specular sweep that follows the rotation. The brass
+   plate on the front is a live element (not baked into the picture) so the line
+   the player engraved is crisp at any size and in any theme.
+--------------------------------------------------------------------------- */
+
+/* ------------------------------ the page -------------------------------- */
+
+.pf {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 8px;
+}
+
+.pf-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 24px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgba(178, 142, 99, 0.14), transparent 58%), var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.pf-avatar {
+  flex: none;
+  width: 62px;
+  height: 62px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  font-family: Georgia, 'Songti SC', serif;
+  font-size: 26px;
+  color: var(--sand-deep);
+  background: linear-gradient(160deg, var(--sand), var(--surface-2));
+  border: 1px solid var(--line-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.pf-id {
+  min-width: 0;
+}
+.pf-id h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.pf-id__meta {
+  margin: 4px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.pf-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--line-strong);
+}
+.pf-id__meta svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -2px;
+  color: var(--clay);
+}
+
+.pf-figures {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+}
+.pf-figure {
+  min-width: 92px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 2px;
+}
+.pf-figure__num {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.pf-figure__num small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.pf-figure__label {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* ------------------------------- the tabs -------------------------------- */
+
+.pf-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  align-self: flex-start;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.pf-tab {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background 0.18s var(--ease),
+    color 0.18s var(--ease);
+}
+.pf-tab:hover {
+  color: var(--ink);
+}
+.pf-tab.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ------------------------------ overview -------------------------------- */
+
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.pf-card {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pf-card--wide {
+  grid-column: 1 / -1;
+}
+.pf-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.pf-card__head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.pf-card__note {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+.pf-card__text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.pf-link {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.pf-medals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pf-medal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition:
+    border-color 0.18s var(--ease),
+    transform 0.18s var(--ease);
+}
+.pf-medal:hover {
+  border-color: var(--sand-deep);
+  transform: translateY(-1px);
+}
+.pf-medal__art {
+  flex: none;
+  display: block;
+}
+.pf-medal__art .medal3d__hint {
+  display: none;
+}
+.pf-medal__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pf-medal__body b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.pf-medal__state {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.pf-medal.is-earned .pf-medal__state {
+  color: var(--sand-deep);
+}
+
+.pf-bar {
+  display: grid;
+  grid-template-columns: 1fr 90px 42px;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.pf-bar--tight {
+  grid-template-columns: 1fr 40px;
+  gap: 8px;
+}
+.pf-bar__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-bar__track {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--sage-soft);
+  overflow: hidden;
+}
+.pf-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--sage);
+}
+.pf-bar__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* -------------------------------- wall ---------------------------------- */
+
+.medal-wall {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.medal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 20px 18px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(140% 90% at 50% 0%, rgba(27, 36, 56, 0.07), transparent 62%), var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.medal-card__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 4px 0 0;
+}
+.medal-card__lock {
+  position: absolute;
+  top: 6px;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.medal-card__body {
+  display: grid;
+  gap: 6px;
+}
+.medal-card__body h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.medal-card__cond {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.medal-card__date {
+  margin: 0;
+  font-size: 11px;
+  color: var(--sand-deep);
+}
+.medal-card__locked {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.medal-edit {
+  display: grid;
+  gap: 5px;
+  margin-top: 2px;
+}
+.medal-edit__label {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.medal-edit__input {
+  font-family: Georgia, 'Songti SC', 'STSong', serif;
+  letter-spacing: 0.04em;
+}
+.medal-edit__hint {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* ------------------------------ the card -------------------------------- */
+
+.medal3d {
+  --medal-w: 240px;
+  width: var(--medal-w);
+  max-width: 100%;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.medal3d__scene {
+  width: 100%;
+  perspective: 1100px;
+}
+
+.medal3d__card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  transform-style: preserve-3d;
+  border-radius: 14px;
+  cursor: grab;
+  touch-action: none;
+  transition: transform 0.5s var(--ease);
+  will-change: transform;
+}
+.medal3d__card.is-grabbed {
+  cursor: grabbing;
+  transition: none;
+}
+.medal3d__card:focus-visible {
+  outline: 2px solid var(--sand-deep);
+  outline-offset: 6px;
+}
+
+.medal3d__face {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  backface-visibility: hidden;
+  box-shadow:
+    0 20px 44px -20px rgba(18, 22, 30, 0.6),
+    inset 0 0 0 1px rgba(20, 22, 26, 0.18);
+}
+.medal3d__face--front {
+  transform: translateZ(7px);
+}
+.medal3d__face--back {
+  transform: rotateY(180deg) translateZ(7px);
+}
+
+.medal3d__art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* The specular sweep: it lives inside the face, so it must be driven by the
+   card's angle — `--sheen` is written by medal3d.js on every rotation. */
+.medal3d__shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    var(--sheen, 0deg),
+    transparent 26%,
+    rgba(255, 255, 255, 0.3) 42%,
+    rgba(178, 220, 255, 0.24) 49%,
+    rgba(255, 196, 226, 0.16) 55%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.9;
+}
+
+/* The blank brass plate, typed on by the renderer. Percentages are measured
+   against the shipped 720×960 face, so a re-shoot only moves them all at once. */
+.medal3d__plate {
+  position: absolute;
+  left: 21%;
+  width: 64%;
+  top: 63.9%;
+  height: 12.2%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4%;
+  font-family: Georgia, 'Songti SC', 'STSong', serif;
+  font-size: calc(var(--medal-w) * 0.068);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: #4a3518;
+  text-align: center;
+  text-shadow:
+    0 1px 0 rgba(255, 238, 198, 0.5),
+    0 -1px 1px rgba(56, 38, 12, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.medal3d__plate:not(.has-text) {
+  opacity: 0.5;
+  font-style: italic;
+  letter-spacing: 0.03em;
+}
+
+.medal3d__hint {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+
+.medal3d.is-locked .medal3d__art {
+  filter: grayscale(0.62) brightness(0.74);
+}
+.medal3d.is-locked .medal3d__shine {
+  opacity: 0.28;
+}
+.medal3d.is-locked .medal3d__plate {
+  color: rgba(74, 53, 24, 0.5);
+  text-shadow: none;
+}
+
+/* ------------------------------ preview --------------------------------- */
+
+.medal-preview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+}
+.medal-preview__meta {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.medal-state {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.medal-state.is-on {
+  color: var(--ok-ink);
+  background: var(--ok-bg);
+  border-color: transparent;
+}
+.medal-state__date {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.medal-preview__cond {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.medal-preview__note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* -------------------------------- dark ---------------------------------- */
+
+[data-theme='dark'] .pf-head {
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgba(178, 142, 99, 0.16), transparent 58%), var(--surface);
+}
+[data-theme='dark'] .pf-avatar {
+  background: linear-gradient(160deg, rgba(178, 142, 99, 0.24), var(--surface-2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+[data-theme='dark'] .medal-card {
+  background:
+    radial-gradient(140% 90% at 50% 0%, rgba(214, 184, 146, 0.08), transparent 62%), var(--surface);
+}
+[data-theme='dark'] .medal3d__face {
+  box-shadow:
+    0 22px 44px -20px rgba(0, 0, 0, 0.75),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+[data-theme='dark'] .medal3d.is-locked .medal3d__art {
+  filter: grayscale(0.7) brightness(0.5);
+}
+
+/* ----------------------------- responsive ------------------------------- */
+
+@media (max-width: 1120px) {
+  .medal-wall {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-medals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 980px) {
+  .pf-head {
+    flex-wrap: wrap;
+  }
+  .pf-figures {
+    margin-left: 0;
+    width: 100%;
+  }
+  .pf-figure {
+    flex: 1;
+  }
+  .pf-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .medal-preview {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+  .medal-state {
+    justify-self: center;
+  }
+}
+
+/* An earned medal colours the pill that opens it, in both games. */
+.sg-select__film.is-earned {
+  color: var(--sand-deep);
+  border-color: rgba(178, 142, 99, 0.45);
+  background: rgba(178, 142, 99, 0.1);
+}

@@ -96,23 +96,31 @@ app.whenReady().then(async () => {
     })`);
     check('studio is registered', reg.hasStudio);
     check(
-      'nav now has ten entries ending with the pet, not studio',
-      reg.nav.length === 10 && reg.nav[reg.nav.length - 1] === 'pet' && !reg.nav.includes('studio'),
+      'the nav has profile in it and still ends with the pet',
+      reg.nav.length === 11 &&
+        reg.nav.includes('profile') &&
+        reg.nav[reg.nav.length - 1] === 'pet' &&
+        !reg.nav.includes('studio'),
       reg.nav.join(','),
     );
 
-    // The panel is shared: Settings embeds the same component, so the copy in
-    // the settings card must be the real thing, not a screenshot of it.
+    // The panel moved a level down: Settings keeps a signpost, Profile owns it.
     await act(`App.go('settings')`);
     await wait(600);
+    const signpost = await read(`!!document.querySelector('#personalization [data-open-profile]')`);
+    check('settings points at the profile instead of embedding the panel', signpost);
+
+    await act(`document.querySelector('#personalization [data-open-profile]').click()`);
+    await waitFor(`!!document.querySelector('.pf-studio .studio')`, 4000);
     const embedded = await read(`({
-      panel: !!document.querySelector('#personalization-body .studio'),
-      tabs: document.querySelectorAll('#personalization-body [data-tab]').length,
-      swatches: document.querySelectorAll('#personalization-body [data-ap="bg"]').length,
+      tab: !!document.querySelector('.pf-tab.is-active[data-tab="studio"]'),
+      panel: !!document.querySelector('.pf-studio .studio'),
+      tabs: document.querySelectorAll('.pf-studio [data-tab]').length,
+      swatches: document.querySelectorAll('.pf-studio [data-ap="bg"]').length,
     })`);
     check(
-      'settings embeds the personalisation panel',
-      embedded.panel && embedded.tabs === 3 && embedded.swatches === 7,
+      'profile > 自定义 renders the real panel',
+      embedded.tab && embedded.panel && embedded.tabs === 3 && embedded.swatches === 7,
       JSON.stringify(embedded),
     );
 

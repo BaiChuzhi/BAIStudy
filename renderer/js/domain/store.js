@@ -212,6 +212,13 @@
        */
       signal: { stars: {}, unlocked: 1, introSeen: false },
       /**
+       * Completion medals: `{ [medalId]: { at, text } }`. Whether a medal is
+       * earned is derived from the two games' star maps, never stored — only
+       * the date it was first earned and the line engraved on its plate live
+       * here, because the progress cannot remember either.
+       */
+      medals: {},
+      /**
        * The cat. `decayAt` is the anchor for the "you stopped feeding me"
        * penalty, so opening the page repeatedly cannot charge twice.
        */
