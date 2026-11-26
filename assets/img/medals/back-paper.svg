@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 960" width="720" height="960">
+  <defs>
+    <radialGradient id="bpbg" cx="0.5" cy="0.45" r="0.8">
+      <stop offset="0" stop-color="#F7F1E3" />
+      <stop offset="1" stop-color="#E9DFC8" />
+    </radialGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="7" />
+      <feColorMatrix type="saturate" values="0" />
+      <feComponentTransfer><feFuncA type="linear" slope="0.09" /></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="720" height="960" fill="url(#bpbg)" />
+  
+    <ellipse cx="360" cy="486" rx="40" ry="49.6" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.50" /><ellipse cx="360" cy="486" rx="53" ry="65.7" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.49" /><ellipse cx="360" cy="486" rx="66" ry="81.8" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.48" /><ellipse cx="360" cy="486" rx="79" ry="98.0" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.46" /><ellipse cx="360" cy="486" rx="92" ry="114.1" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.45" /><ellipse cx="360" cy="486" rx="105" ry="130.2" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.44" /><ellipse cx="360" cy="486" rx="118" ry="146.3" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.43" /><ellipse cx="360" cy="486" rx="131" ry="162.4" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.42" /><ellipse cx="360" cy="486" rx="144" ry="178.6" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.40" /><ellipse cx="360" cy="486" rx="157" ry="194.7" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.39" /><ellipse cx="360" cy="486" rx="170" ry="210.8" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.38" /><ellipse cx="360" cy="486" rx="183" ry="226.9" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.37" /><ellipse cx="360" cy="486" rx="196" ry="243.0" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.36" /><ellipse cx="360" cy="486" rx="209" ry="259.2" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.34" /><ellipse cx="360" cy="486" rx="222" ry="275.3" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.33" /><ellipse cx="360" cy="486" rx="235" ry="291.4" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.32" /><ellipse cx="360" cy="486" rx="248" ry="307.5" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.31" /><ellipse cx="360" cy="486" rx="261" ry="323.6" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.30" /><ellipse cx="360" cy="486" rx="274" ry="339.8" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.28" /><ellipse cx="360" cy="486" rx="287" ry="355.9" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.27" /><ellipse cx="360" cy="486" rx="300" ry="372.0" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.26" /><ellipse cx="360" cy="486" rx="313" ry="388.1" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.25" /><ellipse cx="360" cy="486" rx="326" ry="404.2" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.24" /><ellipse cx="360" cy="486" rx="339" ry="420.4" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.22" /><ellipse cx="360" cy="486" rx="352" ry="436.5" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.21" /><ellipse cx="360" cy="486" rx="365" ry="452.6" fill="none" stroke="#D9C8A6" stroke-width="0.9" opacity="0.20" />
+    <rect x="26" y="26" width="668" height="908" fill="none" stroke="#C9B58D" stroke-width="1.6" opacity="0.8" />
+    <circle cx="360" cy="486" r="66" fill="#EFE4CC" stroke="#B9975B" stroke-width="2.4" />
+    <path d="M360 520 C 360 500 358 486 356 474" stroke="#8A6A3A" stroke-width="4" fill="none" stroke-linecap="round" />
+    <path d="M357 486 C 342 482 332 470 331 458 C 346 458 356 468 358 480 Z" fill="#8A6A3A" />
+    <path d="M358 476 C 372 472 381 461 382 449 C 368 450 359 459 357 470 Z" fill="#A07C46" />
+  <rect width="720" height="960" fill="#ffffff" filter="url(#grain)" opacity="0.5" style="mix-blend-mode:multiply" />
+</svg>

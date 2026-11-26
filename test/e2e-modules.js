@@ -246,7 +246,7 @@ app.whenReady().then(async () => {
     // The two games' progress is temporarily maxed to earn the medals; the
     // snapshot puts it back so the rest of the suite still sees a fresh save.
     const progressBefore = await read(
-      `JSON.stringify({ battle: window.Store.data.battle, signal: window.Store.data.signal, medals: window.Store.data.medals })`,
+      `JSON.stringify({ battle: window.Store.data.battle, signal: window.Store.data.signal, medals: window.Store.data.medals, streak: window.Store.data.streak })`,
     );
 
     await act(`App.go('profile', { tab: 'medals' })`);
@@ -255,14 +255,16 @@ app.whenReady().then(async () => {
       cards: document.querySelectorAll('.medal-card').length,
       locked: document.querySelectorAll('.medal-card.is-locked').length,
       plates: document.querySelectorAll('.medal3d__plate').length,
+      groups: document.querySelectorAll('.medal-group').length,
       inputs: document.querySelectorAll('[data-plate-input]').length,
     })`);
     check(
-      'the wall shows two locked medals and offers no plate yet',
-      wallLocked.cards === 2 &&
-        wallLocked.locked === 2 &&
-        wallLocked.plates === 2 &&
-        wallLocked.inputs === 0,
+      'the wall shows six locked medals and offers no plate yet',
+      wallLocked.cards === 6 &&
+        wallLocked.locked === 6 &&
+        wallLocked.plates === 6 &&
+        wallLocked.inputs === 0 &&
+        wallLocked.groups === 2,
       JSON.stringify(wallLocked),
     );
     await shot('mod-01b-medals-locked');
@@ -308,6 +310,42 @@ app.whenReady().then(async () => {
       JSON.stringify(plate),
     );
     await shot('mod-01c-medals-earned');
+
+    // Check-in milestones read the accumulated days, not the unbroken run:
+    // thirty counted days earn the first two and leave the other two locked.
+    await act(`(function () {
+      window.Store.data.streak = { count: 3, lastDay: null, total: 30 };
+      window.Medals.mark();
+      window.Store.save();
+      App.go('profile', { tab: 'medals' });
+    })()`);
+    await wait(800);
+    const streak = await read(`(function () {
+      var card = function (id) { return document.querySelector('[data-medal-card="' + id + '"]'); };
+      var plate = function (id) {
+        var el = card(id).querySelector('.medal3d__plate');
+        return el.textContent.replace(/\\s+/g, ' ').trim();
+      };
+      return {
+        seven: card('streak-7').classList.contains('is-earned'),
+        thirty: card('streak-30').classList.contains('is-earned'),
+        hundred: card('streak-100').classList.contains('is-locked'),
+        year: card('streak-365').classList.contains('is-locked'),
+        sevenPlate: plate('streak-7'),
+        yearPlate: plate('streak-365'),
+        editors: card('streak-30').querySelectorAll('input').length,
+      };
+    })()`);
+    check(
+      'thirty counted days earn 7 and 30, leave 100 and 365 locked',
+      streak.seven && streak.thirty && streak.hundred && streak.year,
+      JSON.stringify(streak),
+    );
+    check(
+      'a milestone plate carries its own day count and takes no engraving',
+      /7/.test(streak.sevenPlate) && /365/.test(streak.yearPlate) && streak.editors === 0,
+      JSON.stringify(streak),
+    );
 
     const spun = await read(`(function () {
       var card = document.querySelector('.medal3d[data-medal="signal-maze"] .medal3d__card');
@@ -356,6 +394,7 @@ app.whenReady().then(async () => {
       window.Store.data.battle = before.battle;
       window.Store.data.signal = before.signal;
       window.Store.data.medals = before.medals;
+      window.Store.data.streak = before.streak;
       window.Store.save();
     })()`);
 

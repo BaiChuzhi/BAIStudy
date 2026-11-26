@@ -40,20 +40,62 @@ function allBattleStars() {
   return stars;
 }
 
-test('medals: a fresh save has two unearned medals', async () => {
+test('medals: a fresh save has six unearned medals, two families', async () => {
   const { window } = await realm(null);
   const M = window.Medals;
 
-  assert.strictEqual(M.LIST.length, 2, 'there should be one medal per mature game');
   assert.deepStrictEqual(
     toPlain(M.LIST.map((m) => m.id)),
-    ['code-clash', 'signal-maze'],
-    'the wall reads them in this order',
+    ['code-clash', 'signal-maze', 'streak-7', 'streak-30', 'streak-100', 'streak-365'],
+    'two completion medals, then the check-in milestones in ascending order',
   );
+  assert.deepStrictEqual(toPlain(M.LIST.map((m) => m.kind)), [
+    'completion',
+    'completion',
+    'checkin',
+    'checkin',
+    'checkin',
+    'checkin',
+  ]);
   assert.deepStrictEqual(toPlain(M.progress('code-clash')), { done: 0, total: 20 });
-  assert.deepStrictEqual(toPlain(M.progress('signal-maze')), { done: 0, total: 12 });
-  assert.strictEqual(M.earned('code-clash'), false);
-  assert.strictEqual(M.earned('signal-maze'), false);
+  assert.deepStrictEqual(toPlain(M.progress('streak-30')), { done: 0, total: 30 });
+  for (const medal of M.LIST) {
+    assert.strictEqual(M.earned(medal.id), false, medal.id + ' starts locked');
+  }
+});
+
+test('medals: a check-in milestone counts every day, not the unbroken run', async () => {
+  const { window, setNow } = await realm(null);
+  const M = window.Medals;
+
+  // Seven active days, then a three-day gap, then three more: the current run
+  // is 3, the accumulated total is 10.
+  window.Store.data.streak = { count: 3, lastDay: '2023-11-20', total: 10 };
+  assert.strictEqual(window.Store.streakTotal(), 10);
+  assert.strictEqual(M.earned('streak-7'), true, 'ten days earned the seven-day medal');
+  assert.strictEqual(M.earned('streak-30'), false);
+  assert.deepStrictEqual(toPlain(M.progress('streak-30')), { done: 10, total: 30 });
+
+  // The date of the seventh day comes from the daily buckets, not from now.
+  window.Store.data.daily = {};
+  for (let i = 1; i <= 9; i += 1) {
+    window.Store.data.daily['2023-11-0' + i] = { focusMin: 5, reviewed: 0, sessions: 1 };
+  }
+  setNow(T0 + 5000000);
+  assert.strictEqual(M.mark(), true, 'the milestone is dated when it is first seen');
+  const at = new Date(M.state('streak-7').at);
+  assert.strictEqual(at.getFullYear(), 2023, 'the date is the day the seventh check-in happened');
+  assert.strictEqual(at.getMonth(), 10, 'November');
+  assert.strictEqual(at.getDate(), 7, 'the seventh active day, not the day of the visit');
+});
+
+test('medals: a milestone over the line caps its progress at the milestone', async () => {
+  const { window } = await realm({ version: 4, streak: { count: 0, lastDay: null, total: 400 } });
+  const M = window.Medals;
+
+  assert.strictEqual(M.earned('streak-365'), true);
+  assert.deepStrictEqual(toPlain(M.progress('streak-365')), { done: 365, total: 365 });
+  assert.strictEqual(M.state('streak-365').count, 400, 'the real total is still readable');
 });
 
 test('medals: progress counts stages with a star, not stages that were opened', async () => {
@@ -93,6 +135,11 @@ test('medals: only an earned medal accepts engraving, and the line is capped', a
 
   assert.strictEqual(M.setText('code-clash', 'too early'), false, 'a locked medal has no plate');
   assert.strictEqual(M.state('code-clash').text, '');
+  assert.strictEqual(
+    M.setText('streak-365', 'milestones have no plate'),
+    false,
+    'only the two completion medals take engraving',
+  );
 
   window.Store.data.signal.stars = Object.fromEntries(
     Array.from({ length: 12 }, (_, i) => ['m' + (i + 1), 3]),

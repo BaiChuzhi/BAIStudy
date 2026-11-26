@@ -31,6 +31,15 @@
     const text = (opts.text || '').trim();
     const size = Number(opts.size) || 240;
     const state = window.Medals.state(id);
+    const checkin = state.kind === 'checkin';
+    const plateClass = checkin ? 'is-days' : text ? 'has-text' : '';
+    const plateHTML = checkin
+      ? `<b class="medal3d__days">${state.days}</b><i class="medal3d__unit">${esc(t('medal.days'))}</i>`
+      : text
+        ? esc(text)
+        : state.earned
+          ? esc(t('medal.plate.empty'))
+          : '';
     return `
       <div class="medal3d ${state.earned ? 'is-earned' : 'is-locked'}" data-medal="${id}"
            style="--medal-w:${size}px">
@@ -38,14 +47,12 @@
           <div class="medal3d__card" tabindex="0" role="img"
                aria-label="${esc(t('medal.' + id + '.name'))}">
             <div class="medal3d__face medal3d__face--front">
-              <img class="medal3d__art" src="${ART}${medal.art}.jpg" alt="" draggable="false" />
+              <img class="medal3d__art" src="${ART}${medal.art}.${medal.ext || 'jpg'}" alt="" draggable="false" />
               <span class="medal3d__shine" aria-hidden="true"></span>
-              <span class="medal3d__plate${text ? ' has-text' : ''}" data-plate="${id}">${
-                text ? esc(text) : state.earned ? esc(t('medal.plate.empty')) : ''
-              }</span>
+              <span class="medal3d__plate ${plateClass}" data-plate="${id}">${plateHTML}</span>
             </div>
             <div class="medal3d__face medal3d__face--back">
-              <img class="medal3d__art" src="${ART}back.jpg" alt="" draggable="false" />
+              <img class="medal3d__art" src="${ART}${checkin ? 'back-paper.svg' : 'back.jpg'}" alt="" draggable="false" />
             </div>
           </div>
         </div>
@@ -135,7 +142,9 @@
          )}</span>`
       : `<span class="medal-state">${esc(t('medal.locked'))}</span>
          <span class="medal-state__date">${esc(
-           t('medal.progress', { done: p.done, total: p.total }),
+           state.kind === 'checkin'
+             ? t('medal.checkinProgress', { done: p.done, total: p.total })
+             : t('medal.progress', { done: p.done, total: p.total }),
          )}</span>`;
 
     window.UI.modal({

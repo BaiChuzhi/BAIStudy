@@ -1,19 +1,21 @@
 'use strict';
 
 /**
- * medals — the two completion medals, and the rule for earning each one.
+ * medals — six medals in two families, and the rule for earning each one.
+ *
+ *   completion  一行之差 (every stage starred) · 信号迷宫 (all twelve levels)
+ *   check-in    7 · 30 · 100 · 365 days that counted
  *
  * A medal is not a counter the UI increments: it is *derived* from the save.
- * 一行之差 is earned when every stage of every island carries at least one
- * star; 信号迷宫 when all twelve levels do. Deriving it means a restored
- * backup, a reset or a hand-edited save can never leave a medal that the
- * progress does not support.
+ * The game medals read the two star maps; the check-in medals read
+ * `Store.streakTotal()`, which is days that ever counted — not the run that is
+ * still alive. Breaking a streak must not take a medal back, and a restored
+ * backup must not leave one that the progress cannot support.
  *
  * The only thing stored is what the progress cannot tell us: **when** the
- * medal was first earned, and the line the player engraved on the plate.
- * That record is stamped by `mark()`, which the two game modules call at the
- * moment they write a star — so the date is the date, not "when the wall was
- * opened for the first time".
+ * medal was first earned, and (for the two game medals) the line engraved on
+ * the plate. `mark()` stamps dates; the game modules call it after writing a
+ * star, and `Store.touch()` calls it when a day is counted.
  */
 (function () {
   /** The blank brass plate fits this many characters before the type shrinks. */
@@ -22,8 +24,10 @@
   const LIST = [
     {
       id: 'code-clash',
+      kind: 'completion',
       game: 'battle',
       art: 'code-clash-front',
+      editable: true,
       /** Every stage of the five islands, as the battle module keys them. */
       keys() {
         const quiz = window.CodeQuiz;
@@ -36,8 +40,10 @@
     },
     {
       id: 'signal-maze',
+      kind: 'completion',
       game: 'signal',
       art: 'signal-maze-front',
+      editable: true,
       keys() {
         const levels = (window.SignalLevels && window.SignalLevels.levels) || [];
         return levels.map((l) => l.id);
@@ -46,16 +52,42 @@
         return (window.Store.data.signal || {}).stars || {};
       },
     },
+    // The check-in set is vector: printed posters rather than photographed
+    // cards, so the collection has two mediums instead of six imitations.
+    { id: 'streak-7', kind: 'checkin', days: 7, art: 'streak-7-front', ext: 'svg' },
+    { id: 'streak-30', kind: 'checkin', days: 30, art: 'streak-30-front', ext: 'svg' },
+    { id: 'streak-100', kind: 'checkin', days: 100, art: 'streak-100-front', ext: 'svg' },
+    { id: 'streak-365', kind: 'checkin', days: 365, art: 'streak-365-front', ext: 'svg' },
   ];
 
   function get(id) {
     return LIST.find((medal) => medal.id === id) || null;
   }
 
-  /** { done, total } — a stage counts once it has a star, not once it is open. */
+  /** A day counts when its bucket carries any activity at all. */
+  function hasActivity(bucket) {
+    if (!bucket || typeof bucket !== 'object') return false;
+    return (
+      (bucket.focusMin || 0) > 0 ||
+      (bucket.reviewed || 0) > 0 ||
+      (bucket.sessions || 0) > 0 ||
+      (bucket.correct || 0) > 0 ||
+      (bucket.wrong || 0) > 0
+    );
+  }
+
+  /**
+   * { done, total }. A game stage counts once it has a star, not once it is
+   * open; a check-in milestone counts days that ever counted, capped at the
+   * milestone so a 400-day wall does not read "400 / 365".
+   */
   function progress(id) {
     const medal = get(id);
     if (!medal) return { done: 0, total: 0 };
+    if (medal.kind === 'checkin') {
+      const days = window.Store.streakTotal();
+      return { done: Math.min(days, medal.days), total: medal.days };
+    }
     const keys = medal.keys();
     const stars = medal.stars();
     const done = keys.filter((key) => (stars[key] || 0) > 0).length;
@@ -63,6 +95,9 @@
   }
 
   function earned(id) {
+    const medal = get(id);
+    if (!medal) return false;
+    if (medal.kind === 'checkin') return window.Store.streakTotal() >= medal.days;
     const p = progress(id);
     return p.total > 0 && p.done === p.total;
   }
@@ -85,9 +120,35 @@
   }
 
   function state(id) {
+    const medal = get(id);
     const p = progress(id);
     const rec = record(id);
-    return { id, earned: earned(id), at: rec.at, text: rec.text, progress: p };
+    return {
+      id,
+      kind: medal ? medal.kind : 'completion',
+      days: medal && medal.days ? medal.days : 0,
+      editable: Boolean(medal && medal.editable),
+      count: medal && medal.kind === 'checkin' ? window.Store.streakTotal() : 0,
+      earned: earned(id),
+      at: rec.at,
+      text: rec.text,
+      progress: p,
+    };
+  }
+
+  /**
+   * When the Nth active day happened, read from the daily buckets, so a save
+   * that is already 200 days old gets 7 / 30 / 100 dated correctly instead of
+   * "today, when the wall was first opened".
+   */
+  function dayReached(days) {
+    const daily = window.Store.data.daily || {};
+    const keys = Object.keys(daily)
+      .filter((k) => hasActivity(daily[k]))
+      .sort();
+    if (keys.length < days) return Date.now();
+    const stamp = new Date(keys[days - 1] + 'T12:00:00').getTime();
+    return Number.isFinite(stamp) ? stamp : Date.now();
   }
 
   /**
@@ -100,10 +161,9 @@
     for (const medal of LIST) {
       if (!earned(medal.id)) continue;
       const rec = record(medal.id);
-      if (!rec.at) {
-        rec.at = Date.now();
-        changed = true;
-      }
+      if (rec.at) continue;
+      rec.at = medal.kind === 'checkin' ? dayReached(medal.days) : Date.now();
+      changed = true;
     }
     return changed;
   }
@@ -113,6 +173,8 @@
    * lock instead of an input, but the rule lives here so a script cannot skip it.
    */
   function setText(id, raw) {
+    const medal = get(id);
+    if (!medal || !medal.editable) return false;
     if (!earned(id)) return false;
     const text = String(raw == null ? '' : raw)
       .replace(/\s+/g, ' ')

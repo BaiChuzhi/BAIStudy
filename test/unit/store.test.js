@@ -66,7 +66,11 @@ test('store.load: a missing save yields the factory seed', async () => {
   assert.deepStrictEqual(data.daily, {}, 'the seed has no daily buckets');
   assert.deepStrictEqual(data.notes, {}, 'the seed has no notes');
   assert.deepStrictEqual(data.moods, {}, 'the seed has no moods');
-  assert.deepStrictEqual(data.streak, { count: 0, lastDay: null }, 'the seed has no streak');
+  assert.deepStrictEqual(
+    data.streak,
+    { count: 0, lastDay: null, total: 0 },
+    'the seed has no streak',
+  );
 });
 
 test('store.load: the bundled exam decks carry the full core lists', async () => {
@@ -341,6 +345,46 @@ test('store.mergeDefaults: a partial profile save keeps the other defaults', asy
     typeof data.profile.joinedAt,
     'number',
     'joinedAt should be filled in from the defaults',
+  );
+});
+
+test('store.touch: counts a day once, and keeps the run and the total apart', async () => {
+  const ctx = store(null);
+  await ctx.window.Store.load();
+  const S = ctx.window.Store;
+
+  S.touch();
+  assert.strictEqual(S.data.streak.count, 1, 'the first active day starts a run');
+  assert.strictEqual(S.data.streak.total, 1, 'and it is the first day ever counted');
+
+  // Same day again: neither counter moves.
+  S.touch();
+  assert.strictEqual(S.data.streak.total, 1, 'a second visit on the same day is not a new day');
+
+  // Two days later the run restarts, but the total keeps climbing.
+  ctx.setNow(T0 + 2 * 86400000);
+  S.touch();
+  assert.strictEqual(S.data.streak.count, 1, 'a missed day breaks the run');
+  assert.strictEqual(S.data.streak.total, 2, 'the milestone counter never forgets a day');
+});
+
+test('store.streakTotal: a save without the counter derives it from the daily buckets', async () => {
+  const { data, ctx } = await load({
+    version: 4,
+    // A pre-`total` save: three active days on disk, no counter.
+    streak: { count: 1, lastDay: '2023-11-13' },
+    daily: {
+      '2023-11-11': { focusMin: 25, reviewed: 0, sessions: 1 },
+      '2023-11-12': { focusMin: 0, reviewed: 12, sessions: 0 },
+      '2023-11-13': { focusMin: 0, reviewed: 0, sessions: 0 },
+    },
+  });
+
+  assert.strictEqual(data.streak.total, 0, 'the merged default is still zero');
+  assert.strictEqual(
+    ctx.window.Store.streakTotal(),
+    2,
+    'only days with activity count; an empty bucket is not a check-in',
   );
 });
 

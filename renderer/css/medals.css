@@ -187,15 +187,16 @@
 
 .pf-medals {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 .pf-medal {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  text-align: left;
+  gap: 8px;
+  padding: 14px 12px 12px;
+  text-align: center;
   font: inherit;
   color: inherit;
   border-radius: 16px;
@@ -219,8 +220,12 @@
 }
 .pf-medal__body {
   display: grid;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
+  justify-items: center;
+}
+.pf-medal__body b {
+  font-size: 12.5px;
 }
 .pf-medal__body b {
   font-size: 13px;
@@ -271,6 +276,28 @@
 
 /* -------------------------------- wall ---------------------------------- */
 
+.medal-group {
+  display: grid;
+  gap: 10px;
+}
+.medal-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 0 2px;
+}
+.medal-group__head h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.medal-group__note {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
 .medal-wall {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -332,6 +359,11 @@
   margin: 2px 0 0;
   font-size: 11px;
   color: var(--ink-3);
+}
+.medal-card__note {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--sand-deep);
 }
 
 .medal-edit {
@@ -461,7 +493,43 @@
   text-overflow: ellipsis;
   pointer-events: none;
 }
-.medal3d__plate:not(.has-text) {
+.medal3d__plate.is-days {
+  gap: 0.26em;
+  font-family: inherit;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+.medal3d__plate.is-days .medal3d__days {
+  font-size: 1.62em;
+  font-weight: 700;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+.medal3d__plate.is-days .medal3d__unit {
+  font-size: 0.58em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  opacity: 0.8;
+  font-style: normal;
+}
+
+/* Each printed poster owns the ink of its band; the brass default would be
+   invisible on the black plaque and muddy on the pearl one. */
+.medal3d[data-medal='streak-7'] .medal3d__plate {
+  color: #1f4436;
+}
+.medal3d[data-medal='streak-30'] .medal3d__plate {
+  color: #1d3358;
+}
+.medal3d[data-medal='streak-100'] .medal3d__plate {
+  color: #ffe9c9;
+}
+.medal3d[data-medal='streak-365'] .medal3d__plate {
+  color: #4a3a1e;
+}
+
+.medal3d__plate:not(.has-text):not(.is-days) {
   opacity: 0.5;
   font-style: italic;
   letter-spacing: 0.03em;
@@ -558,6 +626,12 @@
   .medal-wall {
     grid-template-columns: minmax(0, 1fr);
   }
+  .pf-medals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
   .pf-medals {
     grid-template-columns: minmax(0, 1fr);
   }

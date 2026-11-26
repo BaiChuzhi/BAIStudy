@@ -65,6 +65,10 @@ app.whenReady().then(async () => {
     courses: 670, // exactly two rows of course cards
     hub: 869, // last capability card that is fully on screen
     'micro-card': 486, // the question card
+    profile: 900, // the overview fits one screen
+    // The check-in family, scrolled to the top: a little is trimmed off the
+    // top because the previous row's footers stay in view above the heading.
+    medals: { top: 178, h: 1000 },
   };
 
   const shot = async (name) => {
@@ -89,11 +93,20 @@ app.whenReady().then(async () => {
     })()`);
     const size = png.getSize();
     const dpr = size.width / 1440;
-    const cssH = Math.min(900, CLIP[name] || Math.max(520, box.bottom + 18));
+    const clip = CLIP[name];
+    const top = clip && typeof clip === 'object' ? clip.top : 0;
+    const wanted = clip && typeof clip === 'object' ? clip.h : clip;
+    const cssH = Math.min(1200, wanted || Math.max(520, box.bottom + 18));
     // Even dimensions: a JPEG cannot be cropped to an odd height in every
     // pixel format, and ffmpeg fails the whole encode when it cannot.
     const h = Math.round(cssH * dpr);
-    crops.set(name, { h: h - (h % 2), winH: size.height, w: size.width - (size.width % 2) });
+    const offset = Math.round(top * dpr);
+    crops.set(name, {
+      h: h - (h % 2),
+      top: offset - (offset % 2),
+      winH: size.height,
+      w: size.width - (size.width % 2),
+    });
     console.log('shot', name, `${size.width}x${size.height}`, '-> crop', crops.get(name).h);
   };
 
@@ -193,6 +206,10 @@ app.whenReady().then(async () => {
   // The profile page and its medal wall: the wall only says something once the
   // medals are earned, so these last two shots get a finished save.
   await step('profile', async () => {
+    // The wall is six cards tall now; a 900px window would cut the check-in
+    // family off the bottom of the figure.
+    win.setSize(1440, 1240);
+    await wait(600);
     await js(`(function () {
       var b = {};
       var s = {};
@@ -202,6 +219,8 @@ app.whenReady().then(async () => {
       for (var i = 1; i <= 12; i += 1) s['m' + i] = 3;
       window.Store.data.battle.stars = b;
       window.Store.data.signal.stars = s;
+      // 120 counted days: three check-in medals earned, the year still locked.
+      window.Store.data.streak = { count: 12, lastDay: null, total: 120 };
       window.Medals.mark();
       window.Medals.setText('code-clash', '只差一行');
       window.Medals.setText('signal-maze', '把波形接回家');
@@ -212,6 +231,15 @@ app.whenReady().then(async () => {
     await shot('profile');
     await js(`App.go('profile', { tab: 'medals' })`);
     await wait(1200);
+    // Six cards do not fit one screen; the figure is about the check-in set,
+    // which is the part that is new and the part with four different styles.
+    await js(
+      `(function () {
+         var group = document.querySelector('[data-group="checkin"]');
+         if (group) group.scrollIntoView({ block: 'start' });
+       })()`,
+    );
+    await wait(500);
     await shot('medals');
   });
 
@@ -222,7 +250,8 @@ app.whenReady().then(async () => {
     const from = path.join(RAW, file);
     const to = path.join(OUT, `${name}.jpg`);
     const c = crops.get(name);
-    const filter = c && c.h < c.winH - 4 ? `crop=${c.w}:${c.h}:0:0,scale=1440:-2` : 'scale=1440:-2';
+    const filter =
+      c && c.h < c.winH - 4 ? `crop=${c.w}:${c.h}:0:${c.top || 0},scale=1440:-2` : 'scale=1440:-2';
     try {
       execFileSync(
         FFMPEG,

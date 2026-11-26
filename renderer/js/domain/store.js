@@ -28,6 +28,24 @@
     return `${d.getFullYear()}-${m}-${day}`;
   };
 
+  /** A day counts when the bucket carries any activity at all. */
+  function hasActivity(bucket) {
+    if (!bucket || typeof bucket !== 'object') return false;
+    return (
+      (bucket.focusMin || 0) > 0 ||
+      (bucket.reviewed || 0) > 0 ||
+      (bucket.sessions || 0) > 0 ||
+      (bucket.correct || 0) > 0 ||
+      (bucket.wrong || 0) > 0
+    );
+  }
+
+  /** Every active day strictly before `today` — the backfill for old saves. */
+  function countedBefore(today) {
+    const daily = (data && data.daily) || {};
+    return Object.keys(daily).filter((k) => k < today && hasActivity(daily[k])).length;
+  }
+
   /* ------------------------------ seed ------------------------------ */
 
   const seedCards = (pairs) =>
@@ -231,7 +249,12 @@
         decayAt: 0,
       },
       game: seedGame(),
-      streak: { count: 0, lastDay: null },
+      /**
+       * `count` is the run that is still alive, `total` is every day that ever
+       * counted — the streak medals are milestones of `total`, so a single
+       * missed Sunday must not take 200 days of work away.
+       */
+      streak: { count: 0, lastDay: null, total: 0 },
     };
   }
 
@@ -892,9 +915,29 @@
       // streak bookkeeping — one active day extends the streak
       const today = dayKey();
       if (data.streak.lastDay === today) return;
+      // A save written before `total` existed carries no history there; count
+      // the days it already has on disk before adding today.
+      if (!data.streak.total) data.streak.total = countedBefore(today);
       const yesterday = dayKey(now() - DAY);
       data.streak.count = data.streak.lastDay === yesterday ? (data.streak.count || 0) + 1 : 1;
+      data.streak.total = (data.streak.total || 0) + 1;
       data.streak.lastDay = today;
+      // Crossing a milestone should date itself now, not the next time the
+      // wall is opened. The caller saves right after touch(), so the stamp
+      // lands on disk with the day it belongs to.
+      if (window.Medals && typeof window.Medals.mark === 'function') window.Medals.mark();
+    },
+
+    /**
+     * Days that ever counted, not the run that is still alive. Used by the
+     * check-in milestones (7 / 30 / 100 / 365), which are about accumulated
+     * work: breaking a streak must not take a medal back.
+     */
+    streakTotal() {
+      const stored = data.streak.total;
+      if (stored > 0) return stored;
+      // Pre-`total` saves: derive from the daily buckets, which are history.
+      return Object.keys(data.daily).filter((k) => hasActivity(data.daily[k])).length;
     },
 
     bucket(dateKey) {

@@ -99,7 +99,14 @@
             <span class="pf-medal__state">${
               s.earned
                 ? esc(t('medal.earnedOn', { date: dateText(s.at) }))
-                : esc(t('medal.progress', { done: s.progress.done, total: s.progress.total }))
+                : esc(
+                    s.kind === 'checkin'
+                      ? t('medal.checkinProgress', {
+                          done: s.progress.done,
+                          total: s.progress.total,
+                        })
+                      : t('medal.progress', { done: s.progress.done, total: s.progress.total }),
+                  )
             }</span>
           </span>
         </button>`;
@@ -132,17 +139,18 @@
           <div class="pf-card__head">
             <h2>${t('profile.stat.stages')}</h2>
           </div>
-          ${window.Medals.LIST.map((m) => {
-            const p = window.Medals.progress(m.id);
-            const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-            return `
+          ${window.Medals.LIST.filter((m) => m.kind === 'completion')
+            .map((m) => {
+              const p = window.Medals.progress(m.id);
+              const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+              return `
               <div class="pf-bar">
                 <span class="pf-bar__label">${esc(t('medal.' + m.id + '.name'))}</span>
                 <span class="pf-bar__track"><span class="pf-bar__fill" style="width:${pct}%"></span></span>
                 <span class="pf-bar__num">${p.done}/${p.total}</span>
               </div>`;
-          }).join('')}
-          <p class="pf-card__text">${t('profile.overview.medalsNote')}</p>
+            })
+            .join('')}
         </section>
       </div>`;
   }
@@ -153,6 +161,27 @@
     const s = window.Medals.state(medal.id);
     const p = s.progress;
     const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+    const checkin = s.kind === 'checkin';
+    const footer = s.earned
+      ? s.editable
+        ? `<label class="medal-edit">
+             <span class="medal-edit__label">${t('medal.plate.label')}</span>
+             <input class="input medal-edit__input" type="text" maxlength="${window.Medals.MAX_TEXT}"
+                    value="${esc(s.text)}" placeholder="${esc(t('medal.plate.empty'))}"
+                    data-plate-input="${medal.id}" />
+             <span class="medal-edit__hint">${t('medal.plate.hint', { n: window.Medals.MAX_TEXT })}</span>
+           </label>`
+        : `<p class="medal-card__note">${esc(
+            t('medal.checkinProgress', {
+              done: Math.min(s.count, s.days),
+              total: s.days,
+            }),
+          )}</p>`
+      : `<p class="medal-card__locked">${
+          checkin
+            ? esc(t('medal.streakLeft', { n: Math.max(s.days - s.count, 0) }))
+            : esc(t('medal.lockedHint'))
+        }</p>`;
     return `
       <article class="medal-card ${s.earned ? 'is-earned' : 'is-locked'}" data-medal-card="${medal.id}">
         <div class="medal-card__stage">
@@ -170,26 +199,39 @@
                    <span class="pf-bar__num">${p.done}/${p.total}</span>
                  </div>`
           }
-          ${
-            s.earned
-              ? `<label class="medal-edit">
-                   <span class="medal-edit__label">${t('medal.plate.label')}</span>
-                   <input class="input medal-edit__input" type="text" maxlength="${window.Medals.MAX_TEXT}"
-                          value="${esc(s.text)}" placeholder="${esc(t('medal.plate.empty'))}"
-                          data-plate-input="${medal.id}" />
-                   <span class="medal-edit__hint">${t('medal.plate.hint', { n: window.Medals.MAX_TEXT })}</span>
-                 </label>`
-              : `<p class="medal-card__locked">${esc(t('medal.lockedHint'))}</p>`
-          }
+          ${footer}
         </div>
       </article>`;
   }
 
   function wall() {
-    return `
-      <div class="medal-wall">
-        ${window.Medals.LIST.map(wallCard).join('')}
-      </div>`;
+    const groups = [
+      {
+        kind: 'completion',
+        title: t('profile.wall.completion'),
+        note: '',
+        list: window.Medals.LIST.filter((m) => m.kind === 'completion'),
+      },
+      {
+        kind: 'checkin',
+        title: t('profile.wall.checkin'),
+        note: t('profile.wall.streakNote'),
+        list: window.Medals.LIST.filter((m) => m.kind === 'checkin'),
+      },
+    ];
+    return groups
+      .filter((g) => g.list.length)
+      .map(
+        (g) => `
+        <section class="medal-group" data-group="${g.kind}">
+          <div class="medal-group__head">
+            <h2>${g.title}</h2>
+            ${g.note ? `<span class="medal-group__note">${g.note}</span>` : ''}
+          </div>
+          <div class="medal-wall">${g.list.map(wallCard).join('')}</div>
+        </section>`,
+      )
+      .join('');
   }
 
   /* ------------------------------- panels -------------------------------- */
@@ -258,6 +300,7 @@
 
   function render(el, params) {
     view.el = el;
+    if (window.Medals.mark()) window.Store.save();
     if (params && TABS.includes(params.tab)) view.tab = params.tab;
     el.innerHTML = `
       <section class="pf">
