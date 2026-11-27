@@ -219,8 +219,9 @@ app.whenReady().then(async () => {
       for (var i = 1; i <= 12; i += 1) s['m' + i] = 3;
       window.Store.data.battle.stars = b;
       window.Store.data.signal.stars = s;
-      // 120 counted days: three check-in medals earned, the year still locked.
-      window.Store.data.streak = { count: 12, lastDay: null, total: 120 };
+      // A year and a bit: all four check-in medals earned, so the figure shows
+      // the cards rather than four locked placeholders.
+      window.Store.data.streak = { count: 12, lastDay: null, total: 400 };
       window.Medals.mark();
       window.Medals.setText('code-clash', '只差一行');
       window.Medals.setText('signal-maze', '把波形接回家');

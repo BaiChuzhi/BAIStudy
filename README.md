@@ -360,10 +360,11 @@ python tools/build-wordbooks.py path/to/ecdict.csv
 刻字只对已获得的**通关**勋章开放（`Medals.setText` 自己在领域层拒绝，不是靠界面藏输入框），
 最多 14 字，边打边存；未获得时墙上只显示进度和锁。
 
-> 打卡这四张卡面是手写的矢量版画（`node tools/build-streak-svg.js` 生成）——画图接口当时
-> 一直 503，而矢量还有个额外好处：720×960 的卡面在任何 DPI 下都锐利，铜牌位置也不用跟模型
-> 猜像素。`tools/gen-streak-art.js` 保留着，接口恢复后一条命令就能换成生成图（把 `Medals.LIST`
-> 里那四条的 `ext` 改成 `jpg` 即可）。
+四张打卡卡面由 `tools/gen-streak-art.js` 生成（同一段"无文字、下四分之一留空白"的约束，
+四条各自的美术方向），天数仍由 DOM 打字，位置用 `--plate-t / --plate-h` 按卡面逐个校准。
+另有一份**纯矢量版**（`node tools/build-streak-svg.js`，五张共 33 KB）作为离线备份：
+画图接口不可用时把 `Medals.LIST` 那四条加回 `ext: 'svg'` 就能切过去，卡点位置也一并写在
+`medals.css` 里。
 
 ## 个性化（个人页面 → 「自定义」）
 

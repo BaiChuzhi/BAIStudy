@@ -52,7 +52,7 @@
               <span class="medal3d__plate ${plateClass}" data-plate="${id}">${plateHTML}</span>
             </div>
             <div class="medal3d__face medal3d__face--back">
-              <img class="medal3d__art" src="${ART}${checkin ? 'back-paper.svg' : 'back.jpg'}" alt="" draggable="false" />
+              <img class="medal3d__art" src="${ART}${checkin ? 'back-paper.jpg' : 'back.jpg'}" alt="" draggable="false" />
             </div>
           </div>
         </div>

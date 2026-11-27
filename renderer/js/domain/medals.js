@@ -52,12 +52,12 @@
         return (window.Store.data.signal || {}).stars || {};
       },
     },
-    // The check-in set is vector: printed posters rather than photographed
-    // cards, so the collection has two mediums instead of six imitations.
-    { id: 'streak-7', kind: 'checkin', days: 7, art: 'streak-7-front', ext: 'svg' },
-    { id: 'streak-30', kind: 'checkin', days: 30, art: 'streak-30-front', ext: 'svg' },
-    { id: 'streak-100', kind: 'checkin', days: 100, art: 'streak-100-front', ext: 'svg' },
-    { id: 'streak-365', kind: 'checkin', days: 365, art: 'streak-365-front', ext: 'svg' },
+    // The check-in set is printed posters rather than photographed brass —
+    // same card component, four palettes of its own.
+    { id: 'streak-7', kind: 'checkin', days: 7, art: 'streak-7-front' },
+    { id: 'streak-30', kind: 'checkin', days: 30, art: 'streak-30-front' },
+    { id: 'streak-100', kind: 'checkin', days: 100, art: 'streak-100-front' },
+    { id: 'streak-365', kind: 'checkin', days: 365, art: 'streak-365-front' },
   ];
 
   function get(id) {

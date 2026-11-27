@@ -470,10 +470,12 @@
    against the shipped 720×960 face, so a re-shoot only moves them all at once. */
 .medal3d__plate {
   position: absolute;
-  left: 21%;
-  width: 64%;
-  top: 63.9%;
-  height: 12.2%;
+  /* Each face has its own blank plate in its own place; the photographed brass
+     cards share one, the four printed posters each sit lower. */
+  left: var(--plate-l, 21%);
+  width: var(--plate-w, 64%);
+  top: var(--plate-t, 63.9%);
+  height: var(--plate-h, 12.2%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -514,16 +516,44 @@
   font-style: normal;
 }
 
-/* Each printed poster owns the ink of its band; the brass default would be
-   invisible on the black plaque and muddy on the pearl one. */
+/* Each printed poster owns the ink of its band and the place where its blank
+   label sits; the brass defaults would be invisible on the black plaque and
+   muddy on the pearl one. */
+.medal3d[data-medal='streak-7'] {
+  --plate-t: 83.5%;
+  --plate-h: 12%;
+  --plate-l: 8%;
+  --plate-w: 84%;
+}
 .medal3d[data-medal='streak-7'] .medal3d__plate {
   color: #1f4436;
 }
+
+.medal3d[data-medal='streak-30'] {
+  --plate-t: 83.2%;
+  --plate-h: 10.6%;
+  --plate-l: 10%;
+  --plate-w: 80%;
+}
 .medal3d[data-medal='streak-30'] .medal3d__plate {
-  color: #1d3358;
+  color: #2b3a2a;
+}
+
+.medal3d[data-medal='streak-100'] {
+  --plate-t: 87%;
+  --plate-h: 10%;
+  --plate-l: 8%;
+  --plate-w: 84%;
 }
 .medal3d[data-medal='streak-100'] .medal3d__plate {
   color: #ffe9c9;
+}
+
+.medal3d[data-medal='streak-365'] {
+  --plate-t: 80.5%;
+  --plate-h: 13.5%;
+  --plate-l: 8%;
+  --plate-w: 84%;
 }
 .medal3d[data-medal='streak-365'] .medal3d__plate {
   color: #4a3a1e;
