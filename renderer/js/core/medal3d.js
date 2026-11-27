@@ -42,9 +42,11 @@
           : '';
     return `
       <div class="medal3d ${state.earned ? 'is-earned' : 'is-locked'}" data-medal="${id}"
-           style="--medal-w:${size}px">
+           data-edge="${medal.edge || 'paper'}" style="--medal-w:${size}px">
         <div class="medal3d__scene">
+          <span class="medal3d__shadow" aria-hidden="true"></span>
           <div class="medal3d__card" tabindex="0" role="img"
+               data-rest="${size < 160 ? '-14,-5' : '-26,-9'}"
                aria-label="${esc(t('medal.' + id + '.name'))}">
             <div class="medal3d__face medal3d__face--front">
               <img class="medal3d__art" src="${ART}${medal.art}.${medal.ext || 'jpg'}" alt="" draggable="false" />
@@ -52,8 +54,12 @@
               <span class="medal3d__plate ${plateClass}" data-plate="${id}">${plateHTML}</span>
             </div>
             <div class="medal3d__face medal3d__face--back">
-              <img class="medal3d__art" src="${ART}${checkin ? 'back-paper.jpg' : 'back.jpg'}" alt="" draggable="false" />
+              <img class="medal3d__art" src="${ART}${medal.back || 'back'}.jpg" alt="" draggable="false" />
             </div>
+            <span class="medal3d__edge medal3d__edge--left" aria-hidden="true"></span>
+            <span class="medal3d__edge medal3d__edge--right" aria-hidden="true"></span>
+            <span class="medal3d__edge medal3d__edge--top" aria-hidden="true"></span>
+            <span class="medal3d__edge medal3d__edge--bottom" aria-hidden="true"></span>
           </div>
         </div>
         <p class="medal3d__hint">${esc(t('medal.rotate'))}</p>
@@ -70,8 +76,12 @@
     if (!card || card.dataset.bound === '1') return;
     card.dataset.bound = '1';
 
-    let ry = -18;
-    let rx = -3;
+    // Small thumbnails get a gentler rest angle: the same 26° that reads as
+    // "a card lying at an angle" on the wall turns into a scribble at 104px.
+    // data-rest is "ry,rx" — the turn first, the tilt second.
+    const rest = String(card.dataset.rest || '-26,-9').split(',');
+    let ry = Number(rest[0]) || -26;
+    let rx = Number(rest[1]) || -9;
     let dragging = false;
     let lastX = 0;
     let lastY = 0;

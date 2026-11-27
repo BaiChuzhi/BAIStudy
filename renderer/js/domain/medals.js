@@ -27,6 +27,8 @@
       kind: 'completion',
       game: 'battle',
       art: 'code-clash-front',
+      back: 'code-clash-back',
+      edge: 'metal',
       editable: true,
       /** Every stage of the five islands, as the battle module keys them. */
       keys() {
@@ -43,6 +45,8 @@
       kind: 'completion',
       game: 'signal',
       art: 'signal-maze-front',
+      back: 'signal-maze-back',
+      edge: 'metal',
       editable: true,
       keys() {
         const levels = (window.SignalLevels && window.SignalLevels.levels) || [];
@@ -54,10 +58,22 @@
     },
     // The check-in set is printed posters rather than photographed brass —
     // same card component, four palettes of its own.
-    { id: 'streak-7', kind: 'checkin', days: 7, art: 'streak-7-front' },
-    { id: 'streak-30', kind: 'checkin', days: 30, art: 'streak-30-front' },
-    { id: 'streak-100', kind: 'checkin', days: 100, art: 'streak-100-front' },
-    { id: 'streak-365', kind: 'checkin', days: 365, art: 'streak-365-front' },
+    { id: 'streak-7', kind: 'checkin', days: 7, art: 'streak-7-front', back: 'streak-7-back' },
+    { id: 'streak-30', kind: 'checkin', days: 30, art: 'streak-30-front', back: 'streak-30-back' },
+    {
+      id: 'streak-100',
+      kind: 'checkin',
+      days: 100,
+      art: 'streak-100-front',
+      back: 'streak-100-back',
+    },
+    {
+      id: 'streak-365',
+      kind: 'checkin',
+      days: 365,
+      art: 'streak-365-front',
+      back: 'streak-365-back',
+    },
   ];
 
   function get(id) {
