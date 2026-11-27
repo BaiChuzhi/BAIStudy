@@ -285,27 +285,44 @@ app.whenReady().then(async () => {
     await wait(800);
     const earned = await read(`({
       earned: document.querySelectorAll('.medal-card.is-earned').length,
-      inputs: document.querySelectorAll('[data-plate-input]').length,
+      inputs: document.querySelectorAll('.medal-card [data-plate-input]').length,
+      engraves: document.querySelectorAll('.medal-card__engrave').length,
       dates: document.querySelectorAll('.medal-card__date').length,
     })`);
     check(
-      'clearing both games earns both medals and unlocks the plate editor',
-      earned.earned === 2 && earned.inputs === 2 && earned.dates === 2,
+      'clearing both games earns both medals, and the wall stays read-only',
+      earned.earned === 2 && earned.inputs === 0 && earned.dates === 2 && earned.engraves === 2,
       JSON.stringify(earned),
     );
 
+    // The wall does not turn any more: a card is a button that opens a dialog.
+    await act(`document.querySelector('[data-open-medal="code-clash"]').click()`);
+    await wait(700);
+    const dialog = await read(`({
+      open: document.getElementById('modal-root').classList.contains('is-open'),
+      card: !!document.querySelector('#modal-root .medal3d__card'),
+      input: !!document.querySelector('#modal-root [data-plate-input]'),
+      tabbable: !!document.querySelector('#modal-root .medal3d__card[tabindex]'),
+      still: !!document.querySelector('.medal-card .medal3d__card[data-static]'),
+    })`);
+    check(
+      'a wall card is a still thumbnail that opens the turnable dialog',
+      dialog.open && dialog.card && dialog.input && dialog.tabbable && dialog.still,
+      JSON.stringify(dialog),
+    );
+
     await act(`(function () {
-      var input = document.querySelector('[data-plate-input="code-clash"]');
+      var input = document.querySelector('#modal-root [data-plate-input]');
       input.value = '只差一行';
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     await wait(600);
     const plate = await read(`({
-      text: document.querySelector('.medal3d[data-medal="code-clash"] .medal3d__plate').textContent.trim(),
+      text: document.querySelector('#modal-root .medal3d__plate').textContent.trim(),
       stored: window.Store.data.medals['code-clash'].text,
     })`);
     check(
-      'the line typed on the plate shows on the card and is stored',
+      'the plate updates while typing in the dialog, and the line is stored',
       plate.text === '只差一行' && plate.stored === '只差一行',
       JSON.stringify(plate),
     );
@@ -348,12 +365,29 @@ app.whenReady().then(async () => {
     );
 
     const spun = await read(`(function () {
-      var card = document.querySelector('.medal3d[data-medal="signal-maze"] .medal3d__card');
+      var card = document.querySelector('#modal-root .medal3d__card');
       var before = card.style.transform;
       card.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
       return { before: before, after: card.style.transform };
     })()`);
-    check('an arrow key turns the medal', spun.before !== spun.after, JSON.stringify(spun));
+    check(
+      'an arrow key turns the medal inside the dialog',
+      spun.before !== spun.after,
+      JSON.stringify(spun),
+    );
+
+    await act(`document.querySelector('#modal-root [data-act="close"]').click()`);
+    await wait(500);
+    const closed = await read(`({
+      open: document.getElementById('modal-root').classList.contains('is-open'),
+      wall: (document.querySelector('[data-medal-card="code-clash"] .medal-card__engrave') || {})
+        .textContent || '',
+    })`);
+    check(
+      'closing the dialog writes the line back to the wall',
+      !closed.open && closed.wall.indexOf('只差一行') >= 0,
+      JSON.stringify(closed),
+    );
 
     // Both games open on an intro/hero screen for a fresh profile; skip those
     // so the check lands on the level select, which is where the button is.

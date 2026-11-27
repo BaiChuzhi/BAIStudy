@@ -107,7 +107,7 @@
 
   function modal(opts) {
     const host = document.getElementById('modal-root');
-    const { title, body, actions = [], wide } = opts;
+    const { title, body, actions = [], wide, onClose } = opts;
     host.innerHTML = `
       <div class="scrim" data-close="1"></div>
       <div class="modal ${wide ? 'modal--wide' : ''}" role="dialog" aria-modal="true">
@@ -133,6 +133,15 @@
       host.classList.remove('is-open');
       host.innerHTML = '';
       modalCloser = null;
+      // A caller that changed something inside the dialog (an engraved line,
+      // for instance) uses this to refresh the page behind it.
+      if (typeof onClose === 'function') {
+        try {
+          onClose();
+        } catch (err) {
+          console.error('[BAIStudy] modal onClose failed', err);
+        }
+      }
     };
     modalCloser = close;
 

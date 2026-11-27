@@ -1,3 +1,17 @@
+.medal-card__more {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  transition: color 0.18s var(--ease);
+}
+.medal-card:hover .medal-card__more {
+  color: var(--sand-deep);
+}
+
 /* ---------------------------------------------------------------------------
    Profile page, its two second-level panels, and the 3D medal card.
 
@@ -315,11 +329,48 @@
     radial-gradient(140% 90% at 50% 0%, rgba(27, 36, 56, 0.07), transparent 62%), var(--surface);
   box-shadow: var(--shadow-sm);
 }
-.medal-card__stage {
+/* The whole card is the button that opens the detail dialog; nothing on the
+   wall turns by itself any more. */
+.medal-card__open {
   position: relative;
   display: grid;
   place-items: center;
-  padding: 4px 0 0;
+  padding: 4px 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 16px;
+}
+.medal-card__open:focus-visible {
+  outline: 2px solid var(--sand-deep);
+  outline-offset: 4px;
+}
+.medal-card__open:hover .medal3d__card {
+  transform: rotateX(-4deg) rotateY(-9deg) translateY(-3px);
+}
+.medal-card__open:hover .medal3d__shadow {
+  opacity: 0.85;
+}
+.medal-card__peek {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 10px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 0.18s var(--ease);
+  pointer-events: none;
+}
+.medal-card__open:hover .medal-card__peek,
+.medal-card__open:focus-visible .medal-card__peek {
+  opacity: 1;
 }
 .medal-card__lock {
   position: absolute;
@@ -358,6 +409,17 @@
 .medal-card__locked {
   margin: 2px 0 0;
   font-size: 11px;
+  color: var(--ink-3);
+}
+.medal-card__engrave {
+  margin: 2px 0 0;
+  font-family: Georgia, 'Songti SC', 'STSong', serif;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.medal-card__engrave.is-empty {
+  font-style: italic;
   color: var(--ink-3);
 }
 .medal-card__note {
@@ -447,6 +509,18 @@
   transition: transform 0.5s var(--ease);
   will-change: transform;
 }
+.medal3d.is-static .medal3d__hint {
+  display: none;
+}
+
+.medal3d__card[data-static] {
+  cursor: default;
+  touch-action: auto;
+  /* A still pose: turned enough to show the edge, never draggable. */
+  transform: rotateX(-6deg) rotateY(-18deg);
+  --sheen: 342deg;
+}
+
 .medal3d__card.is-grabbed {
   cursor: grabbing;
   transition: none;
@@ -800,4 +874,61 @@
   color: var(--sand-deep);
   border-color: rgba(178, 142, 99, 0.45);
   background: rgba(178, 142, 99, 0.1);
+}
+
+/* ------------------------- detail dialog -------------------------------- */
+
+.medal-detail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.medal-detail__stage {
+  display: grid;
+  place-items: center;
+  padding: 4px 2px 0;
+}
+.medal-detail__meta {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.medal-detail__cond {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.medal-detail__note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+.medal-detail__bar {
+  margin-top: 2px;
+  grid-template-columns: 1fr 42px;
+}
+.medal-detail__hint {
+  margin: 4px 0 0;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+.medal-edit--detail {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 560px) {
+  .medal-detail {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+  .medal-detail__meta {
+    justify-items: center;
+  }
 }

@@ -93,7 +93,7 @@
       const s = window.Medals.state(m.id);
       return `
         <button class="pf-medal ${s.earned ? 'is-earned' : ''}" data-tab="medals">
-          <span class="pf-medal__art">${window.Medal3D.markup({ id: m.id, text: s.text, size: 104 })}</span>
+          <span class="pf-medal__art">${window.Medal3D.markup({ id: m.id, text: s.text, size: 104, static: true })}</span>
           <span class="pf-medal__body">
             <b>${esc(t('medal.' + m.id + '.name'))}</b>
             <span class="pf-medal__state">${
@@ -162,32 +162,34 @@
     const p = s.progress;
     const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
     const checkin = s.kind === 'checkin';
-    const footer = s.earned
-      ? s.editable
-        ? `<label class="medal-edit">
-             <span class="medal-edit__label">${t('medal.plate.label')}</span>
-             <input class="input medal-edit__input" type="text" maxlength="${window.Medals.MAX_TEXT}"
-                    value="${esc(s.text)}" placeholder="${esc(t('medal.plate.empty'))}"
-                    data-plate-input="${medal.id}" />
-             <span class="medal-edit__hint">${t('medal.plate.hint', { n: window.Medals.MAX_TEXT })}</span>
-           </label>`
+
+    let footer;
+    if (s.earned) {
+      footer = s.editable
+        ? `<p class="medal-card__engrave ${s.text ? '' : 'is-empty'}">${
+            s.text ? `「${esc(s.text)}」` : esc(t('medal.plate.none'))
+          }</p>`
         : `<p class="medal-card__note">${esc(
             t('medal.checkinProgress', {
               done: Math.min(s.count, s.days),
               total: s.days,
             }),
-          )}</p>`
-      : `<p class="medal-card__locked">${
-          checkin
-            ? esc(t('medal.streakLeft', { n: Math.max(s.days - s.count, 0) }))
-            : esc(t('medal.lockedHint'))
-        }</p>`;
+          )}</p>`;
+    } else {
+      footer = `<p class="medal-card__locked">${
+        checkin
+          ? esc(t('medal.streakLeft', { n: Math.max(s.days - s.count, 0) }))
+          : esc(t('medal.lockedHint'))
+      }</p>`;
+    }
+
     return `
       <article class="medal-card ${s.earned ? 'is-earned' : 'is-locked'}" data-medal-card="${medal.id}">
-        <div class="medal-card__stage">
-          ${window.Medal3D.markup({ id: medal.id, text: s.text, size: 224 })}
+        <button class="medal-card__open" data-open-medal="${medal.id}"
+                aria-label="${esc(t('medal.' + medal.id + '.name'))}">
+          ${window.Medal3D.markup({ id: medal.id, text: s.text, size: 224, static: true })}
           ${s.earned ? '' : `<span class="medal-card__lock">${icon('lock', 13)} ${t('medal.locked')}</span>`}
-        </div>
+        </button>
         <div class="medal-card__body">
           <h3>${esc(t('medal.' + medal.id + '.name'))}</h3>
           <p class="medal-card__cond">${esc(t('medal.' + medal.id + '.condition'))}</p>
@@ -200,6 +202,7 @@
                  </div>`
           }
           ${footer}
+          <span class="medal-card__more">${t('medal.open')} ${icon('chevronRight', 11)}</span>
         </div>
       </article>`;
   }
@@ -260,32 +263,8 @@
       return;
     }
 
-    // The 3D cards are in the DOM now; wire the drag.
+    // Thumbnails stay still here; the turning happens in the dialog they open.
     body.querySelectorAll('.medal3d').forEach((node) => window.Medal3D.attach(node));
-
-    // Overview thumbnails are static; the wall's editor is live.
-    body.querySelectorAll('[data-plate-input]').forEach((input) => {
-      input.addEventListener('input', () => {
-        const id = input.dataset.plateInput;
-        const card = body.querySelector(`.medal3d[data-medal="${id}"]`);
-        const plate = card && card.querySelector('.medal3d__plate');
-        if (plate) {
-          const value = input.value.trim();
-          plate.textContent = value || t('medal.plate.empty');
-          plate.classList.toggle('has-text', Boolean(value));
-        }
-        // Save on a short idle instead of every keystroke: the plate is the
-        // preview, so the typing already looks instant.
-        clearTimeout(view.timer);
-        view.timer = setTimeout(() => {
-          window.Medals.setText(id, input.value);
-        }, 320);
-      });
-      input.addEventListener('blur', () => {
-        clearTimeout(view.timer);
-        window.Medals.setText(input.dataset.plateInput, input.value);
-      });
-    });
   }
 
   function setTab(id) {
@@ -315,6 +294,15 @@
       if (tab && el.contains(tab)) {
         e.preventDefault();
         setTab(tab.dataset.tab);
+        return;
+      }
+      const card = e.target.closest('[data-open-medal]');
+      if (card && el.contains(card)) {
+        e.preventDefault();
+        window.Medal3D.open(card.dataset.openMedal, {
+          editable: true,
+          onClose: () => paint(),
+        });
       }
     });
   }

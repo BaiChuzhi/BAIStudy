@@ -41,11 +41,13 @@
           ? esc(t('medal.plate.empty'))
           : '';
     return `
-      <div class="medal3d ${state.earned ? 'is-earned' : 'is-locked'}" data-medal="${id}"
+      <div class="medal3d ${state.earned ? 'is-earned' : 'is-locked'}${
+        opts && opts.static ? ' is-static' : ''
+      }" data-medal="${id}"
            data-edge="${medal.edge || 'paper'}" style="--medal-w:${size}px">
         <div class="medal3d__scene">
           <span class="medal3d__shadow" aria-hidden="true"></span>
-          <div class="medal3d__card" tabindex="0" role="img"
+          <div class="medal3d__card" ${opts && opts.static ? 'data-static="1"' : 'tabindex="0"'} role="img"
                data-rest="${size < 160 ? '-14,-5' : '-26,-9'}"
                aria-label="${esc(t('medal.' + id + '.name'))}">
             <div class="medal3d__face medal3d__face--front">
@@ -74,6 +76,9 @@
   function attach(root) {
     const card = root && root.querySelector('.medal3d__card');
     if (!card || card.dataset.bound === '1') return;
+    // A thumbnail on the wall is a button, not a toy: the card turns in the
+    // dialog it opens, so the wall does not fight the scroll.
+    if (card.dataset.static === '1') return;
     card.dataset.bound = '1';
 
     // Small thumbnails get a gentler rest angle: the same 26° that reads as
@@ -136,15 +141,23 @@
   }
 
   /**
-   * The preview both games open from their level select. It is the same card
-   * as the wall, so what a player sees while picking a level is exactly what
-   * they will get — including the plate they engraved.
+   * The detail dialog: the card, turned by hand, plus everything the wall does
+   * not have room for — the full condition, the progress or the date, and (on
+   * the wall only) the engraving box for a completion medal.
+   *
+   *   Medal3D.open(id)                    games: read-only preview
+   *   Medal3D.open(id, { editable: true, onClose })
    */
-  function preview(id) {
+  function open(id, opts) {
     const medal = window.Medals && window.Medals.get(id);
     if (!medal || !window.UI) return;
+    const o = opts || {};
     const state = window.Medals.state(id);
     const p = state.progress;
+    const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+    const checkin = state.kind === 'checkin';
+    const canEdit = Boolean(o.editable && state.editable && state.earned);
+
     const status = state.earned
       ? `<span class="medal-state is-on">${esc(t('medal.earned'))}</span>
          <span class="medal-state__date">${esc(
@@ -152,30 +165,86 @@
          )}</span>`
       : `<span class="medal-state">${esc(t('medal.locked'))}</span>
          <span class="medal-state__date">${esc(
-           state.kind === 'checkin'
-             ? t('medal.checkinProgress', { done: p.done, total: p.total })
-             : t('medal.progress', { done: p.done, total: p.total }),
+           t('medal.' + (checkin ? 'checkinProgress' : 'progress'), {
+             done: p.done,
+             total: p.total,
+           }),
          )}</span>`;
 
+    const editor = canEdit
+      ? `<label class="medal-edit medal-edit--detail">
+           <span class="medal-edit__label">${t('medal.plate.label')}</span>
+           <input class="input medal-edit__input" type="text" maxlength="${window.Medals.MAX_TEXT}"
+                  value="${esc(state.text)}" placeholder="${esc(t('medal.plate.empty'))}"
+                  data-plate-input="${id}" />
+           <span class="medal-edit__hint">${t('medal.plate.hint', { n: window.Medals.MAX_TEXT })}</span>
+         </label>`
+      : '';
+
     window.UI.modal({
+      // 244px of card plus a readable column: the default 520px squeezed the
+      // condition into three lines.
+      wide: true,
       title: esc(t('medal.' + id + '.name')),
       body: `
-        <div class="medal-preview">
-          ${markup({ id, text: state.text, size: 204 })}
-          <div class="medal-preview__meta">
+        <div class="medal-detail">
+          <div class="medal-detail__stage">
+            ${markup({ id, text: state.text, size: 244 })}
+          </div>
+          <div class="medal-detail__meta">
             ${status}
-            <p class="medal-preview__cond">${esc(t('medal.' + id + '.condition'))}</p>
+            <p class="medal-detail__cond">${esc(t('medal.' + id + '.condition'))}</p>
             ${
               state.earned
-                ? `<p class="medal-preview__note">${esc(t('medal.previewNote'))}</p>`
-                : `<p class="medal-preview__note">${esc(t('medal.' + id + '.how'))}</p>`
+                ? checkin
+                  ? `<p class="medal-detail__note">${esc(
+                      t('medal.checkinProgress', {
+                        done: Math.min(state.count, state.days),
+                        total: state.days,
+                      }),
+                    )}</p>`
+                  : ''
+                : `<div class="pf-bar pf-bar--tight medal-detail__bar">
+                     <span class="pf-bar__track"><span class="pf-bar__fill" style="width:${pct}%"></span></span>
+                     <span class="pf-bar__num">${p.done}/${p.total}</span>
+                   </div>
+                   <p class="medal-detail__note">${esc(t('medal.' + id + '.how'))}</p>`
             }
+            ${editor}
           </div>
         </div>`,
       actions: [{ id: 'close', label: t('common.close') }],
+      onClose: o.onClose,
     });
-    attach(document.getElementById('modal-root'));
+
+    const root = document.getElementById('modal-root');
+    attach(root);
+
+    const input = root.querySelector('[data-plate-input]');
+    if (input) {
+      let timer = null;
+      const plate = root.querySelector('.medal3d__plate');
+      input.addEventListener('input', () => {
+        const value = input.value.trim();
+        if (plate) {
+          plate.textContent = value || t('medal.plate.empty');
+          plate.classList.toggle('has-text', Boolean(value));
+        }
+        clearTimeout(timer);
+        timer = setTimeout(() => window.Medals.setText(id, input.value), 320);
+      });
+      input.addEventListener('blur', () => {
+        clearTimeout(timer);
+        window.Medals.setText(id, input.value);
+      });
+      setTimeout(() => input.focus(), 60);
+    }
   }
 
-  window.Medal3D = { markup, attach, preview };
+  /** The level selects in both games open the same dialog, read-only. */
+  function preview(id) {
+    return open(id);
+  }
+
+  window.Medal3D = { markup, attach, open, preview };
 })();
