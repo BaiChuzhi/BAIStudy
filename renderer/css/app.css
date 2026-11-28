@@ -520,13 +520,42 @@ html.is-booting .shell {
   flex-direction: column;
   padding: 6px 12px 14px;
   gap: 6px;
-  overflow: hidden;
+  /* The rail is taller than a 960×640 window: eleven items, four captions and
+     the footer come to about 745px. It used to be `overflow: hidden`, so the
+     last entries (Profile, Pet, Settings) were simply unreachable — no
+     scrollbar, no way in. Let the column scroll; horizontal stays clipped so
+     the collapse transition still works. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
   /* Collapsing is a layout change, not a jump: the rail slides out while the
      content column grows into the space. */
   transition:
     width 0.26s var(--ease),
     padding 0.26s var(--ease),
     opacity 0.18s var(--ease);
+}
+
+.sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: var(--ink-3);
+  opacity: 0.45;
+}
+.sidebar::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3);
+}
+
+.sidebar__head,
+.sidebar__foot {
+  flex: none;
 }
 
 .shell.is-rail .sidebar {

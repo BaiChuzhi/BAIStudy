@@ -189,6 +189,33 @@ app.whenReady().then(async () => {
     })`);
     check('nav renders 11 items', nav.items === 11, 'items=' + nav.items);
     check('nav has 4 group captions', nav.captions === 4, 'captions=' + nav.captions);
+
+    // The rail is ~760px tall; the smallest allowed window is 640. Before this
+    // was a scroll container, Profile / Pet / Settings were simply clipped with
+    // no way to reach them.
+    const wide = win.getSize();
+    win.setSize(960, 640);
+    await wait(500);
+    const rail = await read(`(function () {
+      var s = document.getElementById('sidebar');
+      var prev = s.scrollTop;
+      s.scrollTop = s.scrollHeight;
+      var last = document.getElementById('nav-settings').getBoundingClientRect();
+      var reachable = last.top >= 0 && last.bottom <= window.innerHeight + 1;
+      s.scrollTop = prev;
+      return {
+        overflows: s.scrollHeight > s.clientHeight + 2,
+        overflowY: getComputedStyle(s).overflowY,
+        reachable: reachable,
+      };
+    })()`);
+    check(
+      'at the smallest window the rail overflows and can still reach Settings',
+      rail.overflows && rail.overflowY === 'auto' && rail.reachable,
+      JSON.stringify(rail),
+    );
+    win.setSize(wide[0], wide[1]);
+    await wait(400);
     check(
       'study badge shows due count',
       // 5000+ bundled cards are new on a fresh profile, so the badge renders
