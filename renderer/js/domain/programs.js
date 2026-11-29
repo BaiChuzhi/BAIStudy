@@ -28,7 +28,12 @@
     skills: [], // { id, name, deckId, target, createdAt }
     flipped: [], // { id, deckId, day, previewed, questions, status, createdAt }
     blended: null, // { day, deckId, blocks: [{ id, kind, minutes, done }] }
-    media: { listened: {}, lastDeck: '' },
+    /**
+     * `groups` is the card-film progress: deck id -> { [groupIndex]: { at, cards } }.
+     * A deck with 3,000 cards is 120 groups of 25; studying one group is a
+     * small, finishable unit, and the map of what is done lives here.
+     */
+    media: { listened: {}, lastDeck: '', groups: {} },
     scenario: [], // { id, sceneId, deckId, accuracy, total, at }
     /**
      * Micro sessions remember which cards they already drew, so the next
@@ -715,6 +720,47 @@
     },
     total() {
       return Object.values(ensure().media.listened).reduce((a, b) => a + b, 0);
+    },
+
+    /* ---- card-film groups (25 cards a sitting) ---- */
+
+    /** The deck's map of finished groups, repaired in place for older saves. */
+    groups(deckId) {
+      const m = ensure().media;
+      if (!m.groups || typeof m.groups !== 'object' || Array.isArray(m.groups)) m.groups = {};
+      const all = m.groups[deckId];
+      if (!all || typeof all !== 'object' || Array.isArray(all)) {
+        m.groups[deckId] = {};
+        return m.groups[deckId];
+      }
+      return all;
+    },
+
+    groupDone(deckId, index) {
+      return Boolean(media.groups(deckId)[index]);
+    },
+
+    /**
+     * Mark one sitting finished. Idempotent: replaying a group keeps the first
+     * finish date, because "when I first did this" is the useful fact.
+     */
+    markGroup(deckId, index, cards) {
+      const map = media.groups(deckId);
+      if (map[index]) return false;
+      map[index] = { at: Date.now(), cards: Math.max(0, Math.round(cards || 0)) };
+      save();
+      return true;
+    },
+
+    /** How many groups of this deck are finished, and how many cards that is. */
+    deckTotals(deckId, groupCount) {
+      const map = media.groups(deckId);
+      const done = Object.keys(map).filter((k) => map[k] && Number(k) < groupCount).length;
+      const cards = Object.keys(map).reduce(
+        (n, k) => n + (Number(k) < groupCount ? map[k].cards || 0 : 0),
+        0,
+      );
+      return { done, cards };
     },
   };
 

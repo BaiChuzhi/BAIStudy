@@ -247,8 +247,56 @@ test('programs.ensure: a fresh store gets the full default shape', async () => {
   );
   assert.deepStrictEqual(
     p.media,
-    { listened: {}, lastDeck: '' },
+    { listened: {}, lastDeck: '', groups: {} },
     'programs.ensure should start with an empty media record',
+  );
+});
+
+test('programs.media: groups of 25 are marked once and counted against the deck', async () => {
+  const ctx = loadDomain(['srs.js', 'store.js', 'programs.js'], { now: 1700000000000 });
+  await ctx.window.Store.load();
+  const M = ctx.window.Programs.media;
+
+  assert.strictEqual(M.groupDone('deck-a', 3), false, 'a fresh deck has no finished groups');
+
+  assert.strictEqual(M.markGroup('deck-a', 3, 25), true, 'the first finish is recorded');
+  assert.strictEqual(M.groupDone('deck-a', 3), true);
+  assert.strictEqual(
+    M.markGroup('deck-a', 3, 25),
+    false,
+    'replaying a group must not overwrite the first finish',
+  );
+
+  M.markGroup('deck-a', 0, 25);
+  M.markGroup('deck-a', 1, 9); // the short last group
+
+  const totals = M.deckTotals('deck-a', 4);
+  assert.deepStrictEqual(toPlain(totals), { done: 3, cards: 59 }, 'three groups, 59 cards');
+  assert.deepStrictEqual(
+    toPlain(M.deckTotals('deck-b', 4)),
+    { done: 0, cards: 0 },
+    'progress is per deck',
+  );
+  assert.strictEqual(
+    M.groupDone('deck-a', 9),
+    false,
+    'a group number beyond the deck never counts',
+  );
+});
+
+test('programs.media: a damaged groups map is repaired instead of crashing the page', async () => {
+  const ctx = loadDomain(['srs.js', 'store.js', 'programs.js']);
+  await ctx.window.Store.load();
+  ctx.window.Store.data.programs = { media: { listened: {}, lastDeck: '', groups: 'nope' } };
+  const M = ctx.window.Programs.media;
+
+  assert.deepStrictEqual(toPlain(M.groups('deck-a')), {}, 'the map is rebuilt as an object');
+  M.markGroup('deck-a', 2, 25);
+  assert.strictEqual(M.groupDone('deck-a', 2), true);
+  assert.strictEqual(
+    toPlain(M.deckTotals('deck-a', 10)).done,
+    1,
+    'counting works after the repair',
   );
 });
 

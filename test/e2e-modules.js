@@ -1572,6 +1572,88 @@ app.whenReady().then(async () => {
     );
     await shot('mod-08-companion-ask');
 
+    /* ---------------------- 5b. podcast & card film ----------------------- */
+
+    await act(`App.go('media')`);
+    await wait(900);
+    const film = await read(`(function () {
+      var deck = window.Store.data.decks[0];
+      var cards = (deck.cards || []).length;
+      var nextEl = document.querySelector('.media-group.is-next');
+      return {
+        hero: !!document.querySelector('.media-hero'),
+        decks: document.querySelectorAll('.media-deck').length,
+        groups: document.querySelectorAll('.media-group').length,
+        expected: Math.ceil(cards / 25),
+        cards: cards,
+        nextIndex: nextEl ? Number(nextEl.dataset.group) : -1,
+        summary: (document.querySelector('.media-focus__title p') || {}).textContent || '',
+      };
+    })()`);
+    check(
+      'a 2,000-card deck becomes a map of 25-card groups, not one long list',
+      film.hero && film.cards > 1000 && film.groups === film.expected && film.nextIndex === 0,
+      JSON.stringify({ cards: film.cards, groups: film.groups, expected: film.expected }),
+    );
+    check(
+      'the map counts the deck in groups and cards',
+      /\d+\/\d+/.test(film.summary),
+      JSON.stringify(film),
+    );
+    await shot('mod-05b-card-film-map');
+
+    await act(`document.querySelector('.media-group.is-next').click()`);
+    await wait(900);
+    const playing = await read(`({
+      phase: !!document.querySelector('.media--play'),
+      lines: document.querySelectorAll('.media-line').length,
+      title: (document.querySelector('.media-hero--play h1') || {}).textContent || '',
+      expected: window.t('media.groupOf', {
+        n: 1,
+        total: Math.ceil((window.Store.data.decks[0].cards || []).length / 25),
+      }),
+      count: (document.getElementById('media-count') || {}).textContent || '',
+    })`);
+    check(
+      'starting a group plays exactly 25 cards',
+      playing.phase && playing.lines === 25 && playing.count === '1 / 25',
+      JSON.stringify(playing),
+    );
+    check(
+      'the player names the group it is in',
+      playing.title === playing.expected,
+      JSON.stringify({ title: playing.title, expected: playing.expected }),
+    );
+
+    await act(`document.getElementById('media-finish').click()`);
+    await wait(700);
+    const finished = await read(`(function () {
+      var deck = window.Store.data.decks[0];
+      return {
+        phase: !!document.querySelector('.media--done'),
+        marked: window.Programs.media.groupDone(deck.id, 0),
+        summary: (document.querySelector('.media-done__deck-head b') || {}).textContent || '',
+      };
+    })()`);
+    check(
+      'finishing a group records it against the deck',
+      finished.phase && finished.marked && /1\/\d+/.test(finished.summary),
+      JSON.stringify(finished),
+    );
+
+    await act(`document.getElementById('media-map').click()`);
+    await wait(800);
+    const backToMap = await read(`({
+      done: document.querySelectorAll('.media-group.is-done').length,
+      first: document.querySelector('.media-group[data-group="0"]').className,
+      nextIndex: Number(document.querySelector('.media-group.is-next').dataset.group),
+    })`);
+    check(
+      'back on the map the finished group is ticked and the next one moved on',
+      backToMap.done === 1 && backToMap.first.indexOf('is-done') >= 0 && backToMap.nextIndex === 1,
+      JSON.stringify(backToMap),
+    );
+
     /* ------------------ 6. language switch & lifecycle ------------------ */
 
     await act(`App.setLanguage('zh'); App.go('hub')`);

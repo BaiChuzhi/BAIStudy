@@ -740,7 +740,7 @@ app.whenReady().then(async () => {
     await wait(600);
     check(
       'ending the session opens the summary',
-      await read(`!!document.querySelector('.media-done')`),
+      await read(`!!document.querySelector('.media--done')`),
     );
     await shot('p2-14-media-done');
 

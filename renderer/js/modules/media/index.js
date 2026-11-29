@@ -1,15 +1,23 @@
 'use strict';
 
 /**
- * media — podcast / video learning.
+ * media — podcast / card film, one group at a time.
  *
- * Turns a deck into something you can consume without looking: a spoken
- * playlist (Web Speech, fully offline) or an auto-advancing card film. Both
- * modes walk the same queue; only the presentation differs.
+ * A deck can hold thousands of cards. The old flow took a whole deck, shuffled
+ * it and walked the lot, which is both un-finishable and expensive to render
+ * (a 3,000-line playlist). Now a deck is split into **groups of 25** and the
+ * page is a map of them:
  *
- * Boundaries: no audio files, no network. Progress lives in `Programs.media`;
- * the speech engine is cancelled on every unmount so nothing keeps talking
- * after you leave the page.
+ *   setup   pick a deck, see which groups are done, start the next one
+ *   play    one group — 25 cards, a playlist you can actually finish
+ *   done    record the group, then offer the next one or the map
+ *
+ * Progress lives in `Programs.media.groups` (deck -> { [group]: { at, cards } }),
+ * so "which groups have I heard" and "how much of the deck is that" survive a
+ * restart and are computed from the same place the UI reads.
+ *
+ * Boundaries: no audio files, no network. The speech engine is cancelled on
+ * every unmount so nothing keeps talking after you leave the page.
  */
 (function () {
   const t = window.t;
@@ -18,10 +26,12 @@
 
   const SPEEDS = [0.8, 1, 1.2];
   const SLIDE_MS = 2400; // fallback; Studio owns the real value
+  const GROUP = 25;
 
   const st = {
     phase: 'setup', // setup | play | done
-    deckId: 'all',
+    deckId: '',
+    group: 0,
     mode: 'podcast', // podcast | slides
     index: 0,
     cards: [],
@@ -76,138 +86,278 @@
     return minutes;
   }
 
-  function poolFor(deckId) {
-    const decks =
-      deckId === 'all'
-        ? window.Store.data.decks
-        : window.Store.data.decks.filter((d) => d.id === deckId);
-    return window.Quiz.poolFrom(decks);
+  /* ------------------------------- grouping -------------------------------- */
+
+  function decks() {
+    return (window.Store.data && window.Store.data.decks) || [];
+  }
+
+  function deckById(id) {
+    return decks().find((d) => d.id === id) || null;
+  }
+
+  /** The deck in focus: the remembered one if it still exists, else the first. */
+  function activeDeck() {
+    const found = deckById(st.deckId);
+    if (found) return found;
+    const first = decks()[0] || null;
+    st.deckId = first ? first.id : '';
+    return first;
+  }
+
+  /** A deck cut into 25-card sittings, in deck order so group numbers are stable. */
+  function deckGroups(deck) {
+    const cards = (deck && deck.cards) || [];
+    const out = [];
+    for (let i = 0; i < cards.length; i += GROUP) {
+      const to = Math.min(i + GROUP, cards.length);
+      out.push({ index: out.length, from: i, to, count: to - i, cards: cards.slice(i, to) });
+    }
+    return out;
+  }
+
+  function deckProgress(deck) {
+    const M = window.Programs.media;
+    if (!deck) {
+      return {
+        groups: [],
+        total: 0,
+        done: 0,
+        cards: 0,
+        doneCards: 0,
+        pct: 0,
+        next: 0,
+        allDone: false,
+      };
+    }
+    const groups = deckGroups(deck);
+    let done = 0;
+    let doneCards = 0;
+    let next = -1;
+    for (const g of groups) {
+      if (M.groupDone(deck.id, g.index)) {
+        done += 1;
+        doneCards += g.count;
+      } else if (next < 0) {
+        next = g.index;
+      }
+    }
+    const cards = (deck.cards || []).length;
+    return {
+      groups,
+      total: groups.length,
+      done,
+      cards,
+      doneCards,
+      pct: cards ? Math.round((doneCards / cards) * 100) : 0,
+      next: next < 0 ? 0 : next,
+      allDone: groups.length > 0 && done === groups.length,
+    };
   }
 
   /* -------------------------------- setup --------------------------------- */
 
-  function setupView(el) {
-    const S = window.Store;
+  function deckRow(deck, active) {
+    const p = deckProgress(deck);
+    return `
+      <button class="media-deck ${active ? 'is-active' : ''}" data-deck="${deck.id}">
+        <span class="media-deck__top">
+          <span class="media-deck__name">${esc(window.Store.deckTitle(deck))}</span>
+          <span class="media-deck__pct">${p.pct}%</span>
+        </span>
+        <span class="media-deck__bar"><span style="width:${p.pct}%"></span></span>
+        <span class="media-deck__meta">${
+          p.total ? t('media.deckSummary', { done: p.done, total: p.total, pct: p.pct }) : '—'
+        }</span>
+      </button>`;
+  }
+
+  function groupChip(group, p) {
     const M = window.Programs.media;
-    const cards = poolFor(st.deckId).length;
+    const deck = activeDeck();
+    const done = M.groupDone(deck.id, group.index);
+    const isNext = !done && group.index === p.next;
+    return `
+      <button class="media-group ${done ? 'is-done' : ''} ${isNext ? 'is-next' : ''}"
+              data-group="${group.index}"
+              title="${t('media.groupOf', { n: group.index + 1, total: p.total })} · ${t(
+                'media.groupCards',
+                { n: group.count },
+              )}"
+              aria-label="${t('media.groupOf', { n: group.index + 1, total: p.total })}">
+        <span class="media-group__n">${done ? icon('check', 15) : group.index + 1}</span>
+      </button>`;
+  }
+
+  function setupView(el) {
+    const M = window.Programs.media;
+    const deck = activeDeck();
+    const p = deckProgress(deck);
+    const hasDeck = Boolean(deck);
 
     el.innerHTML = `
       <section class="media">
-        <div class="page-head">
-          <div>
+        <header class="media-hero">
+          <div class="media-hero__text">
             <div class="eyebrow">${t('media.eyebrow')}</div>
             <h1>${t('media.title')}</h1>
-            <div class="sub">${t('media.subtitle')}</div>
+            <p class="media-hero__sub">${t('media.subtitle')}</p>
           </div>
-          <div class="chip" style="height:34px">${icon('music', 15)} ${t('media.listenedToday', { n: M.today() })}</div>
-        </div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card__head">
-              <span class="card__title">${t('media.setupTitle')}</span>
-              <span class="card__hint">${t('media.cardsInDeck', { n: cards })}</span>
-            </div>
-
-            <div class="setup-row">
-              <span class="setup-row__label">${t('media.mode')}</span>
-              <div class="seg" id="media-mode">
-                <button class="seg__btn ${st.mode === 'podcast' ? 'is-active' : ''}" data-mode="podcast">${icon('mic', 13)} ${t('media.podcast')}</button>
-                <button class="seg__btn ${st.mode === 'slides' ? 'is-active' : ''}" data-mode="slides">${icon('image', 13)} ${t('media.slides')}</button>
-              </div>
-            </div>
-
-            <div class="setup-row">
-              <span class="setup-row__label">${t('media.deck')}</span>
-              <div class="chips" id="media-deck">
-                <button class="chip ${st.deckId === 'all' ? 'is-active' : ''}" data-deck="all">${t('media.allDecks')}</button>
-                ${S.data.decks
-                  .map(
-                    (d) => `
-                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
-                  )
-                  .join('')}
-              </div>
-            </div>
-
-            <div class="setup-row">
-              <span class="setup-row__label">${t('media.speed')}</span>
-              <div class="chips" id="media-speed">
-                ${SPEEDS.map(
-                  (s) => `
-                  <button class="chip ${Number(window.Prefs.mod('media', 'speed')) === s ? 'is-active' : ''}" data-speed="${s}">${s}×</button>`,
-                ).join('')}
-              </div>
-            </div>
-
-            <button class="btn btn--primary btn--block" id="media-start" style="margin-top:8px">
-              ${icon('play', 15)} ${t('media.start')}
-            </button>
-            <p class="card__hint" style="margin-top:10px">${st.mode === 'podcast' ? t('media.hintPodcast') : t('media.hintSlides')}</p>
+          <div class="media-hero__stat">
+            <b>${M.today()}</b>
+            <span>${t('media.minutesToday')}</span>
           </div>
+        </header>
 
-          <div class="card card--pad-sm">
-            <div class="card__head"><span class="card__title">${t('media.whyTitle')}</span></div>
-            <ol class="boot-how__list">
-              <li>${t('media.why1')}</li>
-              <li>${t('media.why2')}</li>
-              <li>${t('media.why3')}</li>
-            </ol>
+        <div class="media-body">
+          <aside class="media-decks">
+            <h2 class="media-side__title">${t('media.pickDeck')}</h2>
+            ${
+              decks().length
+                ? decks()
+                    .map((d) => deckRow(d, deck && d.id === deck.id))
+                    .join('')
+                : `<p class="media-side__empty">${t('media.emptyDeck')}</p>`
+            }
+          </aside>
+
+          <div class="media-focus">
+            ${
+              hasDeck
+                ? `
+              <div class="media-focus__head">
+                <div class="media-focus__title">
+                  <h2>${esc(window.Store.deckTitle(deck))}</h2>
+                  <p>${t('media.deckCards', { done: p.doneCards, all: p.cards })} · ${t(
+                    'media.deckSummary',
+                    { done: p.done, total: p.total, pct: p.pct },
+                  )}</p>
+                </div>
+                <div class="media-focus__tools">
+                  <div class="seg" id="media-mode">
+                    <button class="seg__btn ${st.mode === 'podcast' ? 'is-active' : ''}" data-mode="podcast">${icon('mic', 13)} ${t('media.podcast')}</button>
+                    <button class="seg__btn ${st.mode === 'slides' ? 'is-active' : ''}" data-mode="slides">${icon('image', 13)} ${t('media.slides')}</button>
+                  </div>
+                  <div class="chips chips--tight" id="media-speed">
+                    ${SPEEDS.map(
+                      (s) => `
+                      <button class="chip ${Number(window.Prefs.mod('media', 'speed')) === s ? 'is-active' : ''}" data-speed="${s}">${s}×</button>`,
+                    ).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <div class="media-progress"><span style="width:${p.pct}%"></span></div>
+
+              <div class="media-map">
+                <div class="media-map__head">
+                  <span class="media-map__title">${t('media.groupMap')}</span>
+                  <span class="media-map__meta">${t('media.groupSize', { n: GROUP })}</span>
+                </div>
+                <div class="media-groups">
+                  ${p.groups.map((g) => groupChip(g, p)).join('')}
+                </div>
+              </div>
+
+              <div class="media-cta">
+                <button class="btn btn--primary media-cta__go" id="media-start">
+                  ${icon('play', 16)}
+                  <span>${
+                    p.allDone
+                      ? t('media.replayGroup', { n: 1 })
+                      : t(p.done ? 'media.continueGroup' : 'media.startGroup', { n: p.next + 1 })
+                  }</span>
+                  <small>${t('media.groupCards', {
+                    n: p.groups[p.next] ? p.groups[p.next].count : GROUP,
+                  })}</small>
+                </button>
+                <p class="media-cta__note">${t('media.groupNote')}</p>
+              </div>
+
+              <p class="media-hint">${st.mode === 'podcast' ? t('media.hintPodcast') : t('media.hintSlides')}</p>
+            `
+                : `<div class="media-focus__empty">
+                     <p>${t('media.emptyDeck')}</p>
+                     <button class="btn btn--soft" id="media-import">${t('media.addCards')}</button>
+                   </div>`
+            }
           </div>
         </div>
       </section>`;
 
     const mode = el.querySelector('#media-mode');
-    mode.onclick = (e) => {
-      const b = e.target.closest('[data-mode]');
-      if (!b) return;
-      st.mode = b.dataset.mode;
-      mode.querySelectorAll('.seg__btn').forEach((x) => x.classList.toggle('is-active', x === b));
-      render(el);
-    };
-
-    const deck = el.querySelector('#media-deck');
-    deck.onclick = (e) => {
-      const b = e.target.closest('[data-deck]');
-      if (!b) return;
-      st.deckId = b.dataset.deck;
-      deck.querySelectorAll('.chip').forEach((x) => x.classList.toggle('is-active', x === b));
-    };
+    if (mode) {
+      mode.onclick = (e) => {
+        const b = e.target.closest('[data-mode]');
+        if (!b) return;
+        st.mode = b.dataset.mode;
+        render(el);
+      };
+    }
 
     const speed = el.querySelector('#media-speed');
-    speed.onclick = (e) => {
-      const b = e.target.closest('[data-speed]');
-      if (!b) return;
-      window.Prefs.setMod('media', 'speed', Number(b.dataset.speed));
-      speed.querySelectorAll('.chip').forEach((x) => x.classList.toggle('is-active', x === b));
-    };
+    if (speed) {
+      speed.onclick = (e) => {
+        const b = e.target.closest('[data-speed]');
+        if (!b) return;
+        window.Prefs.setMod('media', 'speed', Number(b.dataset.speed));
+        speed.querySelectorAll('.chip').forEach((x) => x.classList.toggle('is-active', x === b));
+      };
+    }
 
-    el.querySelector('#media-start').onclick = () => {
-      const cards = window.Quiz.shuffle(poolFor(st.deckId).slice());
-      if (!cards.length) {
-        window.UI.toast(t('media.empty'));
-        return;
-      }
-      Object.assign(st, {
-        cards,
-        index: 0,
-        phase: 'play',
-        playing: true,
-        showBack: false,
-        activeSince: Date.now(),
-        listenedMs: 0,
-      });
-      if (!hasSpeech() && st.mode === 'podcast') {
-        window.UI.toast(t('media.unsupported'));
-        st.mode = 'slides';
-      }
-      window.Programs.media.setLastDeck(st.deckId);
-      render(el);
-      step(el);
-    };
+    el.querySelectorAll('[data-deck]').forEach((b) => {
+      b.onclick = () => {
+        st.deckId = b.dataset.deck;
+        window.Programs.media.setLastDeck(st.deckId);
+        render(el);
+      };
+    });
+
+    el.querySelectorAll('[data-group]').forEach((b) => {
+      b.onclick = () => startGroup(el, Number(b.dataset.group));
+    });
+
+    const start = el.querySelector('#media-start');
+    if (start) start.onclick = () => startGroup(el, deckProgress(activeDeck()).next);
+
+    const importBtn = el.querySelector('#media-import');
+    if (importBtn) importBtn.onclick = () => window.App.go('import');
   }
 
   /* --------------------------------- play --------------------------------- */
+
+  function startGroup(el, index) {
+    const deck = activeDeck();
+    if (!deck) {
+      window.UI.toast(t('media.emptyDeck'));
+      return;
+    }
+    const groups = deckGroups(deck);
+    const group = groups[index];
+    if (!group) {
+      window.UI.toast(t('media.empty'));
+      return;
+    }
+    const cards = window.Quiz.shuffle(group.cards.slice());
+    Object.assign(st, {
+      cards,
+      index: 0,
+      phase: 'play',
+      group: index,
+      playing: true,
+      showBack: false,
+      activeSince: Date.now(),
+      listenedMs: 0,
+      lastMinutes: 0,
+    });
+    if (!hasSpeech() && st.mode === 'podcast') {
+      window.UI.toast(t('media.unsupported'));
+      st.mode = 'slides';
+    }
+    window.Programs.media.setLastDeck(deck.id);
+    render(el);
+    step(el);
+  }
 
   function paintPlay(el) {
     const card = st.cards[st.index];
@@ -225,6 +375,8 @@
     if (bar) bar.style.width = `${((st.index + 1) / st.cards.length) * 100}%`;
     el.querySelectorAll('.media-line').forEach((n) => {
       n.classList.toggle('is-now', Number(n.dataset.i) === st.index);
+      const num = n.querySelector('.media-line__n');
+      if (num) num.classList.toggle('is-done', Number(n.dataset.i) < st.index);
     });
     const playBtn = el.querySelector('#media-toggle');
     if (playBtn)
@@ -234,21 +386,20 @@
   }
 
   function playView(el) {
-    const deckTitle =
-      st.deckId === 'all'
-        ? t('media.allDecks')
-        : esc(window.Store.deckTitle(window.Store.deck(st.deckId)) || '');
+    const deck = activeDeck();
+    const p = deckProgress(deck);
+    const deckTitle = deck ? esc(window.Store.deckTitle(deck)) : '';
 
     el.innerHTML = `
       <section class="media media--play">
-        <div class="page-head">
-          <div>
+        <header class="media-hero media-hero--play">
+          <div class="media-hero__text">
             <div class="eyebrow">${st.mode === 'podcast' ? t('media.podcast') : t('media.slides')}</div>
-            <h1>${t('media.nowPlaying')}</h1>
-            <div class="sub">${deckTitle} · <span id="media-count">1 / ${st.cards.length}</span></div>
+            <h1>${t('media.groupOf', { n: st.group + 1, total: p.total })}</h1>
+            <p class="media-hero__sub">${deckTitle} · <span id="media-count">1 / ${st.cards.length}</span></p>
           </div>
-          <button class="linkbtn" id="media-finish">${t('media.finish')}</button>
-        </div>
+          <button class="btn btn--soft" id="media-finish">${t('media.finish')}</button>
+        </header>
 
         <div class="media-stage">
           <div class="media-card ${st.mode === 'slides' ? 'is-slides' : ''}">
@@ -381,33 +532,54 @@
     stopSpeech();
     st.playing = false;
     commitListened();
+    const deck = activeDeck();
+    if (deck) window.Programs.media.markGroup(deck.id, st.group, st.cards.length);
     st.phase = 'done';
     doneView(el);
   }
 
   function doneView(el) {
     const minutes = st.lastMinutes || 0;
+    const deck = activeDeck();
+    const p = deckProgress(deck);
+    const next = p.allDone ? -1 : p.next;
     el.innerHTML = `
-      <section class="media">
-        <div class="page-head">
-          <div>
-            <div class="eyebrow">${t('media.eyebrow')}</div>
-            <h1>${t('media.doneTitle')}</h1>
-            <div class="sub">${minutes ? t('media.doneSub', { n: st.cards.length, m: minutes }) : t('media.doneSubShort', { n: st.cards.length })}</div>
+      <section class="media media--done">
+        <div class="media-done__card">
+          <div class="media-done__seal">${icon('check', 26)}</div>
+          <h1>${t('media.groupDone', { n: st.group + 1 })}</h1>
+          <p class="media-done__sub">${
+            minutes
+              ? t('media.groupDoneSub', { n: st.cards.length, m: minutes })
+              : t('media.doneSubShort', { n: st.cards.length })
+          }</p>
+
+          <div class="media-done__deck">
+            <div class="media-done__deck-head">
+              <span>${deck ? esc(window.Store.deckTitle(deck)) : ''}</span>
+              <b>${t('media.deckSummary', { done: p.done, total: p.total, pct: p.pct })}</b>
+            </div>
+            <div class="media-progress"><span style="width:${p.pct}%"></span></div>
           </div>
-        </div>
-        <div class="card media-done">
-          <div class="media-done__seal">${icon('music', 26)}</div>
-          <h2>${t('media.doneHead', { m: window.Programs.media.today() })}</h2>
-          <p class="card__hint">${t('media.doneHint')}</p>
-          <div class="boot-report__actions">
-            <button class="btn btn--primary" id="media-again">${icon('refresh', 15)} ${t('media.again')}</button>
-            <button class="btn btn--soft" id="media-study">${icon('book', 15)} ${t('media.goStudy')}</button>
+
+          <div class="media-done__actions">
+            ${
+              next >= 0
+                ? `<button class="btn btn--primary" id="media-next-group">${icon('play', 15)} ${t(
+                    'media.nextGroup',
+                  )} · ${next + 1}</button>`
+                : `<span class="media-done__all">${t('media.allGroupsDone')}</span>`
+            }
+            <button class="btn btn--soft" id="media-map">${t('media.backToMap')}</button>
+            <button class="btn btn--ghost" id="media-study">${t('media.goStudy')}</button>
           </div>
+          <p class="media-done__hint">${t('media.doneHint')}</p>
         </div>
       </section>`;
 
-    el.querySelector('#media-again').onclick = () => {
+    const nextBtn = el.querySelector('#media-next-group');
+    if (nextBtn) nextBtn.onclick = () => startGroup(el, next);
+    el.querySelector('#media-map').onclick = () => {
       st.phase = 'setup';
       render(el);
     };
@@ -456,6 +628,9 @@
       st.playing = false;
       const preferred = window.Prefs.mod('media', 'mode');
       if (preferred === 'podcast' || preferred === 'slides') st.mode = preferred;
+      // Resume on the deck last listened to, if it is still there.
+      const last = window.Programs.media.state.lastDeck;
+      st.deckId = deckById(last) ? last : (decks()[0] || {}).id || '';
       render(el);
       document.addEventListener('keydown', keyHandler);
     },
