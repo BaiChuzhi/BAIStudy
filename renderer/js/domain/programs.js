@@ -28,12 +28,8 @@
     skills: [], // { id, name, deckId, target, createdAt }
     flipped: [], // { id, deckId, day, previewed, questions, status, createdAt }
     blended: null, // { day, deckId, blocks: [{ id, kind, minutes, done }] }
-    /**
-     * `groups` is the card-film progress: deck id -> { [groupIndex]: { at, cards } }.
-     * A deck with 3,000 cards is 120 groups of 25; studying one group is a
-     * small, finishable unit, and the map of what is done lives here.
-     */
-    media: { listened: {}, lastDeck: '', groups: {} },
+    // 两张表都按 deckId、组号索引：groups 保留首次完组记录，progress 单独记录逐卡进度。
+    media: { listened: {}, lastDeck: '', lastGroup: null, groups: {}, progress: {} },
     scenario: [], // { id, sceneId, deckId, accuracy, total, at }
     /**
      * Micro sessions remember which cards they already drew, so the next
@@ -43,9 +39,24 @@
     micro: { seen: {}, runs: [] },
   };
 
+  const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const uid = () => window.Store.uid();
   const save = () => window.Store.save();
+
+  function recordAt(parent, key, create = true) {
+    if (Object.hasOwn(parent, key) && isRecord(parent[key])) return parent[key];
+    if (!create) return null;
+    const value = {};
+    // 导入的牌组 ID 也是普通数据键，即使它与对象的原型属性同名。
+    Object.defineProperty(parent, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+    return value;
+  }
 
   /**
    * The slice carries no version of its own: the top level `version` in
@@ -123,12 +134,12 @@
    * replaced when the key is missing entirely.
    */
   function ensure() {
-    const data = window.Store.data;
-    if (!data.programs || typeof data.programs !== 'object') data.programs = {};
-    const p = data.programs;
+    const p = recordAt(window.Store.data, 'programs');
     for (const key of Object.keys(DEFAULTS)) {
       const def = DEFAULTS[key];
-      if (p[key] === undefined) {
+      if (key === 'media') {
+        mediaState(p);
+      } else if (p[key] === undefined) {
         p[key] = clone(def);
       } else if (Array.isArray(def)) {
         if (!Array.isArray(p[key])) p[key] = clone(def);
@@ -697,47 +708,101 @@
 
   /* --------------------------------- media -------------------------------- */
 
+  const isMediaId = (id) => typeof id === 'string' && id.trim().length > 0;
+  const isGroupIndex = (i) => Number.isSafeInteger(i) && i >= 0;
+  const isFinishedGroup = (row) =>
+    isRecord(row) && Number.isFinite(row.at) && Number.isSafeInteger(row.cards) && row.cards >= 0;
+
+  // 播放时只访问 media 的固定字段，不反复迁移其他学习计划，也不遍历其他组。
+  function mediaState(p = recordAt(window.Store.data, 'programs')) {
+    const m = recordAt(p, 'media');
+    recordAt(m, 'listened');
+    recordAt(m, 'groups');
+    recordAt(m, 'progress');
+    if (typeof m.lastDeck !== 'string') m.lastDeck = '';
+    if (!isGroupIndex(m.lastGroup)) m.lastGroup = null;
+    return m;
+  }
+
+  function heardIds(row, accept = isMediaId) {
+    return new Set(Array.isArray(row?.heard) ? row.heard.filter(accept) : []);
+  }
+
   const media = {
-    // speed now lives in Prefs (`settings.modules.media`) so the Studio page
-    // and the player share one source of truth; only listening time is here
     get state() {
-      return ensure().media;
+      return mediaState();
     },
     setLastDeck(id) {
-      ensure().media.lastDeck = id;
+      const m = mediaState();
+      if (typeof id !== 'string' || m.lastDeck === id) return;
+      m.lastDeck = id;
+      m.lastGroup = null;
       save();
     },
     addListened(minutes) {
       const key = window.Store.dayKey();
-      const m = ensure().media;
+      const m = mediaState();
       m.listened[key] = (m.listened[key] || 0) + Math.max(0, Math.round(minutes));
       save();
       return m.listened[key];
     },
     today() {
       const key = window.Store.dayKey();
-      return ensure().media.listened[key] || 0;
+      return mediaState().listened[key] || 0;
     },
     total() {
-      return Object.values(ensure().media.listened).reduce((a, b) => a + b, 0);
+      return Object.values(mediaState().listened).reduce((a, b) => a + b, 0);
     },
 
     /* ---- card-film groups (25 cards a sitting) ---- */
 
-    /** The deck's map of finished groups, repaired in place for older saves. */
     groups(deckId) {
-      const m = ensure().media;
-      if (!m.groups || typeof m.groups !== 'object' || Array.isArray(m.groups)) m.groups = {};
-      const all = m.groups[deckId];
-      if (!all || typeof all !== 'object' || Array.isArray(all)) {
-        m.groups[deckId] = {};
-        return m.groups[deckId];
-      }
-      return all;
+      return isMediaId(deckId) ? recordAt(mediaState().groups, deckId) : {};
     },
 
     groupDone(deckId, index) {
-      return Boolean(media.groups(deckId)[index]);
+      return isGroupIndex(index) && isFinishedGroup(media.groups(deckId)[index]);
+    },
+
+    // 旧完组记录没有逐卡 ID，不能从卡数推断哪些 ID 已听。读取也不创建空组。
+    progress(deckId, index) {
+      const row =
+        isMediaId(deckId) && isGroupIndex(index)
+          ? recordAt(mediaState().progress, deckId, false)?.[index]
+          : null;
+      return { heard: [...heardIds(row)], cursor: isMediaId(row?.cursor) ? row.cursor : '' };
+    },
+
+    checkpoint(deckId, index, cardIds, cursorId, heardId) {
+      if (!isMediaId(deckId) || !isGroupIndex(index) || !Array.isArray(cardIds)) return;
+      const ids = new Set(cardIds.filter(isMediaId));
+      if (!ids.size) return;
+
+      const m = mediaState();
+      const row = recordAt(recordAt(m.progress, deckId), index);
+      const heard = heardIds(row, (id) => ids.has(id));
+      if (ids.has(heardId)) heard.add(heardId);
+      const next = [...heard];
+      const cursor = ids.has(cursorId) ? cursorId : ids.has(row.cursor) ? row.cursor : '';
+      const changed =
+        m.lastDeck !== deckId ||
+        m.lastGroup !== index ||
+        row.cursor !== cursor ||
+        !Array.isArray(row.heard) ||
+        row.heard.length !== next.length ||
+        next.some((id, i) => id !== row.heard[i]);
+      if (changed) {
+        m.lastDeck = deckId;
+        m.lastGroup = index;
+        row.heard = next;
+        row.cursor = cursor;
+      }
+      if (heard.size === ids.size && !media.groupDone(deckId, index)) {
+        // markGroup 的一次保存同时包含本次游标、逐卡进度和首次完成时间。
+        media.markGroup(deckId, index, ids.size);
+      } else if (changed) {
+        save();
+      }
     },
 
     /**
@@ -745,21 +810,31 @@
      * finish date, because "when I first did this" is the useful fact.
      */
     markGroup(deckId, index, cards) {
+      if (!isMediaId(deckId) || !isGroupIndex(index)) return false;
       const map = media.groups(deckId);
-      if (map[index]) return false;
-      map[index] = { at: Date.now(), cards: Math.max(0, Math.round(cards || 0)) };
+      if (isFinishedGroup(map[index])) return false;
+      const count = Math.round(cards);
+      map[index] = { at: Date.now(), cards: Number.isSafeInteger(count) ? Math.max(0, count) : 0 };
       save();
       return true;
     },
 
     /** How many groups of this deck are finished, and how many cards that is. */
     deckTotals(deckId, groupCount) {
-      const map = media.groups(deckId);
-      const done = Object.keys(map).filter((k) => map[k] && Number(k) < groupCount).length;
-      const cards = Object.keys(map).reduce(
-        (n, k) => n + (Number(k) < groupCount ? map[k].cards || 0 : 0),
-        0,
-      );
+      let done = 0;
+      let cards = 0;
+      for (const [key, row] of Object.entries(media.groups(deckId))) {
+        const index = Number(key);
+        if (
+          isGroupIndex(index) &&
+          String(index) === key &&
+          index < groupCount &&
+          isFinishedGroup(row)
+        ) {
+          done++;
+          cards += row.cards;
+        }
+      }
       return { done, cards };
     },
   };

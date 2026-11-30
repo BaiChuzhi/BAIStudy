@@ -13,6 +13,7 @@
  *         'beta'  → usable today, clearly labelled as an early version
  *         'soon'  → not built yet; the hub shows the roadmap instead
  * module: registry id that implements it (only for live/beta)
+ * hubParent: 从指定能力的卡片进入；自身仍是可检索、可直达的能力。
  * phase:  1 = this release · 2 = next · 3 = later
  */
 (function () {
@@ -240,13 +241,13 @@
       status: 'live',
       phase: 2,
       zh: {
-        t: '混合式学习',
-        d: '线上卡片复习与线下专注时段自动配对，组成一套混合日程。',
+        t: '学习计划',
+        d: '今天：按待复习卡片安排复习和专注时段，生成混合式学习日程。',
         plan: ['复习 + 专注的自动交替排程', '导入线下课程表', '线上线下进度统一结算'],
       },
       en: {
-        t: 'Blended Learning',
-        d: 'Pairs online card reviews with offline focus blocks into one blended schedule.',
+        t: 'Learning plan',
+        d: 'Today: alternate card reviews with focus blocks in a blended learning schedule.',
         plan: [
           'Auto-alternating review + focus plan',
           'Import an offline timetable',
@@ -300,19 +301,20 @@
     },
     {
       id: 'bootcamp',
+      hubParent: 'blended',
       cat: 'model',
       icon: 'flag',
       module: 'bootcamp',
       status: 'live',
       phase: 2,
       zh: {
-        t: '训练营',
-        d: '7 / 14 / 30 天冲刺计划，每日目标自动排程与打卡。',
+        t: '长期目标',
+        d: '在 7、14 或 30 天的训练营里，用每天的专注分钟数打卡。',
         plan: ['按考试日期倒排的冲刺计划', '每日打卡与中断补救', '结营报告'],
       },
       en: {
-        t: 'Bootcamp',
-        d: '7 / 14 / 30 day sprints with auto-scheduled daily goals and check-ins.',
+        t: 'Long-term goals',
+        d: 'Work toward a daily focus target in a 7-, 14- or 30-day bootcamp.',
         plan: [
           'Countdown plans pinned to an exam date',
           'Daily check-ins with catch-up days',

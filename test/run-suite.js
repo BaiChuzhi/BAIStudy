@@ -29,6 +29,8 @@ const SUITES = [
   { name: 'ui', file: 'test/smoke.js', label: 'visual smoke (screenshots + console errors)' },
   { name: 'modules', file: 'test/e2e-modules.js', label: 'kernel / nav / hub / micro / companion' },
   { name: 'programs', file: 'test/e2e-programs.js', label: 'the nine phase-2 programs' },
+  { name: 'media', file: 'test/e2e-media.js', label: '真实播放器、逐词进度与磁盘续听' },
+  { name: 'learning-plan', file: 'test/e2e-learning-plan.js', label: '旧学习计划兼容' },
   { name: 'studio', file: 'test/e2e-studio.js', label: 'personalisation' },
   { name: 'modes', file: 'test/e2e-modes.js', label: 'the five new learning modes' },
   { name: 'game', file: 'test/e2e-game.js', label: 'the word garden' },

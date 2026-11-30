@@ -706,41 +706,51 @@ app.whenReady().then(async () => {
     /* ------------------------------- 10. media ----------------------------- */
 
     await act(`App.go('media')`);
-    await wait(500);
     await click('[data-mode="slides"]');
-    await wait(300);
-    await click('#media-start');
-    await wait(700);
-    const media = await read(`({
-      lines: document.querySelectorAll('.media-line').length,
-      front: (document.getElementById('media-front') || {}).textContent || '',
-      playing: !!(document.getElementById('media-toggle') || {}).textContent.match(/Pause|暂停/),
-      now: document.querySelectorAll('.media-line.is-now').length,
-    })`);
-    check('the playlist lists the deck', media.lines > 0, 'lines=' + media.lines);
-    check(
-      'playback starts on the first card',
-      media.front.length > 0 && media.playing,
-      media.front,
-    );
-    check('the current line is highlighted', media.now === 1, 'now=' + media.now);
+    const media = await read(`(() => {
+      document.getElementById('media-start').click();
+      const cards = Store.data.decks[0].cards.slice(0, 25);
+      const lines = [...document.querySelectorAll('.media-line')];
+      const now = lines.filter(line => line.classList.contains('is-now'));
+      return {
+        playlist: lines.length === cards.length && lines.every((line, i) => line.dataset.cardId === cards[i].id),
+        first: !!document.querySelector('.media-card.is-slides') &&
+          document.getElementById('media-front').textContent === cards[0].front,
+        playing: document.getElementById('media-toggle').textContent.trim() === t('media.pause'),
+        highlighted: now.length === 1 && now[0] === lines[0],
+      };
+    })()`);
+    check('字幕播放列表只列出第一组的卡片，顺序与牌组一致', media.playlist);
+    check('字幕从第一张卡开始播放', media.first && media.playing);
+    check('仅当前词行高亮', media.highlighted);
     await shot('p2-13-media');
 
     await click('#media-toggle');
-    await wait(300);
-    check(
-      'pause stops the timer',
-      await read(
-        `!!(document.getElementById('media-toggle') || {}).textContent.match(/Resume|继续/)`,
-      ),
-    );
+    const paused = await read(`({
+      resumable: document.getElementById('media-toggle').textContent.trim() === t('media.resume'),
+      cursor: document.querySelector('.media-line.is-now').dataset.cardId,
+      heard: [...document.querySelectorAll('.media-line.is-done')].map(line => line.dataset.cardId),
+    })`);
+    check('暂停后提供继续播放', paused.resumable);
 
-    await act(`
-      document.getElementById('media-finish').click();`);
-    await wait(600);
+    await click('#media-finish');
+    const saved = await read(`(() => {
+      const deck = Store.data.decks[0];
+      return {
+        summary: document.querySelector('.media--done h1').textContent === t('media.groupSaved', { n: 1 }),
+        resume: !!document.querySelector('#media-continue') && !document.querySelector('#media-next-group'),
+        marked: Programs.media.groupDone(deck.id, 0),
+        progress: Programs.media.progress(deck.id, 0),
+      };
+    })()`);
     check(
-      'ending the session opens the summary',
-      await read(`!!document.querySelector('.media--done')`),
+      '退出暂停中的字幕只保存游标和已播完的卡，不算整组完成',
+      saved.summary &&
+        saved.resume &&
+        !saved.marked &&
+        saved.progress.cursor === paused.cursor &&
+        JSON.stringify(saved.progress.heard) === JSON.stringify(paused.heard),
+      JSON.stringify(saved),
     );
     await shot('p2-14-media-done');
 

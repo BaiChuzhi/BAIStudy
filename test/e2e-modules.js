@@ -1597,13 +1597,15 @@ app.whenReady().then(async () => {
     );
     check(
       'the map counts the deck in groups and cards',
-      /\d+\/\d+/.test(film.summary),
+      film.summary.includes(`0/${film.cards}`) && film.summary.includes(`0/${film.expected}`),
       JSON.stringify(film),
     );
     await shot('mod-05b-card-film-map');
 
-    await act(`document.querySelector('.media-group.is-next').click()`);
-    await wait(900);
+    // 在同一轮事件中打开字幕并暂停，确保退出前确实没有播完任何一张卡。
+    await act(`document.querySelector('[data-mode="slides"]').click();
+      document.querySelector('.media-group.is-next').click();
+      document.getElementById('media-toggle').click()`);
     const playing = await read(`({
       phase: !!document.querySelector('.media--play'),
       lines: document.querySelectorAll('.media-line').length,
@@ -1626,31 +1628,38 @@ app.whenReady().then(async () => {
     );
 
     await act(`document.getElementById('media-finish').click()`);
-    await wait(700);
-    const finished = await read(`(function () {
-      var deck = window.Store.data.decks[0];
+    const saved = await read(`(() => {
+      const deck = Store.data.decks[0];
+      const progress = Programs.media.progress(deck.id, 0);
       return {
-        phase: !!document.querySelector('.media--done'),
-        marked: window.Programs.media.groupDone(deck.id, 0),
-        summary: (document.querySelector('.media-done__deck-head b') || {}).textContent || '',
+        resumable: !!document.querySelector('.media--done #media-continue'),
+        marked: Programs.media.groupDone(deck.id, 0),
+        heard: progress.heard.length,
+        atFirst: progress.cursor === deck.cards[0].id,
+        summary: document.querySelector('.media-done__deck-head b').textContent,
+        expected: t('media.deckSummary', { done: 0, total: ${film.expected}, pct: 0 }),
       };
     })()`);
     check(
-      'finishing a group records it against the deck',
-      finished.phase && finished.marked && /1\/\d+/.test(finished.summary),
-      JSON.stringify(finished),
+      '首词未播完就退出，只保存位置，不增加已听词数或完组数',
+      saved.resumable &&
+        !saved.marked &&
+        saved.heard === 0 &&
+        saved.atFirst &&
+        saved.summary === saved.expected,
+      JSON.stringify(saved),
     );
 
     await act(`document.getElementById('media-map').click()`);
-    await wait(800);
     const backToMap = await read(`({
       done: document.querySelectorAll('.media-group.is-done').length,
-      first: document.querySelector('.media-group[data-group="0"]').className,
+      firstNew: !!document.querySelector('.media-group.is-new[data-group="0"]'),
       nextIndex: Number(document.querySelector('.media-group.is-next').dataset.group),
+      resume: !!document.querySelector('.media-resume #media-start'),
     })`);
     check(
-      'back on the map the finished group is ticked and the next one moved on',
-      backToMap.done === 1 && backToMap.first.indexOf('is-done') >= 0 && backToMap.nextIndex === 1,
+      '早退后仍可续听第一组，分组列表不打勾也不前移',
+      backToMap.done === 0 && backToMap.firstNew && backToMap.nextIndex === 0 && backToMap.resume,
       JSON.stringify(backToMap),
     );
 

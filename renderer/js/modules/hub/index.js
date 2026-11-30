@@ -20,17 +20,28 @@
     return `<span class="pill ${cls}">${window.t('hub.status.' + status)}</span>`;
   }
 
-  function visible() {
+  // 同一入口下的能力一起展示；搜索任一子项也应找到可打开的主卡。
+  const groups = window.Catalog.entries
+    .filter((entry) => !entry.hubParent)
+    .map((entry) => [entry, ...window.Catalog.entries.filter((e) => e.hubParent === entry.id)]);
+
+  function gridContent() {
     const lang = window.I18N.lang;
     const q = state.q.trim().toLowerCase();
-    return window.Catalog.entries.filter((e) => {
+    const matches = (e) => {
       if (state.cat !== 'all' && e.cat !== state.cat) return false;
       if (state.status === 'available' && e.status === 'soon') return false;
       if (state.status === 'planned' && e.status !== 'soon') return false;
       if (!q) return true;
       const c = window.Catalog.localize(e, lang);
       return (c.t + ' ' + c.d).toLowerCase().includes(q);
-    });
+    };
+    return (
+      groups
+        .filter((group) => group.some(matches))
+        .map(([entry, ...included]) => card(entry, included))
+        .join('') || `<div class="empty-state"><strong>${window.t('hub.noMatch')}</strong></div>`
+    );
   }
 
   /** Entries whose outside icon is a photograph instead of a line icon. */
@@ -41,7 +52,15 @@
     dictation: '../assets/dictation/entry.png',
   };
 
-  function card(entry) {
+  function includedCard(entry) {
+    const c = window.Catalog.localize(entry);
+    return `<span class="hub-card hub-card--included">
+      <span class="hub-card__title">${window.Luma.esc(c.t)} ${pill(entry.status)}</span>
+      <span class="hub-card__desc">${window.Luma.esc(c.d)}</span>
+    </span>`;
+  }
+
+  function card(entry, included) {
     const c = window.Catalog.localize(entry, window.I18N.lang);
     const tone = TONES[entry.cat] || 'sage';
     const photo = PHOTO_ICONS[entry.id];
@@ -55,6 +74,7 @@
         <span class="hub-card__body">
           <span class="hub-card__title">${window.Luma.esc(c.t)} ${pill(entry.status)}</span>
           <span class="hub-card__desc">${window.Luma.esc(c.d)}</span>
+          ${included.map(includedCard).join('')}
         </span>
         <span class="hub-card__go">${window.UI.icon(entry.module ? 'chevronRight' : 'timer', 16)}</span>
       </button>`;
@@ -145,7 +165,7 @@
         </div>
 
         <div class="hub-grid" id="hub-grid">
-          ${visible().map(card).join('') || `<div class="empty-state"><strong>${window.t('hub.noMatch')}</strong></div>`}
+          ${gridContent()}
         </div>
       </section>`;
 
@@ -170,9 +190,7 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         state.q = search.value;
-        grid.innerHTML =
-          visible().map(card).join('') ||
-          `<div class="empty-state"><strong>${window.t('hub.noMatch')}</strong></div>`;
+        grid.innerHTML = gridContent();
       }, 120);
     });
 

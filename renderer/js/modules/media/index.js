@@ -1,617 +1,587 @@
 'use strict';
 
-/**
- * media — podcast / card film, one group at a time.
- *
- * A deck can hold thousands of cards. The old flow took a whole deck, shuffled
- * it and walked the lot, which is both un-finishable and expensive to render
- * (a 3,000-line playlist). Now a deck is split into **groups of 25** and the
- * page is a map of them:
- *
- *   setup   pick a deck, see which groups are done, start the next one
- *   play    one group — 25 cards, a playlist you can actually finish
- *   done    record the group, then offer the next one or the map
- *
- * Progress lives in `Programs.media.groups` (deck -> { [group]: { at, cards } }),
- * so "which groups have I heard" and "how much of the deck is that" survive a
- * restart and are computed from the same place the UI reads.
- *
- * Boundaries: no audio files, no network. The speech engine is cancelled on
- * every unmount so nothing keeps talking after you leave the page.
- */
 (function () {
   const t = window.t;
   const icon = window.UI.icon;
   const esc = window.Luma.esc;
-
-  const SPEEDS = [0.8, 1, 1.2];
-  const SLIDE_MS = 2400; // fallback; Studio owns the real value
+  const M = window.Programs.media;
   const GROUP = 25;
-
+  const SPEEDS = [0.8, 1, 1.2];
+  const GAPS = [0, 1000, 2000, 3000];
   const st = {
-    phase: 'setup', // setup | play | done
+    phase: 'setup',
     deckId: '',
     group: 0,
-    mode: 'podcast', // podcast | slides
-    index: 0,
     cards: [],
+    ids: [],
+    heard: new Set(),
+    index: 0,
+    replay: false,
+    completed: false,
+    mode: 'podcast',
+    speed: 1,
+    gap: 0,
+    voiceFailed: false,
     playing: false,
-    showBack: false,
+    face: 'front',
+    cycle: 0,
     timer: null,
-    activeSince: 0,
+    deadline: null,
+    remaining: null,
+    utterance: null,
+    activeSince: null,
     listenedMs: 0,
     lastMinutes: 0,
   };
 
+  const decks = () => window.Store.data.decks || [];
+  const deckById = (id) => decks().find((d) => d.id === id);
+  const groupCount = (deck) => Math.ceil((deck.cards || []).length / GROUP);
   const hasSpeech = () =>
-    typeof window.speechSynthesis !== 'undefined' &&
-    typeof window.SpeechSynthesisUtterance !== 'undefined';
+    typeof window.speechSynthesis?.speak === 'function' &&
+    typeof window.SpeechSynthesisUtterance === 'function';
+  const silent = () => st.mode === 'slides' || !hasSpeech() || st.voiceFailed;
+  const heardLabel = (n, total) => t('media.heard', { n, total });
 
-  function clearTimer() {
-    if (st.timer) {
-      clearTimeout(st.timer);
-      st.timer = null;
-    }
+  /* 先按牌组原序切片，再排除无效或重复的 ID；坏卡不能挤动后面组的边界。 */
+  function readGroup(deck, index) {
+    const ids = new Set();
+    const cards = (deck.cards || []).slice(index * GROUP, (index + 1) * GROUP).filter((card) => {
+      if (typeof card?.id !== 'string' || !card.id.trim() || ids.has(card.id)) return false;
+      ids.add(card.id);
+      return true;
+    });
+    const progress = M.progress(deck.id, index);
+    const heard = new Set(progress.heard.filter((id) => ids.has(id)));
+    return { index, cards, heard, cursor: progress.cursor, done: M.groupDone(deck.id, index) };
   }
 
-  function stopSpeech() {
-    if (hasSpeech()) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (e) {
-        /* engine gone */
-      }
-    }
-  }
-
-  /** Flush the listening time accumulated since the last checkpoint. */
-  function flushTime() {
-    if (!st.activeSince) return;
-    st.listenedMs += Date.now() - st.activeSince;
-    st.activeSince = st.playing ? Date.now() : 0;
-  }
-
-  /**
-   * Flush listening time. Anything past 20s counts as a minute (otherwise a
-   * short but real session would vanish from the stats); below that it is
-   * reported as "less than a minute" instead of being rounded up twice.
-   */
-  function commitListened() {
-    flushTime();
-    const ms = st.listenedMs;
-    const minutes = ms >= 20000 ? Math.max(1, Math.round(ms / 60000)) : 0;
-    if (minutes > 0) window.Programs.media.addListened(minutes);
-    st.lastMinutes = minutes;
-    st.listenedMs = 0;
-    return minutes;
-  }
-
-  /* ------------------------------- grouping -------------------------------- */
-
-  function decks() {
-    return (window.Store.data && window.Store.data.decks) || [];
-  }
-
-  function deckById(id) {
-    return decks().find((d) => d.id === id) || null;
-  }
-
-  /** The deck in focus: the remembered one if it still exists, else the first. */
-  function activeDeck() {
-    const found = deckById(st.deckId);
-    if (found) return found;
-    const first = decks()[0] || null;
-    st.deckId = first ? first.id : '';
-    return first;
-  }
-
-  /** A deck cut into 25-card sittings, in deck order so group numbers are stable. */
-  function deckGroups(deck) {
-    const cards = (deck && deck.cards) || [];
-    const out = [];
-    for (let i = 0; i < cards.length; i += GROUP) {
-      const to = Math.min(i + GROUP, cards.length);
-      out.push({ index: out.length, from: i, to, count: to - i, cards: cards.slice(i, to) });
-    }
-    return out;
+  function resumeIndex(g) {
+    const cursor = g.cards.findIndex((c) => c.id === g.cursor);
+    if (cursor >= 0 && (g.done || !g.heard.has(g.cursor))) return cursor;
+    return Math.max(
+      0,
+      g.cards.findIndex((c) => !g.heard.has(c.id)),
+    );
   }
 
   function deckProgress(deck) {
-    const M = window.Programs.media;
-    if (!deck) {
-      return {
-        groups: [],
-        total: 0,
-        done: 0,
-        cards: 0,
-        doneCards: 0,
-        pct: 0,
-        next: 0,
-        allDone: false,
-      };
-    }
-    const groups = deckGroups(deck);
-    let done = 0;
+    const groups = [];
+    let cards = 0;
     let doneCards = 0;
-    let next = -1;
-    for (const g of groups) {
-      if (M.groupDone(deck.id, g.index)) {
-        done += 1;
-        doneCards += g.count;
-      } else if (next < 0) {
-        next = g.index;
-      }
+    let done = 0;
+    for (let i = 0; i < groupCount(deck); i++) {
+      const g = readGroup(deck, i);
+      const count = g.cards.length;
+      const n = g.done ? count : g.heard.size;
+      groups.push({ index: i, count, n, done: g.done });
+      cards += count;
+      doneCards += n;
+      if (g.done) done++;
     }
-    const cards = (deck.cards || []).length;
+    const next = groups.find((g) => g.count && !g.done);
     return {
       groups,
-      total: groups.length,
-      done,
       cards,
       doneCards,
-      pct: cards ? Math.round((doneCards / cards) * 100) : 0,
-      next: next < 0 ? 0 : next,
-      allDone: groups.length > 0 && done === groups.length,
+      done,
+      total: groups.length,
+      pct: cards ? Math.round((100 * doneCards) / cards) : 0,
+      next: next?.index ?? -1,
     };
   }
 
-  /* -------------------------------- setup --------------------------------- */
+  const statusKey = (done, n) =>
+    done ? 'media.statusDone' : n ? 'media.statusPartial' : 'media.statusNew';
 
   function deckRow(deck, active) {
-    const p = deckProgress(deck);
-    return `
-      <button class="media-deck ${active ? 'is-active' : ''}" data-deck="${deck.id}">
-        <span class="media-deck__top">
-          <span class="media-deck__name">${esc(window.Store.deckTitle(deck))}</span>
-          <span class="media-deck__pct">${p.pct}%</span>
-        </span>
-        <span class="media-deck__bar"><span style="width:${p.pct}%"></span></span>
-        <span class="media-deck__meta">${
-          p.total ? t('media.deckSummary', { done: p.done, total: p.total, pct: p.pct }) : '—'
-        }</span>
-      </button>`;
+    return `<button class="media-deck ${active ? 'is-active' : ''}" data-deck="${esc(deck.id)}" aria-pressed="${active}">
+      <span class="media-deck__name">${esc(window.Store.deckTitle(deck))}</span>
+      <span class="media-deck__meta">${t('media.cardsInDeck', { n: (deck.cards || []).length })}</span>
+    </button>`;
   }
 
-  function groupChip(group, p) {
-    const M = window.Programs.media;
-    const deck = activeDeck();
-    const done = M.groupDone(deck.id, group.index);
-    const isNext = !done && group.index === p.next;
-    return `
-      <button class="media-group ${done ? 'is-done' : ''} ${isNext ? 'is-next' : ''}"
-              data-group="${group.index}"
-              title="${t('media.groupOf', { n: group.index + 1, total: p.total })} · ${t(
-                'media.groupCards',
-                { n: group.count },
-              )}"
-              aria-label="${t('media.groupOf', { n: group.index + 1, total: p.total })}">
-        <span class="media-group__n">${done ? icon('check', 15) : group.index + 1}</span>
-      </button>`;
+  function groupChip(g, p, firstStart) {
+    const status = t(statusKey(g.done, g.n));
+    const label = `${t('media.groupOf', { n: g.index + 1, total: p.total })} · ${status} · ${heardLabel(g.n, g.count)}`;
+    return `<button class="media-group ${g.done ? 'is-done' : g.n ? 'is-partial' : 'is-new'} ${g.index === p.next ? 'is-next' : ''}"
+        data-group="${g.index}" ${firstStart ? 'id="media-start"' : ''} ${g.count ? '' : 'disabled'} title="${esc(label)}" aria-label="${esc(label)}">
+      <span class="media-group__n">${g.index + 1}</span>
+      <span class="media-group__status">${status}${g.n && !g.done ? ` · ${g.n}/${g.count}` : ''}</span>
+    </button>`;
   }
 
-  function setupView(el) {
-    const M = window.Programs.media;
-    const deck = activeDeck();
-    const p = deckProgress(deck);
-    const hasDeck = Boolean(deck);
-
-    el.innerHTML = `
-      <section class="media">
-        <header class="media-hero">
-          <div class="media-hero__text">
-            <div class="eyebrow">${t('media.eyebrow')}</div>
-            <h1>${t('media.title')}</h1>
-            <p class="media-hero__sub">${t('media.subtitle')}</p>
-          </div>
-          <div class="media-hero__stat">
-            <b>${M.today()}</b>
-            <span>${t('media.minutesToday')}</span>
-          </div>
-        </header>
-
-        <div class="media-body">
-          <aside class="media-decks">
-            <h2 class="media-side__title">${t('media.pickDeck')}</h2>
-            ${
-              decks().length
-                ? decks()
-                    .map((d) => deckRow(d, deck && d.id === deck.id))
-                    .join('')
-                : `<p class="media-side__empty">${t('media.emptyDeck')}</p>`
-            }
-          </aside>
-
-          <div class="media-focus">
-            ${
-              hasDeck
-                ? `
-              <div class="media-focus__head">
-                <div class="media-focus__title">
-                  <h2>${esc(window.Store.deckTitle(deck))}</h2>
-                  <p>${t('media.deckCards', { done: p.doneCards, all: p.cards })} · ${t(
-                    'media.deckSummary',
-                    { done: p.done, total: p.total, pct: p.pct },
-                  )}</p>
-                </div>
-                <div class="media-focus__tools">
-                  <div class="seg" id="media-mode">
-                    <button class="seg__btn ${st.mode === 'podcast' ? 'is-active' : ''}" data-mode="podcast">${icon('mic', 13)} ${t('media.podcast')}</button>
-                    <button class="seg__btn ${st.mode === 'slides' ? 'is-active' : ''}" data-mode="slides">${icon('image', 13)} ${t('media.slides')}</button>
-                  </div>
-                  <div class="chips chips--tight" id="media-speed">
-                    ${SPEEDS.map(
-                      (s) => `
-                      <button class="chip ${Number(window.Prefs.mod('media', 'speed')) === s ? 'is-active' : ''}" data-speed="${s}">${s}×</button>`,
-                    ).join('')}
-                  </div>
-                </div>
-              </div>
-
-              <div class="media-progress"><span style="width:${p.pct}%"></span></div>
-
-              <div class="media-map">
-                <div class="media-map__head">
-                  <span class="media-map__title">${t('media.groupMap')}</span>
-                  <span class="media-map__meta">${t('media.groupSize', { n: GROUP })}</span>
-                </div>
-                <div class="media-groups">
-                  ${p.groups.map((g) => groupChip(g, p)).join('')}
-                </div>
-              </div>
-
-              <div class="media-cta">
-                <button class="btn btn--primary media-cta__go" id="media-start">
-                  ${icon('play', 16)}
-                  <span>${
-                    p.allDone
-                      ? t('media.replayGroup', { n: 1 })
-                      : t(p.done ? 'media.continueGroup' : 'media.startGroup', { n: p.next + 1 })
-                  }</span>
-                  <small>${t('media.groupCards', {
-                    n: p.groups[p.next] ? p.groups[p.next].count : GROUP,
-                  })}</small>
-                </button>
-                <p class="media-cta__note">${t('media.groupNote')}</p>
-              </div>
-
-              <p class="media-hint">${st.mode === 'podcast' ? t('media.hintPodcast') : t('media.hintSlides')}</p>
-            `
-                : `<div class="media-focus__empty">
-                     <p>${t('media.emptyDeck')}</p>
-                     <button class="btn btn--soft" id="media-import">${t('media.addCards')}</button>
-                   </div>`
-            }
-          </div>
-        </div>
-      </section>`;
-
-    const mode = el.querySelector('#media-mode');
-    if (mode) {
-      mode.onclick = (e) => {
-        const b = e.target.closest('[data-mode]');
-        if (!b) return;
-        st.mode = b.dataset.mode;
-        render(el);
-      };
-    }
-
-    const speed = el.querySelector('#media-speed');
-    if (speed) {
-      speed.onclick = (e) => {
-        const b = e.target.closest('[data-speed]');
-        if (!b) return;
-        window.Prefs.setMod('media', 'speed', Number(b.dataset.speed));
-        speed.querySelectorAll('.chip').forEach((x) => x.classList.toggle('is-active', x === b));
-      };
-    }
-
-    el.querySelectorAll('[data-deck]').forEach((b) => {
+  function showChoices(el, hasLast) {
+    const deck = deckById(st.deckId);
+    const p = deck && deckProgress(deck);
+    const first = p && (p.next >= 0 ? p.next : p.groups.find((g) => g.count)?.index);
+    const choices = el.querySelector('#media-choices');
+    choices.innerHTML = `<aside class="media-decks">
+        <h2 class="media-side__title">${t('media.pickDeck')}</h2>
+        ${decks()
+          .map((d) => deckRow(d, d.id === st.deckId))
+          .join('')}
+      </aside>
+      <div class="media-choices__groups">
+        ${
+          deck
+            ? `<div class="media-focus__title"><h2>${esc(window.Store.deckTitle(deck))}</h2>
+          <p>${t('media.deckCards', { done: p.doneCards, all: p.cards })} · ${t('media.deckSummary', p)}</p></div>`
+            : ''
+        }
+        ${
+          p?.cards
+            ? `<div class="media-progress"><span style="width:${p.pct}%"></span></div>
+          <div class="media-map__head"><span class="media-map__title">${t('media.groupMap')}</span>
+            <span class="media-map__meta">${t('media.groupSize', { n: GROUP })}</span></div>
+          <div class="media-groups">${p.groups.map((g) => groupChip(g, p, !hasLast && g.index === first)).join('')}</div>
+          <p class="media-hint">${t('media.groupNote')}</p>`
+            : `<div class="media-focus__empty"><p>${t(deck ? 'media.empty' : 'media.emptyDeck')}</p>
+            <button class="btn btn--soft" id="media-import">${t('media.addCards')}</button></div>`
+        }
+      </div>`;
+    choices.querySelectorAll('[data-deck]').forEach((b) => {
       b.onclick = () => {
         st.deckId = b.dataset.deck;
-        window.Programs.media.setLastDeck(st.deckId);
-        render(el);
+        showChoices(el, hasLast);
       };
     });
-
-    el.querySelectorAll('[data-group]').forEach((b) => {
-      b.onclick = () => startGroup(el, Number(b.dataset.group));
+    choices.querySelectorAll('[data-group]').forEach((b) => {
+      b.onclick = () => startGroup(el, deck, Number(b.dataset.group));
     });
-
-    const start = el.querySelector('#media-start');
-    if (start) start.onclick = () => startGroup(el, deckProgress(activeDeck()).next);
-
-    const importBtn = el.querySelector('#media-import');
-    if (importBtn) importBtn.onclick = () => window.App.go('import');
+    const imp = choices.querySelector('#media-import');
+    if (imp) imp.onclick = () => window.App.go('import');
   }
 
-  /* --------------------------------- play --------------------------------- */
+  function optionsView() {
+    return `<div class="media-options">
+      <div class="media-option"><span id="media-mode-label">${t('media.mode')}</span>
+        <div class="seg" id="media-mode" role="group" aria-labelledby="media-mode-label">
+          <button class="seg__btn" data-mode="podcast">${icon('mic', 13)} ${t('media.podcast')}</button>
+          <button class="seg__btn" data-mode="slides">${icon('image', 13)} ${t('media.slides')}</button>
+        </div></div>
+      <div class="media-option"><span id="media-gap-label">${t('media.recallGap')}</span>
+        <div class="chips chips--tight" id="media-gap" role="group" aria-labelledby="media-gap-label">
+          ${GAPS.map((ms) => `<button class="chip" data-gap="${ms}">${ms ? t('media.seconds', { n: ms / 1000 }) : t('media.noGap')}</button>`).join('')}
+        </div></div>
+      <div class="media-option"><span id="media-speed-label">${t('media.speed')}</span>
+        <div class="chips chips--tight" id="media-speed" role="group" aria-labelledby="media-speed-label">
+          ${SPEEDS.map((s) => `<button class="chip" data-speed="${s}">${s}×</button>`).join('')}
+        </div></div>
+      <p class="media-hint" id="media-output-hint" role="status"></p>
+    </div>`;
+  }
 
-  function startGroup(el, index) {
-    const deck = activeDeck();
-    if (!deck) {
-      window.UI.toast(t('media.emptyDeck'));
-      return;
+  function paintOptions(el) {
+    const mute = silent();
+    el.querySelectorAll('[data-mode], [data-speed], [data-gap]').forEach((b) => {
+      const { mode, speed, gap } = b.dataset;
+      const active = mode
+        ? mode === (mute ? 'slides' : 'podcast')
+        : speed
+          ? Number(speed) === st.speed
+          : Number(gap) === st.gap;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+      b.disabled = mode === 'podcast' ? !hasSpeech() : Boolean(speed && mute);
+    });
+    el.querySelector('#media-output-hint').textContent = t(
+      st.mode === 'podcast' && mute
+        ? 'media.unsupported'
+        : mute
+          ? 'media.hintSlides'
+          : 'media.hintPodcast',
+    );
+  }
+
+  function bindOptions(el) {
+    paintOptions(el);
+    el.querySelectorAll('[data-mode], [data-speed], [data-gap]').forEach((b) => {
+      b.onclick = () => {
+        const { mode, speed, gap } = b.dataset;
+        if (mode) {
+          st.mode = mode;
+          st.voiceFailed = false;
+          window.Prefs.setMod('media', 'mode', mode);
+        } else if (speed) {
+          st.speed = Number(speed);
+          window.Prefs.setMod('media', 'speed', st.speed);
+        } else {
+          st.gap = Number(gap);
+          window.Prefs.setMod('media', 'recallMs', st.gap);
+        }
+        paintOptions(el);
+        if (st.phase === 'play') step(el);
+      };
+    });
+  }
+
+  function setupView(el, openPicker = false) {
+    const { lastDeck, lastGroup } = M.state;
+    const deck = deckById(lastDeck);
+    const g =
+      deck && Number.isInteger(lastGroup) && lastGroup >= 0 && lastGroup < groupCount(deck)
+        ? readGroup(deck, lastGroup)
+        : null;
+    const hasLast = Boolean(g?.cards.length);
+    const pos = hasLast ? resumeIndex(g) : 0;
+    const firstMiss = hasLast && !g.done ? g.cards.findIndex((c) => !g.heard.has(c.id)) : -1;
+    const open = openPicker || !hasLast;
+    el.innerHTML = `<section class="media">
+      <header class="media-hero"><div class="media-hero__text">
+        <div class="eyebrow">${t('media.eyebrow')}</div><h1>${t('media.title')}</h1>
+        <p class="media-hero__sub">${t('media.subtitle')}</p></div>
+        <div class="media-hero__stat"><b>${M.today()}</b><span>${t('media.minutesToday')}</span></div>
+      </header>
+      <div class="media-focus">
+        ${
+          hasLast
+            ? `<div class="media-resume"><div class="media-focus__title">
+            <div class="eyebrow">${t('media.lastSession')}</div>
+            <h2>${esc(window.Store.deckTitle(deck))} · ${t('media.groupOf', { n: lastGroup + 1, total: groupCount(deck) })}</h2>
+            <p>${t(statusKey(g.done, g.heard.size))} · ${heardLabel(g.done ? g.cards.length : g.heard.size, g.cards.length)}</p>
+            <p id="media-resume-word">${t('media.position', { n: pos + 1 })} · ${esc(g.cards[pos].front)}</p></div>
+            <button class="btn btn--primary media-cta__go" id="media-start">${icon('play', 16)} ${t(g.done ? 'media.replayGroup' : 'media.resumeLast', { n: lastGroup + 1 })}</button>
+            ${firstMiss >= 0 && firstMiss !== pos ? `<button class="btn btn--ghost" id="media-first-unheard">${t('media.firstUnheard', { n: firstMiss + 1 })}</button>` : ''}
+          </div>`
+            : ''
+        }
+        <details class="media-map" id="media-picker" ${open ? 'open' : ''}>
+          <summary id="media-change-group">${icon('chevronRight', 15)} ${t(hasLast ? 'media.changeGroup' : 'media.pickGroup')}</summary>
+          <div class="media-body" id="media-choices"></div>
+        </details>
+        ${optionsView()}
+      </div></section>`;
+    if (hasLast) {
+      el.querySelector('#media-start').onclick = () => startGroup(el, deck, lastGroup);
+      const miss = el.querySelector('#media-first-unheard');
+      if (miss) miss.onclick = () => startGroup(el, deck, lastGroup, g.cards[firstMiss].id);
     }
-    const groups = deckGroups(deck);
-    const group = groups[index];
-    if (!group) {
-      window.UI.toast(t('media.empty'));
-      return;
-    }
-    const cards = window.Quiz.shuffle(group.cards.slice());
+    const picker = el.querySelector('#media-picker');
+    const fill = () => {
+      if (!el.querySelector('#media-choices')?.hasChildNodes()) showChoices(el, hasLast);
+    };
+    if (open) fill();
+    picker.ontoggle = () => {
+      if (picker.open && el.querySelector('#media-picker') === picker) fill();
+    };
+    bindOptions(el);
+  }
+
+  function checkpoint(heardId) {
+    const args = [st.deckId, st.group, st.ids, st.ids[st.index]];
+    if (heardId !== undefined) args.push(heardId);
+    M.checkpoint(...args);
+  }
+
+  function startGroup(el, deck, index, fromId) {
+    const g = readGroup(deck, index);
+    if (!g.cards.length) return;
     Object.assign(st, {
-      cards,
-      index: 0,
       phase: 'play',
+      deckId: deck.id,
       group: index,
+      cards: g.cards,
+      ids: g.cards.map((c) => c.id),
+      index: fromId
+        ? Math.max(
+            0,
+            g.cards.findIndex((c) => c.id === fromId),
+          )
+        : resumeIndex(g),
+      heard: g.done ? new Set() : g.heard,
+      replay: g.done,
+      completed: false,
       playing: true,
-      showBack: false,
       activeSince: Date.now(),
       listenedMs: 0,
       lastMinutes: 0,
     });
-    if (!hasSpeech() && st.mode === 'podcast') {
-      window.UI.toast(t('media.unsupported'));
-      st.mode = 'slides';
-    }
-    window.Programs.media.setLastDeck(deck.id);
-    render(el);
+    checkpoint();
+    playView(el, deck);
     step(el);
+  }
+
+  function playView(el, deck) {
+    el.innerHTML = `<section class="media media--play">
+      <header class="media-hero media-hero--play"><div class="media-hero__text">
+        <div class="eyebrow">${t('media.eyebrow')}</div>
+        <h1>${t('media.groupOf', { n: st.group + 1, total: groupCount(deck) })}</h1>
+        <p class="media-hero__sub">${esc(window.Store.deckTitle(deck))} · <span id="media-count"></span></p></div>
+        <button class="btn btn--soft" id="media-finish">${t('media.finish')}</button></header>
+      <div class="media-stage"><div class="media-card">
+          <div class="media-card__tag" id="media-face"></div>
+          <div class="media-card__front" id="media-front"></div><div class="media-card__back is-hidden" id="media-back"></div>
+        </div><div class="card media-transcript"><div class="card__head">
+          <span class="card__title">${t('media.transcript')}</span><span class="card__hint" id="media-heard"></span></div>
+          <div class="media-lines">${st.cards
+            .map(
+              (c, i) => `<button class="media-line" data-i="${i}" data-card-id="${esc(c.id)}">
+            <span class="media-line__n">${i + 1}${icon('check', 10)}</span>
+            <span class="media-line__front">${esc(c.front)}</span><span class="media-line__back">${esc(c.back)}</span></button>`,
+            )
+            .join('')}</div>
+        </div></div>
+      <div class="media-bar"><div class="media-bar__fill" id="media-bar"></div></div>
+      <div class="media-controls">
+        <button class="icon-btn" id="media-prev" title="${t('media.prev')}" aria-label="${t('media.prev')}">${icon('chevronLeft', 18)}</button>
+        <button class="btn btn--soft" id="media-repeat">${icon('refresh', 15)} ${t('media.repeat')}</button>
+        <button class="btn btn--primary media-toggle" id="media-toggle"></button>
+        <button class="btn btn--soft" id="media-next">${t('media.next')} ${icon('chevronRight', 15)}</button>
+      </div>
+      <p class="media-keys">${t('media.keysPodcast')}</p>${optionsView()}</section>`;
+    el.querySelector('#media-finish').onclick = () => finish(el);
+    el.querySelector('#media-prev').onclick = () => move(el, Math.max(0, st.index - 1));
+    el.querySelector('#media-next').onclick = () => {
+      if (st.index + 1 < st.cards.length) move(el, st.index + 1);
+      else finish(el, false, firstUnheard());
+    };
+    el.querySelector('#media-repeat').onclick = () => {
+      if (!st.playing) startClock();
+      step(el);
+    };
+    el.querySelector('#media-toggle').onclick = () => {
+      if (st.playing) {
+        stopClock();
+        st.remaining = st.deadline === null ? null : Math.max(0, st.deadline - Date.now());
+        cancelCycle();
+        paintPlay(el);
+      } else {
+        startClock();
+        step(el, st.face, st.remaining);
+      }
+    };
+    el.querySelectorAll('.media-line').forEach((b) => {
+      b.onclick = () => move(el, Number(b.dataset.i));
+    });
+    bindOptions(el);
   }
 
   function paintPlay(el) {
     const card = st.cards[st.index];
-    if (!card) return;
-    const front = el.querySelector('#media-front');
-    const back = el.querySelector('#media-back');
-    if (front) front.textContent = card.front;
-    if (back) {
-      back.textContent = card.back;
-      back.classList.toggle('is-hidden', !st.showBack);
-    }
-    const count = el.querySelector('#media-count');
-    if (count) count.textContent = `${st.index + 1} / ${st.cards.length}`;
-    const bar = el.querySelector('#media-bar');
-    if (bar) bar.style.width = `${((st.index + 1) / st.cards.length) * 100}%`;
-    el.querySelectorAll('.media-line').forEach((n) => {
-      n.classList.toggle('is-now', Number(n.dataset.i) === st.index);
-      const num = n.querySelector('.media-line__n');
-      if (num) num.classList.toggle('is-done', Number(n.dataset.i) < st.index);
+    const back = st.face === 'back';
+    el.querySelector('.media-card').classList.toggle('is-slides', silent());
+    el.querySelector('#media-face').textContent =
+      `${t(silent() ? 'media.slides' : 'media.podcast')} · ${t(!st.playing ? 'media.paused' : st.face === 'recall' ? 'media.recall' : back ? 'media.meaning' : 'media.word')}`;
+    el.querySelector('#media-front').textContent = card.front;
+    const answer = el.querySelector('#media-back');
+    answer.textContent = card.back;
+    answer.classList.toggle('is-hidden', !back);
+    el.querySelector('#media-count').textContent = `${st.index + 1} / ${st.cards.length}`;
+    el.querySelector('#media-heard').textContent = t(
+      st.replay ? 'media.heardReplay' : 'media.heard',
+      { n: st.heard.size, total: st.cards.length },
+    );
+    el.querySelector('#media-bar').style.width = `${(100 * st.heard.size) / st.cards.length}%`;
+    el.querySelectorAll('.media-line').forEach((b, i) => {
+      const now = i === st.index;
+      const heard = st.heard.has(st.ids[i]);
+      b.classList.toggle('is-now', now);
+      b.classList.toggle('is-done', heard);
+      b.classList.toggle('is-revealed', now && back);
+      b.querySelector('.media-line__n').classList.toggle('is-done', heard);
+      b.setAttribute('aria-current', String(now));
     });
-    const playBtn = el.querySelector('#media-toggle');
-    if (playBtn)
-      playBtn.innerHTML = st.playing
-        ? `${icon('pause', 15)} ${t('media.pause')}`
-        : `${icon('play', 15)} ${t('media.resume')}`;
+    el.querySelector('#media-toggle').innerHTML = st.playing
+      ? `${icon('pause', 15)} ${t('media.pause')}`
+      : `${icon('play', 15)} ${t('media.resume')}`;
   }
 
-  function playView(el) {
-    const deck = activeDeck();
-    const p = deckProgress(deck);
-    const deckTitle = deck ? esc(window.Store.deckTitle(deck)) : '';
-
-    el.innerHTML = `
-      <section class="media media--play">
-        <header class="media-hero media-hero--play">
-          <div class="media-hero__text">
-            <div class="eyebrow">${st.mode === 'podcast' ? t('media.podcast') : t('media.slides')}</div>
-            <h1>${t('media.groupOf', { n: st.group + 1, total: p.total })}</h1>
-            <p class="media-hero__sub">${deckTitle} · <span id="media-count">1 / ${st.cards.length}</span></p>
-          </div>
-          <button class="btn btn--soft" id="media-finish">${t('media.finish')}</button>
-        </header>
-
-        <div class="media-stage">
-          <div class="media-card ${st.mode === 'slides' ? 'is-slides' : ''}">
-            <div class="media-card__tag">${st.mode === 'podcast' ? icon('mic', 13) + ' ' + t('media.nowPlaying') : icon('image', 13) + ' ' + t('media.slides')}</div>
-            <div class="media-card__front" id="media-front"></div>
-            <div class="media-card__back is-hidden" id="media-back"></div>
-          </div>
-
-          <div class="card media-transcript">
-            <div class="card__head">
-              <span class="card__title">${t('media.transcript')}</span>
-              <span class="card__hint">${t('media.speed')} ${Number(window.Prefs.mod('media', 'speed')) || 1}×</span>
-            </div>
-            <div class="media-lines">
-              ${st.cards
-                .map(
-                  (c, i) => `
-                <button class="media-line ${i === st.index ? 'is-now' : ''}" data-i="${i}">
-                  <span class="media-line__n">${i + 1}</span>
-                  <span class="media-line__front">${esc(c.front)}</span>
-                  <span class="media-line__back">${esc(c.back)}</span>
-                </button>`,
-                )
-                .join('')}
-            </div>
-          </div>
-        </div>
-
-        <div class="media-bar"><div class="media-bar__fill" id="media-bar" style="width:0%"></div></div>
-
-        <div class="media-controls">
-          <button class="icon-btn" id="media-prev" title="${t('media.prev')}">${icon('chevronLeft', 18)}</button>
-          <button class="btn btn--primary media-toggle" id="media-toggle">${icon('pause', 15)} ${t('media.pause')}</button>
-          <button class="icon-btn" id="media-next" title="${t('media.next')}">${icon('chevronRight', 18)}</button>
-        </div>
-        <p class="card__hint" style="text-align:center">${st.mode === 'podcast' ? t('media.keysPodcast') : t('media.keysSlides')}</p>
-      </section>`;
-
-    el.querySelector('#media-finish').onclick = () => end(el);
-    el.querySelector('#media-prev').onclick = () => go(el, st.index - 1);
-    el.querySelector('#media-next').onclick = () => go(el, st.index + 1);
-    el.querySelector('#media-toggle').onclick = () => toggle(el);
-    el.querySelectorAll('.media-line').forEach((b) => {
-      b.onclick = () => go(el, Number(b.dataset.i));
-    });
-
-    paintPlay(el);
+  function clearTimer() {
+    if (st.timer !== null) clearTimeout(st.timer);
+    st.timer = null;
+    st.deadline = null;
   }
 
-  /* ------------------------------- playback ------------------------------- */
-
-  function step(el) {
+  function cancelCycle() {
+    // cancel() 可能同步触发旧语音的 end/error，必须先让该轮失效。
+    st.cycle++;
     clearTimer();
-    stopSpeech();
-    st.showBack = false;
-    paintPlay(el);
-    if (!st.playing) return;
-
-    const card = st.cards[st.index];
-    if (!card) {
-      end(el);
-      return;
-    }
-
-    if (st.mode === 'podcast' && hasSpeech()) {
-      const rate = Number(window.Prefs.mod('media', 'speed')) || 1;
-      const u1 = new SpeechSynthesisUtterance(card.front);
-      u1.lang = 'en-US';
-      u1.rate = rate;
-      u1.onend = () => {
-        if (!st.playing) return;
-        st.showBack = true;
-        paintPlay(el);
-        const u2 = new SpeechSynthesisUtterance(card.back);
-        u2.lang = /[\u3400-\u9fff]/.test(card.back) ? 'zh-CN' : 'en-US';
-        u2.rate = rate;
-        u2.onend = () => {
-          if (!st.playing) return;
-          st.timer = setTimeout(() => go(el, st.index + 1), 700);
-        };
-        try {
-          window.speechSynthesis.speak(u2);
-        } catch (e) {
-          st.timer = setTimeout(() => go(el, st.index + 1), 1200);
-        }
-      };
+    if (st.utterance) {
+      st.utterance = null;
       try {
-        window.speechSynthesis.speak(u1);
-      } catch (e) {
-        st.timer = setTimeout(() => go(el, st.index + 1), 1500);
+        window.speechSynthesis.cancel();
+      } catch {
+        /* 引擎已退出。 */
       }
-      return;
     }
-
-    // slides: front → back → next
-    const slideMs = Number(window.Prefs.mod('media', 'slideMs')) || SLIDE_MS;
-    st.timer = setTimeout(() => {
-      if (!st.playing) return;
-      st.showBack = true;
-      paintPlay(el);
-      st.timer = setTimeout(() => go(el, st.index + 1), slideMs * 0.9);
-    }, slideMs * 0.6);
   }
 
-  function go(el, index) {
-    if (index < 0) index = 0;
-    if (index >= st.cards.length) {
-      end(el);
-      return;
-    }
-    st.index = index;
-    step(el);
-  }
+  const live = (cycle) => st.cycle === cycle && st.phase === 'play' && st.playing;
 
-  function toggle(el) {
-    st.playing = !st.playing;
-    if (!st.playing) {
-      clearTimer();
-      stopSpeech();
-      flushTime();
-      paintPlay(el);
-      return;
-    }
-    st.activeSince = Date.now();
-    step(el);
-  }
-
-  function end(el) {
+  function later(cycle, ms, action) {
     clearTimer();
-    stopSpeech();
+    const timer = setTimeout(() => {
+      if (!live(cycle) || st.timer !== timer) return;
+      st.timer = null;
+      st.deadline = null;
+      action();
+    }, ms);
+    st.timer = timer;
+  }
+
+  function speak(el, cycle, text, ended) {
+    const fallback = () => {
+      if (!live(cycle)) return;
+      st.voiceFailed = true;
+      paintOptions(el);
+      step(el); // 从本词正面开始完整的字幕周期，不把语音错误算作播完。
+    };
+    try {
+      const u = new window.SpeechSynthesisUtterance(text);
+      st.utterance = u;
+      u.lang = /[\u3400-\u9fff]/.test(text) ? 'zh-CN' : 'en-US';
+      u.rate = st.speed;
+      const current = () => live(cycle) && st.utterance === u;
+      u.onstart = () => {
+        if (current())
+          later(cycle, Math.max(12000, (String(text).length * 500) / st.speed + 4000), fallback);
+      };
+      u.onend = () => {
+        if (!current()) return;
+        st.utterance = null;
+        clearTimer();
+        ended();
+      };
+      u.onerror = () => {
+        if (current()) fallback();
+      };
+      // 有的系统暴露了 API 却没有语音，连 error 都不会送达。
+      later(cycle, 5000, fallback);
+      window.speechSynthesis.speak(u);
+    } catch {
+      fallback();
+    }
+  }
+
+  function step(el, face = 'front', remaining = null) {
+    cancelCycle();
+    const cycle = st.cycle;
+    const card = st.cards[st.index];
+    const mute = silent();
+    const slideMs = Number(window.Prefs.mod('media', 'slideMs')) || 2400;
+    st.remaining = null;
+
+    function playFace(side, rest = null) {
+      st.face = side;
+      paintPlay(el);
+      if (!st.playing) return;
+      const ended = () => {
+        if (side === 'back') completeWord(el, card.id);
+        else playFace(side === 'front' && st.gap ? 'recall' : 'back');
+      };
+      if (!mute && side !== 'recall') {
+        speak(el, cycle, card[side], ended);
+      } else {
+        const ms = rest ?? (side === 'recall' ? st.gap : slideMs * (side === 'front' ? 0.6 : 0.9));
+        later(cycle, ms, ended);
+        st.deadline = Date.now() + ms;
+      }
+    }
+    playFace(face, remaining);
+  }
+
+  const firstUnheard = () =>
+    Math.max(
+      0,
+      st.ids.findIndex((id) => !st.heard.has(id)),
+    );
+
+  function move(el, index, heardId) {
+    st.index = index;
+    checkpoint(heardId);
+    step(el);
+  }
+
+  // 只有反面朗读结束或反面字幕停留结束能进入这里；手动跳转只写游标。
+  function completeWord(el, id) {
+    const newId = st.heard.has(id) ? undefined : id;
+    st.heard.add(id);
+    const next = st.ids.findIndex((x, i) => i > st.index && !st.heard.has(x));
+    if (next >= 0) move(el, next, newId);
+    else finish(el, st.heard.size === st.ids.length, firstUnheard(), newId);
+  }
+
+  function startClock() {
+    st.playing = true;
+    st.activeSince = Date.now();
+  }
+
+  function stopClock() {
+    if (st.activeSince !== null) st.listenedMs += Math.max(0, Date.now() - st.activeSince);
+    st.activeSince = null;
     st.playing = false;
-    commitListened();
-    const deck = activeDeck();
-    if (deck) window.Programs.media.markGroup(deck.id, st.group, st.cards.length);
+  }
+
+  function saveSession(cursor = st.index, heardId) {
+    stopClock();
+    cancelCycle();
+    st.index = cursor;
+    checkpoint(heardId);
+    st.lastMinutes = st.listenedMs >= 20000 ? Math.max(1, Math.round(st.listenedMs / 60000)) : 0;
+    if (st.lastMinutes) M.addListened(st.lastMinutes);
+    st.listenedMs = 0;
+  }
+
+  function finish(el, completed = false, cursor = st.index, heardId) {
+    saveSession(cursor, heardId);
     st.phase = 'done';
+    st.completed = completed;
     doneView(el);
   }
 
   function doneView(el) {
-    const minutes = st.lastMinutes || 0;
-    const deck = activeDeck();
+    const deck = deckById(st.deckId);
     const p = deckProgress(deck);
-    const next = p.allDone ? -1 : p.next;
-    el.innerHTML = `
-      <section class="media media--done">
-        <div class="media-done__card">
-          <div class="media-done__seal">${icon('check', 26)}</div>
-          <h1>${t('media.groupDone', { n: st.group + 1 })}</h1>
-          <p class="media-done__sub">${
-            minutes
-              ? t('media.groupDoneSub', { n: st.cards.length, m: minutes })
-              : t('media.doneSubShort', { n: st.cards.length })
-          }</p>
-
-          <div class="media-done__deck">
-            <div class="media-done__deck-head">
-              <span>${deck ? esc(window.Store.deckTitle(deck)) : ''}</span>
-              <b>${t('media.deckSummary', { done: p.done, total: p.total, pct: p.pct })}</b>
-            </div>
-            <div class="media-progress"><span style="width:${p.pct}%"></span></div>
-          </div>
-
-          <div class="media-done__actions">
-            ${
-              next >= 0
-                ? `<button class="btn btn--primary" id="media-next-group">${icon('play', 15)} ${t(
-                    'media.nextGroup',
-                  )} · ${next + 1}</button>`
-                : `<span class="media-done__all">${t('media.allGroupsDone')}</span>`
-            }
-            <button class="btn btn--soft" id="media-map">${t('media.backToMap')}</button>
-            <button class="btn btn--ghost" id="media-study">${t('media.goStudy')}</button>
-          </div>
-          <p class="media-done__hint">${t('media.doneHint')}</p>
-        </div>
-      </section>`;
-
-    const nextBtn = el.querySelector('#media-next-group');
-    if (nextBtn) nextBtn.onclick = () => startGroup(el, next);
+    el.innerHTML = `<section class="media media--done"><div class="media-done__card">
+      <div class="media-done__seal">${icon(st.completed ? 'check' : 'pause', 26)}</div>
+      <h1>${t(st.completed ? 'media.groupDone' : 'media.groupSaved', { n: st.group + 1 })}</h1>
+      <p class="media-done__sub">${t(st.replay ? 'media.heardReplay' : 'media.heard', { n: st.heard.size, total: st.ids.length })}
+        ${st.lastMinutes ? ` · ${t('media.sessionMinutes', { m: st.lastMinutes })}` : ''}</p>
+      <div class="media-done__deck"><div class="media-done__deck-head"><span>${esc(window.Store.deckTitle(deck))}</span>
+        <b>${t('media.deckSummary', p)}</b></div><div class="media-progress"><span style="width:${p.pct}%"></span></div></div>
+      <div class="media-done__actions">
+        ${
+          !st.completed
+            ? `<button class="btn btn--primary" id="media-continue">${icon('play', 15)} ${t('media.continueGroup', { n: st.group + 1 })}</button>`
+            : p.next >= 0
+              ? `<button class="btn btn--primary" id="media-next-group">${icon('play', 15)} ${t('media.nextGroup')} · ${p.next + 1}</button>`
+              : `<span class="media-done__all">${t('media.allGroupsDone')}</span>`
+        }
+        <button class="btn btn--soft" id="media-map">${t('media.backToMap')}</button>
+        <button class="btn btn--ghost" id="media-study">${t('media.goStudy')}</button></div>
+      <p class="media-done__hint">${t('media.doneHint')}</p></div></section>`;
+    const resume = el.querySelector('#media-continue');
+    if (resume) resume.onclick = () => startGroup(el, deck, st.group);
+    const next = el.querySelector('#media-next-group');
+    if (next) next.onclick = () => startGroup(el, deck, p.next);
     el.querySelector('#media-map').onclick = () => {
       st.phase = 'setup';
-      render(el);
+      setupView(el, true);
     };
     el.querySelector('#media-study').onclick = () => window.App.go('study');
   }
 
-  /* --------------------------------- entry -------------------------------- */
-
   function keyHandler(e) {
-    if (st.phase !== 'play') return;
-    const tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') return;
-    if (e.code === 'Space') {
-      e.preventDefault();
-      const btn = document.getElementById('media-toggle');
-      if (btn) btn.click();
+    if (
+      st.phase !== 'play' ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.target.closest?.('input, textarea, select, [contenteditable="true"]')
+    )
       return;
-    }
-    if (e.key === 'ArrowRight') {
-      const btn = document.getElementById('media-next');
-      if (btn) btn.click();
-    }
-    if (e.key === 'ArrowLeft') {
-      const btn = document.getElementById('media-prev');
-      if (btn) btn.click();
-    }
-  }
-
-  function render(el) {
-    if (st.phase === 'play') playView(el);
-    else if (st.phase === 'done') doneView(el);
-    else setupView(el);
+    const id =
+      e.code === 'Space'
+        ? 'media-toggle'
+        : e.key === 'ArrowRight'
+          ? 'media-next'
+          : e.key === 'ArrowLeft'
+            ? 'media-prev'
+            : null;
+    if (!id || (e.code === 'Space' && e.target.closest?.('button'))) return;
+    e.preventDefault();
+    if (!e.repeat) document.getElementById(id)?.click();
   }
 
   window.Luma.define({
@@ -624,25 +594,24 @@
     phase: 2,
     capabilities: ['media'],
     mount(el) {
+      // 同路由重绘可能不经过 unmount，也要保存并作废旧的播放回调。
+      if (st.phase === 'play') saveSession();
       st.phase = 'setup';
-      st.playing = false;
-      const preferred = window.Prefs.mod('media', 'mode');
-      if (preferred === 'podcast' || preferred === 'slides') st.mode = preferred;
-      // Resume on the deck last listened to, if it is still there.
-      const last = window.Programs.media.state.lastDeck;
-      st.deckId = deckById(last) ? last : (decks()[0] || {}).id || '';
-      render(el);
+      const last = M.state.lastDeck;
+      st.deckId = deckById(last) ? last : decks()[0]?.id || '';
+      st.mode = window.Prefs.mod('media', 'mode') === 'slides' ? 'slides' : 'podcast';
+      st.voiceFailed = false;
+      const speed = Number(window.Prefs.mod('media', 'speed'));
+      const gap = Number(window.Prefs.mod('media', 'recallMs'));
+      st.speed = SPEEDS.includes(speed) ? speed : 1;
+      st.gap = GAPS.includes(gap) ? gap : 0;
+      setupView(el);
       document.addEventListener('keydown', keyHandler);
     },
     unmount() {
-      clearTimer();
-      stopSpeech();
-      if (st.playing) {
-        st.playing = false;
-        commitListened();
-      }
-      document.removeEventListener('keydown', keyHandler);
+      if (st.phase === 'play') saveSession();
       st.phase = 'setup';
+      document.removeEventListener('keydown', keyHandler);
     },
   });
 })();

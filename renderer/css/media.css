@@ -1,11 +1,4 @@
-/* ---------------------------------------------------------------------------
-   Podcast & card film.
-
-   The page is built around one question — "which group am I on?" — so the
-   layout is a funnel: hero (what this is), deck list (which deck), focus card
-   (the map of groups + one primary button). Everything else is secondary and
-   sits at a lower contrast on purpose.
---------------------------------------------------------------------------- */
+/* 听学：续听是首要操作，选择卡组和分组放在同一个折叠区。 */
 
 .media {
   display: grid;
@@ -235,11 +228,50 @@
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
-.media-focus__tools {
+.media-resume {
   display: flex;
-  align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.media-resume .media-focus__title {
+  flex: 1 1 220px;
+}
+.media-resume .eyebrow,
+#media-resume-word {
+  margin: 5px 0;
+}
+#media-resume-word {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.media-options {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.media-option,
+.media-choices__groups {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+}
+.media-option > span {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.media-option button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.media-options .media-hint {
+  flex-basis: 100%;
 }
 .chips--tight {
   gap: 4px;
@@ -265,9 +297,29 @@
 
 /* ------------------------------ group map -------------------------------- */
 
-.media-map {
-  display: grid;
+.media-map > summary {
+  display: flex;
+  align-items: center;
   gap: 7px;
+  width: fit-content;
+  padding: 6px 2px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.media-map > summary::-webkit-details-marker {
+  display: none;
+}
+.media-map[open] > summary .ic {
+  transform: rotate(90deg);
+}
+.media-map[open] > .media-body {
+  margin-top: 10px;
+}
+.media-choices__groups {
+  gap: 12px;
 }
 .media-map__head {
   display: flex;
@@ -289,9 +341,8 @@
 
 .media-groups {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: 7px;
-  /* Six rows of 42px + gaps: the map is a glance, not a scroll. */
   max-height: 286px;
   overflow-y: auto;
   padding: 3px;
@@ -301,8 +352,10 @@
 .media-group {
   display: grid;
   place-items: center;
-  height: 42px;
-  padding: 0;
+  align-content: center;
+  gap: 5px;
+  min-height: 54px;
+  padding: 5px 3px;
   border-radius: 11px;
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -327,6 +380,15 @@
   line-height: 1;
 }
 
+.media-group__status {
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.media-group.is-partial {
+  border-color: var(--sage);
+  border-style: dashed;
+}
 .media-group.is-done {
   background: var(--sage-soft);
   border-color: transparent;
@@ -385,6 +447,44 @@
   padding: 18px 4px;
   color: var(--ink-3);
   font-size: 12.5px;
+}
+
+/* -------------------------------- player -------------------------------- */
+
+.media--play .media-controls {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 0;
+}
+.media-keys {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.media-line__n {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.media--play .media-line {
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr);
+}
+.media-line__n .ic {
+  display: none;
+}
+.media-line__n.is-done .ic {
+  display: inline-block;
+  color: var(--sage-deep);
+}
+.media-line.is-now:not(.is-revealed) .media-line__back {
+  visibility: hidden;
+}
+.media-card__front,
+.media-card__back {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* --------------------------------- done --------------------------------- */
@@ -532,7 +632,10 @@
   .media-hero__stat {
     justify-items: start;
   }
+  .media-resume .media-focus__title {
+    flex-basis: 100%;
+  }
   .media-groups {
-    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   }
 }

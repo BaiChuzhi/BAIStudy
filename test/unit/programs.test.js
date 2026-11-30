@@ -247,7 +247,7 @@ test('programs.ensure: a fresh store gets the full default shape', async () => {
   );
   assert.deepStrictEqual(
     p.media,
-    { listened: {}, lastDeck: '', groups: {} },
+    { listened: {}, lastDeck: '', lastGroup: null, groups: {}, progress: {} },
     'programs.ensure should start with an empty media record',
   );
 });
@@ -298,6 +298,113 @@ test('programs.media: a damaged groups map is repaired instead of crashing the p
     1,
     'counting works after the repair',
   );
+});
+
+async function loadMedia(options) {
+  const ctx = loadDomain(['srs.js', 'store.js', 'programs.js'], options);
+  await ctx.window.Store.load();
+  return { ...ctx, media: ctx.window.Programs.media };
+}
+
+test('programs.media: 跳到末卡只更新游标，组外 ID 和重听不会增加已听数', async () => {
+  const { media } = await loadMedia();
+  const ids = ['a', 'b', 'c'];
+  assert.deepStrictEqual(toPlain(media.progress('deck', 0)), { heard: [], cursor: '' });
+  media.checkpoint('deck', 0, ids, 'a');
+  media.checkpoint('deck', 0, ids, 'c');
+  media.checkpoint('deck', 0, ids, 'c', 'other');
+  assert.deepStrictEqual(toPlain(media.progress('deck', 0)), { heard: [], cursor: 'c' });
+  assert.strictEqual(media.groupDone('deck', 0), false);
+
+  media.checkpoint('deck', 0, ids, 'b', 'c');
+  media.checkpoint('deck', 0, ids, 'b', 'c');
+  assert.deepStrictEqual(toPlain(media.progress('deck', 0)), { heard: ['c'], cursor: 'b' });
+  assert.deepStrictEqual(toPlain(media.deckTotals('deck', 1)), { done: 0, cards: 0 });
+});
+
+test('programs.media: 从已写出的存档恢复上次牌组、组号和逐卡进度', async (t) => {
+  const first = await loadMedia();
+  const save = t.mock.method(first.window.Store, 'save');
+  const ids = ['a', 'b', 'c'];
+  first.media.checkpoint('other', 1, ids, 'b', 'a');
+  first.media.checkpoint('deck', 0, ids, 'a');
+  first.media.checkpoint('deck', 1, ids, 'c', 'b');
+  await save.mock.calls.at(-1).result;
+  assert.strictEqual(first.saves.length, 1, '连续检查点由 Store 合并写出');
+
+  const { media } = await loadMedia({ loaded: toPlain(first.saves[0]) });
+  assert.strictEqual(media.state.lastDeck, 'deck');
+  assert.strictEqual(media.state.lastGroup, 1);
+  assert.deepStrictEqual(toPlain(media.progress('deck', 1)), { heard: ['b'], cursor: 'c' });
+  assert.deepStrictEqual(toPlain(media.progress('deck', 0)), { heard: [], cursor: 'a' });
+  assert.deepStrictEqual(toPlain(media.progress('other', 1)), { heard: ['a'], cursor: 'b' });
+
+  media.checkpoint('deck', 1, ids, 'a', 'c');
+  assert.strictEqual(media.groupDone('deck', 1), false);
+  media.checkpoint('deck', 1, ids, 'a', 'a');
+  assert.strictEqual(media.groupDone('deck', 1), true);
+  assert.strictEqual(media.groupDone('other', 1), false);
+});
+
+test('programs.media: 短末组按有效 ID 完组，只保存一次，重听保留首次完组记录', async (t) => {
+  const { media, window, setNow } = await loadMedia({ now: 100 });
+  const save = t.mock.method(window.Store, 'save', () => {});
+  const ids = ['a', null, 'b', '', '  ', 2, 'a'];
+  media.checkpoint('deck', 7, ids, 'b', 'b');
+  media.checkpoint('deck', 7, ids, 'b', 'b');
+  assert.strictEqual(save.mock.callCount(), 1);
+  assert.strictEqual(media.groupDone('deck', 7), false);
+
+  media.checkpoint('deck', 7, ids, 'b', 'a');
+  assert.strictEqual(save.mock.callCount(), 2, '完组与最后一张卡共享一次保存');
+  assert.deepStrictEqual(toPlain(media.progress('deck', 7)), { heard: ['b', 'a'], cursor: 'b' });
+  assert.deepStrictEqual(toPlain(media.deckTotals('deck', 8)), { done: 1, cards: 2 });
+
+  setNow(200);
+  media.checkpoint('deck', 7, ids, 'b', 'a');
+  assert.strictEqual(save.mock.callCount(), 2, '相同的检查点不重复保存');
+  media.checkpoint('deck', 7, ids, 'a', 'b');
+  assert.strictEqual(save.mock.callCount(), 3, '重听仍可移动游标');
+  assert.strictEqual(media.progress('deck', 7).cursor, 'a');
+  assert.deepStrictEqual(toPlain(media.groups('deck')[7]), { at: 100, cards: 2 });
+});
+
+test('programs.media: 旧存档保留完组时间和卡数，不凭卡数推断已听 ID', async () => {
+  const done = { at: 123, cards: 25 };
+  const { media } = await loadMedia({
+    loaded: { programs: { media: { lastDeck: 'deck', groups: { deck: { 0: done } } } } },
+  });
+  assert.strictEqual(media.state.lastGroup, null);
+  assert.strictEqual(media.groupDone('deck', 0), true);
+  assert.deepStrictEqual(toPlain(media.progress('deck', 0)), { heard: [], cursor: '' });
+  media.checkpoint('deck', 0, ['new'], 'new', 'new');
+  assert.deepStrictEqual(toPlain(media.groups('deck')[0]), done);
+  assert.deepStrictEqual(toPlain(media.deckTotals('deck', 1)), { done: 1, cards: 25 });
+});
+
+test('programs.media: 损坏的进度可恢复，失效卡、重复值和空组不能凑出完组', async () => {
+  const { media, window } = await loadMedia();
+  for (const progress of [
+    'bad',
+    { deck: [] },
+    { deck: { 1: null } },
+    { deck: { 1: { heard: 'a', cursor: 3 } } },
+  ]) {
+    window.Store.data.programs = { media: { progress } };
+    assert.deepStrictEqual(toPlain(media.progress('deck', 1)), { heard: [], cursor: '' });
+    media.checkpoint('deck', 1, ['a', 'b'], 'b', 'a');
+    assert.deepStrictEqual(toPlain(media.progress('deck', 1)), { heard: ['a'], cursor: 'b' });
+  }
+
+  media.state.progress.deck[1] = { heard: ['gone', 'a', 'a', null, ' '], cursor: 'gone' };
+  media.state.groups.deck = { 0: null, 1: 'bad' };
+  media.checkpoint('deck', 1, ['a', 'b'], 'gone');
+  assert.deepStrictEqual(toPlain(media.progress('deck', 1)), { heard: ['a'], cursor: '' });
+  assert.strictEqual(media.groupDone('deck', 1), false);
+  media.checkpoint('deck', 0, [null, ' '], '', '');
+  assert.strictEqual(media.groupDone('deck', 0), false);
+  media.checkpoint('deck', 1, ['a', 'b'], 'b', 'b');
+  assert.deepStrictEqual(toPlain(media.deckTotals('deck', 2)), { done: 1, cards: 2 });
 });
 
 test('programs.ensure: the slice carries no version of its own', async () => {

@@ -28,8 +28,7 @@
       <section class="boot">
         <div class="page-head">
           <div>
-            <div class="eyebrow">${t('boot.eyebrow')}</div>
-            <h1>${t('boot.title')}</h1>
+            <h2>${t('boot.title')}</h2>
             <div class="sub">${t('boot.subtitle')}</div>
           </div>
         </div>
@@ -158,8 +157,7 @@
         <section class="boot">
           <div class="page-head">
             <div>
-              <div class="eyebrow">${t('boot.eyebrow')}</div>
-              <h1>${t('boot.finished')}</h1>
+              <h2>${t('boot.finished')}</h2>
               <div class="sub">${t('boot.finishedSub', { done: plan.doneDays, total: cfg.days })}</div>
             </div>
             <div class="chip" style="height:34px">${icon('flag', 15)} ${deckTitle}</div>
@@ -191,8 +189,7 @@
       <section class="boot">
         <div class="page-head">
           <div>
-            <div class="eyebrow">${t('boot.eyebrow')}</div>
-            <h1>${t('boot.dayOf', { n: plan.index + 1, total: cfg.days })}</h1>
+            <h2>${t('boot.dayOf', { n: plan.index + 1, total: cfg.days })}</h2>
             <div class="sub">${deckTitle} · ${t('boot.targetMin', { n: target })}</div>
           </div>
           <div class="boot-pills">
@@ -287,8 +284,8 @@
     status: 'live',
     phase: 2,
     capabilities: ['bootcamp'],
-    mount(el) {
-      render(el);
+    mount(el, ctx) {
+      window.LearningPlan.mount(el, ctx, 'bootcamp', render);
     },
     unmount() {},
   });

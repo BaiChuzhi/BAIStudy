@@ -37,8 +37,7 @@
       <section class="blend">
         <div class="page-head">
           <div>
-            <div class="eyebrow">${t('blend.eyebrow')}</div>
-            <h1>${t('blend.title')}</h1>
+            <h2>${t('blend.title')}</h2>
             <div class="sub">${t('blend.subtitle')}</div>
           </div>
         </div>
@@ -121,8 +120,7 @@
       <section class="blend">
         <div class="page-head">
           <div>
-            <div class="eyebrow">${t('blend.eyebrow')}</div>
-            <h1>${t('blend.todayTitle')}</h1>
+            <h2>${t('blend.todayTitle')}</h2>
             <div class="sub">${deckTitle} · ${t('blend.progress', { done: progress.done, total: progress.total })} · ${progress.minutes} ${t('common.min')}</div>
           </div>
           <div class="boot-pills">
@@ -220,6 +218,35 @@
     else builderView(el);
   }
 
+  // 两个旧路由共用页头；把内容挂在独立节点上，原视图重绘不会移除切换器。
+  function mountPlan(el, ctx, active, draw) {
+    const title = (id) => esc(window.Catalog.localize(window.Catalog.byId(id)).t);
+    const choices = [
+      ['blended', t('common.today')],
+      ['bootcamp', title('bootcamp')],
+    ];
+    const buttons = choices.map(([id, label]) => {
+      const current = id === active;
+      return `<button type="button" class="seg__btn${current ? ' is-active' : ''}"
+        data-plan-view="${id}"${current ? ' aria-current="page"' : ''}>${label}</button>`;
+    });
+    el.innerHTML = `
+      <header class="page-head plan-head">
+        <h1 id="plan-title">${title('blended')}</h1>
+        <nav class="seg" aria-labelledby="plan-title">${buttons.join('')}</nav>
+      </header>
+      <div class="plan-body"></div>`;
+    el.querySelector('.plan-head nav').onclick = (e) => {
+      const button = e.target.closest('[data-plan-view]');
+      if (!button || button.dataset.planView === active) return;
+      ctx.go(button.dataset.planView);
+      el.querySelector('.plan-head [aria-current="page"]').focus();
+    };
+    draw(el.querySelector('.plan-body'));
+  }
+
+  window.LearningPlan = { mount: mountPlan };
+
   window.Luma.define({
     id: 'blended',
     group: 'learn',
@@ -229,8 +256,8 @@
     status: 'live',
     phase: 2,
     capabilities: ['blended'],
-    mount(el) {
-      render(el);
+    mount(el, ctx) {
+      mountPlan(el, ctx, 'blended', render);
     },
     unmount() {},
   });
