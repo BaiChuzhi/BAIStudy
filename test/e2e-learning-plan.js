@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const { makeWaitFor } = require('./helpers/wait.js');
 
 function day(offset) {
@@ -48,9 +48,19 @@ fs.writeFileSync(
     profile: { name: 'Plan test', onboarded: true },
     settings: {
       lang: 'en',
-      modules: { blended: { rounds: 2, focus: 35 }, bootcamp: { days: 30, target: 40 } },
+      focusMinutes: 47,
+      modules: {
+        micro: { length: 10 },
+        blended: { rounds: 2, focus: 35 },
+        bootcamp: { days: 30, target: 40 },
+      },
     },
     decks: [
+      {
+        id: 'manual-deck',
+        title: '手选卡组',
+        cards: [{ id: 'c2', front: 'cloud', back: '云', dueAt: 1 }],
+      },
       {
         id: 'old-deck',
         title: '旧卡组',
@@ -91,8 +101,23 @@ async function verify() {
     input.value = ${JSON.stringify(word)};
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  // 只截取专注锁的路由和参数；不让验收测试真的锁住用户桌面。
-  const focusRequest = (sel) =>
+  // 只替换本测试主进程的原生锁；页面、接收模块、预加载桥接和锁屏展示均走真实路径。
+  const starts = [];
+  ipcMain.removeHandler('focus:start');
+  ipcMain.handle('focus:start', (_e, payload) => {
+    starts.push(payload.minutes);
+    return { ok: true, totalMs: payload.minutes * 60000 };
+  });
+  const startBlock = async (selector, minutes, task) => {
+    const before = starts.length;
+    await click(selector);
+    assert.ok(await waitFor('FocusLock.active', 3000, '等待分段启动专注锁'));
+    assert.deepEqual(starts.slice(before), [minutes]);
+    assert.equal(await run(`document.getElementById('lock-task').textContent`), task);
+    assert.equal(await run('Store.data.settings.focusMinutes'), 47);
+    await run('FocusLock.hide()');
+  };
+  const routeRequest = (sel) =>
     run(`(() => {
     const go = App.go;
     let request;
@@ -125,8 +150,17 @@ async function verify() {
     document.querySelector('.blend .sub').textContent.includes('旧卡组')`,
   );
   assert.deepEqual(await state(), legacy);
-  assert.deepEqual(await focusRequest('[data-start="old-focus"]'), ['focus', { start: true }]);
-
+  assert.deepEqual(await routeRequest('[data-start="old-focus"]'), [
+    'focus',
+    { start: true, deckId: 'old-deck', minutes: 25 },
+  ]);
+  await startBlock('[data-start="old-focus"]', 25, '旧卡组');
+  await click('#focus-stepper [data-step="5"]');
+  await check(
+    '临时调整计划专注只改本次分钟，不改全局默认',
+    `document.querySelector('#focus-minutes').value === '30' && Store.data.settings.focusMinutes === 47`,
+  );
+  await go('blended');
   await click('[data-plan-view="bootcamp"]');
   await check(
     '长期目标显示原 14 天训练营，切换后键盘焦点仍在当前选项',
@@ -140,7 +174,7 @@ async function verify() {
     [...document.querySelectorAll('[data-plan-view]')].map(b => b.textContent).join('/') === '今天/长期目标'`,
   );
   assert.deepEqual(await state(), legacy);
-  assert.deepEqual(await focusRequest('#boot-focus'), [
+  assert.deepEqual(await routeRequest('#boot-focus'), [
     'focus',
     { start: true, minutes: 14, bootcamp: true },
   ]);
@@ -163,9 +197,50 @@ async function verify() {
     '从长期目标切回今天，仍选中原来已完成的时段',
     `${current('blended')} && !!document.querySelector('.is-done [data-toggle="old-review"]')`,
   );
+  await go('micro');
+  await click('#micro-deck [data-deck="manual-deck"]');
+  await go('blended');
   await click('[data-toggle="old-review"]');
+  assert.deepEqual(await routeRequest('[data-start="old-review"]'), [
+    'micro',
+    { deckId: 'old-deck', minutes: 8 },
+  ]);
   await click('[data-start="old-review"]');
-  await check('今天的复习时段仍通向微学习', `!!document.querySelector('#micro-go')`);
+  await check(
+    '微学习预选计划卡组和非预设的 8 分钟',
+    `document.querySelector('#micro-deck .is-active').dataset.deck === 'old-deck' &&
+     document.querySelector('#micro-len .is-active').dataset.min === '8'`,
+  );
+  await click('#micro-go');
+  await check(
+    '实际抽词和计时来自这一段，不使用手选卡组或 Studio 默认时长',
+    `document.querySelector('.mcb-word').textContent === 'river' &&
+     document.querySelectorAll('.mcb-dot').length === 1 && document.querySelector('#micro-time').textContent.endsWith('08:00')`,
+  );
+  await click('#mcb-next');
+  await click('[data-choice="0"]');
+  await click('#mcb-next');
+  await run(
+    `document.querySelector('#mcb-answer').value = 'river'; document.querySelector('#mcb-form').requestSubmit()`,
+  );
+  await click('#mcb-next');
+  await check(
+    '复习记录保留该段卡组和分钟，不改写全局设置',
+    `Programs.micro.runs()[0].deckId === 'old-deck' && Programs.micro.runs()[0].minutes === 8 && Prefs.mod('micro', 'length') === 10`,
+  );
+  await go('blended');
+  await go('micro');
+  await check(
+    '普通微学习入口保留手选卡组和默认时长，不残留计划选项',
+    `document.querySelector('#micro-deck .is-active').dataset.deck === 'manual-deck' &&
+     document.querySelector('#micro-len .is-active').dataset.min === '10' && document.querySelectorAll('#micro-len button').length === 3`,
+  );
+  await click('#micro-len [data-min="3"]');
+  await click('#micro-go');
+  await check(
+    '普通入口仍能手选 3 分钟并使用自己的词池',
+    `document.querySelector('.mcb-word').textContent === 'cloud' && document.querySelector('#micro-time').textContent.endsWith('03:00')`,
+  );
   await go('blended');
   await click('[data-toggle="old-review"]');
   await click('[data-toggle="old-focus"]');
@@ -197,13 +272,28 @@ async function verify() {
     '昨天的日程按原规则过期，不清空旧数据或训练营',
     `!!document.querySelector('#blend-build') && Store.data.programs.blended.blocks[0].id === 'old-review'`,
   );
+  await click('#blend-deck [data-deck="old-deck"]');
   await click('#blend-build');
   await check(
     '重新生成使用旧偏好的轮数和专注时长',
     `Programs.blended.get().blocks.map(b => b.kind).join() === 'review,focus,review,focus' && Programs.blended.get().blocks[1].minutes === 35`,
   );
   assert.deepEqual((await state()).bootcamp, completed.bootcamp);
+  // 同一日程的第二轮指定另一卡组和长度，防止入口总取计划默认值或第一段。
+  await run(`const blocks = Programs.blended.get().blocks;
+    Object.assign(blocks[2], {deckId: 'manual-deck', minutes: 11});
+    Object.assign(blocks[3], {deckId: 'manual-deck', minutes: 32})`);
+  await go('blended');
   const rebuilt = (await state()).blended;
+  await click(`[data-start="${rebuilt.blocks[2].id}"]`);
+  await check(
+    '第二轮复习使用自己的卡组与 11 分钟',
+    `document.querySelector('#micro-deck .is-active').dataset.deck === 'manual-deck' &&
+     document.querySelector('#micro-len .is-active').dataset.min === '11'`,
+  );
+  await go('blended');
+  await startBlock(`[data-start="${rebuilt.blocks[3].id}"]`, 32, '手选卡组');
+  await go('blended');
   await click('[data-plan-view="bootcamp"]');
   await click('#boot-abandon');
   await click('#modal-root [data-act="cancel"]');
@@ -221,14 +311,51 @@ async function verify() {
     `${current('bootcamp')} && document.querySelectorAll('.boot-day').length === 30`,
   );
   assert.deepEqual((await state()).blended, rebuilt);
-  await run(`Store.data.programs.bootcamp.startDay = ${JSON.stringify(day(-31))}`);
+  const start = day(-30);
+  await run(`Object.assign(Store.data.programs.bootcamp, {startDay: '${start}', checkins: {'${start}': 44}});
+    Object.assign(Store.data.daily, {
+      '${day(-31)}': {focusMin: 91}, '${start}': {focusMin: 13},
+      '${day(-2)}': {focusMin: 12}, '${yesterday}': {focusMin: 50}
+    })`);
   await go('bootcamp');
   await check(
-    '旧路由仍能直达结营报告',
-    `${current('bootcamp')} && !!document.querySelector('.boot-report')`,
+    '结营报告按营内每日较大值计算总分钟、最佳日、日均和达标天数',
+    `${current('bootcamp')} && [...document.querySelectorAll('.boot-report .stat__value')].map(el => parseInt(el.textContent)).join() === '106,50,4' &&
+     document.querySelector('.boot .sub').textContent === t('boot.finishedSub', {done: 2, total: 30})`,
+  );
+  await go('bootcamp');
+  const settled = { [start]: 44, [day(-2)]: 12, [yesterday]: 50 };
+  assert.deepEqual((await state()).bootcamp.checkins, settled);
+  assert.ok(
+    await waitFor(
+      `luma.store.load().then(res => res.data?.programs?.bootcamp?.checkins?.['${yesterday}'] === 50)`,
+      3000,
+      '等待结营回填自动保存',
+    ),
+  );
+  assert.deepEqual(
+    await run('luma.store.load().then(res => res.data.programs.bootcamp.checkins)'),
+    settled,
   );
   await click('[data-plan-view="blended"]');
   assert.deepEqual((await state()).blended, rebuilt);
+
+  await run(`Store.data.decks = Store.data.decks.filter(d => d.id !== 'old-deck')`);
+  await click(`[data-start="${rebuilt.blocks[0].id}"]`);
+  await check(
+    '计划卡组已删除时显示可用的全部卡组，保留该段时长，等待用户确认',
+    `document.querySelector('#micro-deck .is-active').dataset.deck === 'all' &&
+     document.querySelector('#micro-len .is-active').dataset.min === '${rebuilt.blocks[0].minutes}' && !document.querySelector('#micro-go').disabled`,
+  );
+  await go('blended');
+  await startBlock(`[data-start="${rebuilt.blocks[1].id}"]`, 35, '');
+  await go('focus');
+  await check(
+    '普通专注保留全局分钟和手动选择',
+    `document.querySelector('#focus-minutes').value === '47' && document.querySelector('#focus-task').value === ''`,
+  );
+  await click('#durations [data-min="15"]');
+  await check('普通专注手选仍更新默认时长', `Store.data.settings.focusMinutes === 15`);
   assert.deepEqual(errors, []);
 }
 

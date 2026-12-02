@@ -5,7 +5,7 @@
   const icon = window.UI.icon;
   const esc = window.Luma.esc;
   const M = window.Programs.media;
-  const GROUP = 25;
+  const GROUP = M.groupSize;
   const SPEEDS = [0.8, 1, 1.2];
   const GAPS = [0, 1000, 2000, 3000];
   const st = {
@@ -43,19 +43,6 @@
   const silent = () => st.mode === 'slides' || !hasSpeech() || st.voiceFailed;
   const heardLabel = (n, total) => t('media.heard', { n, total });
 
-  /* 先按牌组原序切片，再排除无效或重复的 ID；坏卡不能挤动后面组的边界。 */
-  function readGroup(deck, index) {
-    const ids = new Set();
-    const cards = (deck.cards || []).slice(index * GROUP, (index + 1) * GROUP).filter((card) => {
-      if (typeof card?.id !== 'string' || !card.id.trim() || ids.has(card.id)) return false;
-      ids.add(card.id);
-      return true;
-    });
-    const progress = M.progress(deck.id, index);
-    const heard = new Set(progress.heard.filter((id) => ids.has(id)));
-    return { index, cards, heard, cursor: progress.cursor, done: M.groupDone(deck.id, index) };
-  }
-
   function resumeIndex(g) {
     const cursor = g.cards.findIndex((c) => c.id === g.cursor);
     if (cursor >= 0 && (g.done || !g.heard.has(g.cursor))) return cursor;
@@ -65,30 +52,10 @@
     );
   }
 
-  function deckProgress(deck) {
-    const groups = [];
-    let cards = 0;
-    let doneCards = 0;
-    let done = 0;
-    for (let i = 0; i < groupCount(deck); i++) {
-      const g = readGroup(deck, i);
-      const count = g.cards.length;
-      const n = g.done ? count : g.heard.size;
-      groups.push({ index: i, count, n, done: g.done });
-      cards += count;
-      doneCards += n;
-      if (g.done) done++;
-    }
-    const next = groups.find((g) => g.count && !g.done);
-    return {
-      groups,
-      cards,
-      doneCards,
-      done,
-      total: groups.length,
-      pct: cards ? Math.round((100 * doneCards) / cards) : 0,
-      next: next?.index ?? -1,
-    };
+  function historyLabel(g) {
+    if (g.firstAt === null) return '';
+    const date = new Date(g.firstAt).toLocaleDateString(window.I18N.locales());
+    return t(g.heard.size ? 'media.firstFinish' : 'media.historyOnly', { date });
   }
 
   const statusKey = (done, n) =>
@@ -102,19 +69,30 @@
   }
 
   function groupChip(g, p, firstStart) {
-    const status = t(statusKey(g.done, g.n));
-    const label = `${t('media.groupOf', { n: g.index + 1, total: p.total })} · ${status} · ${heardLabel(g.n, g.count)}`;
-    return `<button class="media-group ${g.done ? 'is-done' : g.n ? 'is-partial' : 'is-new'} ${g.index === p.next ? 'is-next' : ''}"
-        data-group="${g.index}" ${firstStart ? 'id="media-start"' : ''} ${g.count ? '' : 'disabled'} title="${esc(label)}" aria-label="${esc(label)}">
+    const n = g.heard.size;
+    const count = g.cards.length;
+    const status = t(statusKey(g.done, n));
+    const history = historyLabel(g);
+    const label = [
+      t('media.groupOf', { n: g.index + 1, total: p.total }),
+      status,
+      heardLabel(n, count),
+      history,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return `<button class="media-group ${g.done ? 'is-done' : n ? 'is-partial' : 'is-new'} ${g.index === p.next ? 'is-next' : ''}"
+        data-group="${g.index}" ${firstStart ? 'id="media-start"' : ''} ${count ? '' : 'disabled'} title="${esc(label)}" aria-label="${esc(label)}">
       <span class="media-group__n">${g.index + 1}</span>
-      <span class="media-group__status">${status}${g.n && !g.done ? ` · ${g.n}/${g.count}` : ''}</span>
+      <span class="media-group__status">${status}${n || history ? ` · ${n}/${count}` : ''}</span>
+      ${history ? `<small class="media-group__status">${esc(history)}</small>` : ''}
     </button>`;
   }
 
   function showChoices(el, hasLast) {
     const deck = deckById(st.deckId);
-    const p = deck && deckProgress(deck);
-    const first = p && (p.next >= 0 ? p.next : p.groups.find((g) => g.count)?.index);
+    const p = deck && M.deckTotals(deck.id);
+    const first = p && (p.next >= 0 ? p.next : p.groups.find((g) => g.cards.length)?.index);
     const choices = el.querySelector('#media-choices');
     choices.innerHTML = `<aside class="media-decks">
         <h2 class="media-side__title">${t('media.pickDeck')}</h2>
@@ -126,11 +104,11 @@
         ${
           deck
             ? `<div class="media-focus__title"><h2>${esc(window.Store.deckTitle(deck))}</h2>
-          <p>${t('media.deckCards', { done: p.doneCards, all: p.cards })} · ${t('media.deckSummary', p)}</p></div>`
+          <p>${t('media.deckCards', { done: p.cards, all: p.totalCards })} · ${t('media.deckSummary', p)}</p></div>`
             : ''
         }
         ${
-          p?.cards
+          p?.totalCards
             ? `<div class="media-progress"><span style="width:${p.pct}%"></span></div>
           <div class="media-map__head"><span class="media-map__title">${t('media.groupMap')}</span>
             <span class="media-map__meta">${t('media.groupSize', { n: GROUP })}</span></div>
@@ -221,7 +199,7 @@
     const deck = deckById(lastDeck);
     const g =
       deck && Number.isInteger(lastGroup) && lastGroup >= 0 && lastGroup < groupCount(deck)
-        ? readGroup(deck, lastGroup)
+        ? M.group(deck.id, lastGroup)
         : null;
     const hasLast = Boolean(g?.cards.length);
     const pos = hasLast ? resumeIndex(g) : 0;
@@ -239,7 +217,8 @@
             ? `<div class="media-resume"><div class="media-focus__title">
             <div class="eyebrow">${t('media.lastSession')}</div>
             <h2>${esc(window.Store.deckTitle(deck))} · ${t('media.groupOf', { n: lastGroup + 1, total: groupCount(deck) })}</h2>
-            <p>${t(statusKey(g.done, g.heard.size))} · ${heardLabel(g.done ? g.cards.length : g.heard.size, g.cards.length)}</p>
+            <p>${t(statusKey(g.done, g.heard.size))} · ${heardLabel(g.heard.size, g.cards.length)}</p>
+            ${g.firstAt === null ? '' : `<p>${esc(historyLabel(g))}</p>`}
             <p id="media-resume-word">${t('media.position', { n: pos + 1 })} · ${esc(g.cards[pos].front)}</p></div>
             <button class="btn btn--primary media-cta__go" id="media-start">${icon('play', 16)} ${t(g.done ? 'media.replayGroup' : 'media.resumeLast', { n: lastGroup + 1 })}</button>
             ${firstMiss >= 0 && firstMiss !== pos ? `<button class="btn btn--ghost" id="media-first-unheard">${t('media.firstUnheard', { n: firstMiss + 1 })}</button>` : ''}
@@ -275,7 +254,7 @@
   }
 
   function startGroup(el, deck, index, fromId) {
-    const g = readGroup(deck, index);
+    const g = M.group(deck.id, index);
     if (!g.cards.length) return;
     Object.assign(st, {
       phase: 'play',
@@ -532,7 +511,7 @@
 
   function doneView(el) {
     const deck = deckById(st.deckId);
-    const p = deckProgress(deck);
+    const p = M.deckTotals(deck.id);
     el.innerHTML = `<section class="media media--done"><div class="media-done__card">
       <div class="media-done__seal">${icon(st.completed ? 'check' : 'pause', 26)}</div>
       <h1>${t(st.completed ? 'media.groupDone' : 'media.groupSaved', { n: st.group + 1 })}</h1>

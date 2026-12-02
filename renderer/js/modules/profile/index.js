@@ -20,15 +20,18 @@
   const view = { tab: 'overview', el: null, timer: null };
 
   const TABS = ['overview', 'medals', 'studio'];
+  const completionMedals = window.Medals.LIST.filter((m) => m.kind === 'completion');
 
   function figures() {
     const S = window.Store;
     const cards = (S.data.decks || []).reduce((n, d) => n + ((d.cards || []).length || 0), 0);
-    const stageDone = window.Medals.LIST.reduce((n, m) => n + window.Medals.progress(m.id).done, 0);
-    const stageTotal = window.Medals.LIST.reduce(
-      (n, m) => n + window.Medals.progress(m.id).total,
-      0,
-    );
+    let stageDone = 0;
+    let stageTotal = 0;
+    for (const medal of completionMedals) {
+      const { done, total } = window.Medals.progress(medal.id);
+      stageDone += done;
+      stageTotal += total;
+    }
     const earned = window.Medals.LIST.filter((m) => window.Medals.earned(m.id)).length;
     return { cards, stageDone, stageTotal, earned, medals: window.Medals.LIST.length };
   }
@@ -139,7 +142,7 @@
           <div class="pf-card__head">
             <h2>${t('profile.stat.stages')}</h2>
           </div>
-          ${window.Medals.LIST.filter((m) => m.kind === 'completion')
+          ${completionMedals
             .map((m) => {
               const p = window.Medals.progress(m.id);
               const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
@@ -213,7 +216,7 @@
         kind: 'completion',
         title: t('profile.wall.completion'),
         note: '',
-        list: window.Medals.LIST.filter((m) => m.kind === 'completion'),
+        list: completionMedals,
       },
       {
         kind: 'checkin',

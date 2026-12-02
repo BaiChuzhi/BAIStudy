@@ -236,6 +236,8 @@
 
   /* -------------------------------- bootcamp ------------------------------ */
 
+  const campMinutes = (value) => (Number.isFinite(value) ? Math.max(0, value) : 0);
+
   const bootcamp = {
     get() {
       return ensure().bootcamp;
@@ -262,75 +264,74 @@
       save();
     },
 
-    /** Day-by-day view of the sprint, with today's numbers filled in. */
     plan() {
       const b = bootcamp.get();
       if (!b) return null;
-      const todayKey = window.Store.dayKey();
-      const todayMin = window.Store.today().focusMin;
-      const todayReviewed = window.Store.today().reviewed;
+      const S = window.Store;
+      const todayKey = S.dayKey();
+      const elapsed = dayDiff(b.startDay, todayKey);
       const days = [];
-      for (let i = 0; i < b.days; i++) {
-        const ts = dayStart(b.startDay) + i * DAY;
-        const key = window.Store.dayKey(ts);
-        const logged = b.checkins[key] || 0;
+      const date = new Date(dayStart(b.startDay));
+      let changed = false;
+      // 按本地日历推进；夏令时回拨时，加固定 24 小时可能仍是同一天。
+      for (let i = 0; i < b.days; i++, date.setDate(date.getDate() + 1)) {
+        const key = S.dayKey(date);
+        let minutes = 0;
+        if (key <= todayKey) {
+          const logged = campMinutes(b.checkins?.[key]);
+          minutes = Math.max(logged, campMinutes(S.data.daily[key]?.focusMin));
+          if (minutes > logged) {
+            recordAt(b, 'checkins')[key] = minutes;
+            changed = true;
+          }
+        }
         days.push({
           index: i,
           key,
-          date: new Date(ts),
-          minutes: logged,
+          date: new Date(date),
+          minutes,
           isToday: key === todayKey,
-          isPast: dayDiff(key, todayKey) > 0,
-          done: logged >= b.targetMin,
+          isPast: key < todayKey,
+          done: minutes >= b.targetMin,
         });
       }
+      if (changed) save();
+      const today = days.find((d) => d.isToday) || null;
+      const doneDays = days.filter((d) => d.done).length;
       return {
         config: b,
         days,
-        today: days.find((d) => d.isToday) || null,
-        todayLive: { focusMin: todayMin, reviewed: todayReviewed },
-        doneDays: days.filter((d) => d.done).length,
-        pct: Math.round((days.filter((d) => d.done).length / b.days) * 100),
-        index: Math.min(b.days - 1, Math.max(0, dayDiff(b.startDay, todayKey))),
-        finished: dayDiff(b.startDay, todayKey) >= b.days,
+        today,
+        todayLive: {
+          focusMin: today?.minutes || 0,
+          reviewed: S.data.daily[todayKey]?.reviewed || 0,
+        },
+        doneDays,
+        pct: Math.round((doneDays / b.days) * 100),
+        index: Math.min(b.days - 1, Math.max(0, elapsed)),
+        finished: elapsed >= b.days,
       };
     },
 
-    /**
-     * Pull today's minutes from the focus ledger (the authoritative source).
-     * Only ever moves forward, so re-entering the page cannot double count.
-     */
     syncToday() {
-      const b = bootcamp.get();
-      if (!b) return null;
-      const key = window.Store.dayKey();
-      const live = window.Store.today().focusMin;
-      if (live > (b.checkins[key] || 0)) {
-        b.checkins[key] = live;
-        save();
-      }
-      return b.checkins[key] || 0;
+      const p = bootcamp.plan();
+      return p ? p.today?.minutes || 0 : null;
     },
 
-    /** Add minutes to today's check-in (called on every completed block). */
-    checkIn(minutes) {
-      const b = bootcamp.get();
-      if (!b) return null;
-      const key = window.Store.dayKey();
-      b.checkins[key] = (b.checkins[key] || 0) + Math.max(0, Math.round(minutes));
-      save();
-      return b.checkins[key];
+    // 打卡只确认账本，不把同一段专注作为增量再加一次。
+    checkIn() {
+      return bootcamp.syncToday();
     },
 
     /** Consecutive completed days up to today (or yesterday if today is open). */
-    streak() {
-      const p = bootcamp.plan();
+    streak(p = bootcamp.plan()) {
       if (!p) return 0;
       let n = 0;
       for (let i = p.days.length - 1; i >= 0; i--) {
         const d = p.days[i];
+        if (!d.isPast && !d.isToday) continue;
         if (d.done) n++;
-        else if (!d.isToday) break;
+        else if (d.isPast) break;
       }
       return n;
     },
@@ -708,12 +709,15 @@
 
   /* --------------------------------- media -------------------------------- */
 
+  const MEDIA_GROUP_SIZE = 25;
   const isMediaId = (id) => typeof id === 'string' && id.trim().length > 0;
   const isGroupIndex = (i) => Number.isSafeInteger(i) && i >= 0;
-  const isFinishedGroup = (row) =>
-    isRecord(row) && Number.isFinite(row.at) && Number.isSafeInteger(row.cards) && row.cards >= 0;
+  const firstFinishAt = (row) =>
+    isRecord(row) && typeof row.at === 'number' && Number.isFinite(new Date(row.at).getTime())
+      ? row.at
+      : null;
 
-  // 播放时只访问 media 的固定字段，不反复迁移其他学习计划，也不遍历其他组。
+  // 播放只访问 media，不反复迁移其他学习计划。
   function mediaState(p = recordAt(window.Store.data, 'programs')) {
     const m = recordAt(p, 'media');
     recordAt(m, 'listened');
@@ -724,11 +728,46 @@
     return m;
   }
 
-  function heardIds(row, accept = isMediaId) {
-    return new Set(Array.isArray(row?.heard) ? row.heard.filter(accept) : []);
+  // 已听证据按卡组汇合：重排会让一张卡落到另一组，历史组号本身不是证据。
+  function deckEvidence(deckId) {
+    const m = mediaState();
+    const progress = recordAt(m.progress, deckId, false);
+    const heard = new Set();
+    for (const row of Object.values(progress || {})) {
+      if (Array.isArray(row?.heard)) {
+        for (const id of row.heard) if (isMediaId(id)) heard.add(id);
+      }
+    }
+    return { progress, heard, history: recordAt(m.groups, deckId, false) };
+  }
+
+  function currentGroup(deck, index, evidence) {
+    const ids = new Set();
+    // 先按原序切片，再排除坏卡和重复 ID，避免改变后面各组的边界。
+    const start = index * MEDIA_GROUP_SIZE;
+    const slice =
+      isGroupIndex(index) && Array.isArray(deck?.cards)
+        ? deck.cards.slice(start, start + MEDIA_GROUP_SIZE)
+        : [];
+    const cards = slice.filter((c) => {
+      if (!isMediaId(c?.id) || ids.has(c.id)) return false;
+      ids.add(c.id);
+      return true;
+    });
+    const heard = new Set([...ids].filter((id) => evidence.heard.has(id)));
+    const cursor = evidence.progress?.[index]?.cursor;
+    return {
+      index,
+      cards,
+      heard,
+      cursor: ids.has(cursor) ? cursor : '',
+      done: ids.size > 0 && heard.size === ids.size,
+      firstAt: firstFinishAt(evidence.history?.[index]),
+    };
   }
 
   const media = {
+    groupSize: MEDIA_GROUP_SIZE,
     get state() {
       return mediaState();
     },
@@ -760,17 +799,17 @@
       return isMediaId(deckId) ? recordAt(mediaState().groups, deckId) : {};
     },
 
-    groupDone(deckId, index) {
-      return isGroupIndex(index) && isFinishedGroup(media.groups(deckId)[index]);
+    group(deckId, index) {
+      return currentGroup(window.Store.deck(deckId), index, deckEvidence(deckId));
     },
 
-    // 旧完组记录没有逐卡 ID，不能从卡数推断哪些 ID 已听。读取也不创建空组。
+    groupDone(deckId, index) {
+      return media.group(deckId, index).done;
+    },
+
     progress(deckId, index) {
-      const row =
-        isMediaId(deckId) && isGroupIndex(index)
-          ? recordAt(mediaState().progress, deckId, false)?.[index]
-          : null;
-      return { heard: [...heardIds(row)], cursor: isMediaId(row?.cursor) ? row.cursor : '' };
+      const { heard, cursor } = media.group(deckId, index);
+      return { heard: [...heard], cursor };
     },
 
     checkpoint(deckId, index, cardIds, cursorId, heardId) {
@@ -780,8 +819,10 @@
 
       const m = mediaState();
       const row = recordAt(recordAt(m.progress, deckId), index);
-      const heard = heardIds(row, (id) => ids.has(id));
-      if (ids.has(heardId)) heard.add(heardId);
+      // 不在这里删掉移出本组的证据；各组只在读取时与当前 ID 求交集。
+      const heard = new Set(Array.isArray(row.heard) ? row.heard.filter(isMediaId) : []);
+      const played = ids.has(heardId);
+      if (played) heard.add(heardId);
       const next = [...heard];
       const cursor = ids.has(cursorId) ? cursorId : ids.has(row.cursor) ? row.cursor : '';
       const changed =
@@ -797,45 +838,52 @@
         row.heard = next;
         row.cursor = cursor;
       }
-      if (heard.size === ids.size && !media.groupDone(deckId, index)) {
-        // markGroup 的一次保存同时包含本次游标、逐卡进度和首次完成时间。
-        media.markGroup(deckId, index, ids.size);
-      } else if (changed) {
-        save();
+      if (played && firstFinishAt(media.groups(deckId)[index]) === null) {
+        const g = media.group(deckId, index);
+        if (g.done && g.heard.has(heardId)) {
+          // 首次完组与最后一张卡共用一次保存；移动游标不生成历史日期。
+          media.markGroup(deckId, index, g.cards.length);
+          return;
+        }
       }
+      if (changed) save();
     },
 
-    /**
-     * Mark one sitting finished. Idempotent: replaying a group keeps the first
-     * finish date, because "when I first did this" is the useful fact.
-     */
+    // 只写历史：重听或内容变化都不能覆盖首次日期，也不能以此推断任何已听 ID。
     markGroup(deckId, index, cards) {
       if (!isMediaId(deckId) || !isGroupIndex(index)) return false;
       const map = media.groups(deckId);
-      if (isFinishedGroup(map[index])) return false;
+      if (firstFinishAt(map[index]) !== null) return false;
       const count = Math.round(cards);
       map[index] = { at: Date.now(), cards: Number.isSafeInteger(count) ? Math.max(0, count) : 0 };
       save();
       return true;
     },
 
-    /** How many groups of this deck are finished, and how many cards that is. */
-    deckTotals(deckId, groupCount) {
-      let done = 0;
+    deckTotals(deckId) {
+      const deck = window.Store.deck(deckId);
+      const evidence = deckEvidence(deckId);
+      const total = Math.ceil((deck?.cards?.length || 0) / MEDIA_GROUP_SIZE);
+      const groups = [];
       let cards = 0;
-      for (const [key, row] of Object.entries(media.groups(deckId))) {
-        const index = Number(key);
-        if (
-          isGroupIndex(index) &&
-          String(index) === key &&
-          index < groupCount &&
-          isFinishedGroup(row)
-        ) {
-          done++;
-          cards += row.cards;
-        }
+      let totalCards = 0;
+      let done = 0;
+      for (let index = 0; index < total; index++) {
+        const g = currentGroup(deck, index, evidence);
+        groups.push(g);
+        cards += g.heard.size;
+        totalCards += g.cards.length;
+        if (g.done) done++;
       }
-      return { done, cards };
+      return {
+        groups,
+        done,
+        total,
+        cards,
+        totalCards,
+        pct: totalCards ? Math.round((100 * cards) / totalCards) : 0,
+        next: groups.find((g) => g.cards.length && !g.done)?.index ?? -1,
+      };
     },
   };
 

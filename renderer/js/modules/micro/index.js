@@ -24,11 +24,7 @@
   const esc = window.Luma.esc;
 
   /** 时长决定词量。固定标签页比倒计时更适合“学完一组词”的节奏。 */
-  const LENGTHS = [
-    { min: 3, words: 5 },
-    { min: 5, words: 8 },
-    { min: 10, words: 15 },
-  ];
+  const LENGTHS = [3, 5, 10];
 
   const st = {
     phase: 'setup', // setup | seen | learn | choose | spell | done
@@ -53,7 +49,13 @@
   /** Learned rows resolved once per visit — the search filters this copy. */
   let learnedCache = null;
 
-  const sizeFor = (min) => (LENGTHS.find((l) => l.min === min) || LENGTHS[1]).words;
+  let routeParams = null;
+  let planMinutes = null;
+  let manualDeck = 'all';
+
+  // 与原有 3/5/10 分钟的 5/8/15 词保持一致，也支持计划生成的中间时长。
+  const sizeFor = (min) => Math.ceil(min * 1.5);
+  const previewMinutes = () => (LENGTHS.includes(st.minutes) ? st.minutes : 5);
   const currentWord = () => st.words[st.index];
 
   /* -------------------------------- helpers ------------------------------- */
@@ -292,6 +294,10 @@
     const pool = poolFor();
     const seen = learnedIds();
     const size = sizeFor(st.minutes);
+    const lengths =
+      planMinutes && !LENGTHS.includes(planMinutes)
+        ? [...LENGTHS, planMinutes].sort((a, b) => a - b)
+        : LENGTHS;
 
     root.innerHTML = `
       <section class="mcb">
@@ -312,14 +318,16 @@
             <div class="mcb-row">
               <span class="mcb-label">${t('micro.length')}</span>
               <div class="chips" id="micro-len">
-                ${LENGTHS.map(
-                  (item) => `
-                  <button type="button" class="chip mcb-chip ${st.minutes === item.min ? 'is-active' : ''}"
-                    data-min="${item.min}">
-                    ${item.min} ${t('common.min')}
-                    <small>${t('micro.words', { n: item.words })}</small>
+                ${lengths
+                  .map(
+                    (min) => `
+                  <button type="button" class="chip mcb-chip ${st.minutes === min ? 'is-active' : ''}"
+                    data-min="${min}">
+                    ${min} ${t('common.min')}
+                    <small>${t('micro.words', { n: sizeFor(min) })}</small>
                   </button>`,
-                ).join('')}
+                  )
+                  .join('')}
               </div>
             </div>
             <div class="mcb-row">
@@ -348,7 +356,7 @@
           </div>
 
           <aside class="mcb-preview" data-mcb-min="${st.minutes}" aria-hidden="true">
-            <img src="../assets/micro/focus-${st.minutes}.png" alt="" />
+            <img src="../assets/micro/focus-${previewMinutes()}.png" alt="" />
             <div class="mcb-preview__body">
               <span class="mcb-preview__min">${st.minutes} ${t('common.min')}</span>
               <span class="mcb-preview__words">${t('micro.words', { n: size })}</span>
@@ -383,7 +391,7 @@
     if (preview) {
       preview.dataset.mcbMin = String(st.minutes);
       const img = preview.querySelector('img');
-      if (img) img.src = '../assets/micro/focus-' + st.minutes + '.png';
+      if (img) img.src = '../assets/micro/focus-' + previewMinutes() + '.png';
       const min = preview.querySelector('.mcb-preview__min');
       const words = preview.querySelector('.mcb-preview__words');
       if (min) min.textContent = st.minutes + ' ' + t('common.min');
@@ -893,6 +901,7 @@
         }
         if (button.dataset.deck) {
           st.deckId = button.dataset.deck;
+          if (!routeParams.deckId) manualDeck = st.deckId;
           el.querySelectorAll('#micro-deck .chip').forEach((chip) =>
             chip.classList.toggle('is-active', chip === button),
           );
@@ -1025,16 +1034,23 @@
     phase: 1,
     homeCard: true,
     capabilities: ['micro', 'fragmented'],
-    mount(el) {
-      // 语言切换只重绘，不重置进行中的会话；路由进入才回到设置页。
+    mount(el, { params }) {
       if (listeners) listeners.abort();
-      else resetToSetup();
-      root = el;
-      // Studio 里的默认时长只在设置页生效，进行中的会话不受影响。
-      if (st.phase === 'setup') {
+      // 同一路由重绘沿用手选状态；新的入口才读取本段参数或 Studio 默认值。
+      if (params !== routeParams) {
+        resetToSetup();
+        routeParams = params;
+        const requested = Number(params.minutes);
+        planMinutes = Number.isSafeInteger(requested) && requested > 0 ? requested : null;
         const preferred = Number(window.Prefs.mod('micro', 'length'));
-        if (LENGTHS.some((item) => item.min === preferred)) st.minutes = preferred;
+        st.minutes = planMinutes || (LENGTHS.includes(preferred) ? preferred : 5);
+        const deckId = params.deckId || manualDeck;
+        st.deckId = window.Store.deck(deckId) ? deckId : 'all';
+        if (params.deckId && params.deckId !== 'all' && st.deckId === 'all') {
+          window.UI.toast(t('blend.deckRemoved'), 'warn');
+        }
       }
+      root = el;
       st.composing = false;
       bind(el);
       render();
@@ -1042,6 +1058,7 @@
     unmount() {
       if (listeners) listeners.abort();
       listeners = null;
+      routeParams = null;
       root = null;
       resetToSetup();
     },

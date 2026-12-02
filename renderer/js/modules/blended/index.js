@@ -29,6 +29,7 @@
 
   function builderView(el) {
     const S = window.Store;
+    if (st.deckId !== 'all' && !S.deck(st.deckId)) st.deckId = 'all';
     const decks =
       st.deckId === 'all' ? S.data.decks : S.data.decks.filter((d) => d.id === st.deckId);
     const due = decks.reduce((n, d) => n + S.dueCards(d).length, 0);
@@ -56,7 +57,7 @@
                 ${S.data.decks
                   .map(
                     (d) => `
-                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${d.id}">${esc(S.deckTitle(d))}</button>`,
+                  <button class="chip ${st.deckId === d.id ? 'is-active' : ''}" data-deck="${esc(d.id)}">${esc(S.deckTitle(d))}</button>`,
                   )
                   .join('')}
               </div>
@@ -114,7 +115,7 @@
     const deckTitle =
       plan.deckId === 'all'
         ? t('blend.allDecks')
-        : esc(window.Store.deckTitle(window.Store.deck(plan.deckId)) || '');
+        : esc(window.Store.deckTitle(window.Store.deck(plan.deckId)) || t('blend.deckRemoved'));
 
     el.innerHTML = `
       <section class="blend">
@@ -168,10 +169,10 @@
                       </div>
                       <p class="card__hint">${meta.hint}</p>
                       <div class="blend-block__actions">
-                        <button class="btn btn--sm ${b.done ? 'btn--ghost' : 'btn--soft'}" data-toggle="${b.id}">
+                        <button class="btn btn--sm ${b.done ? 'btn--ghost' : 'btn--soft'}" data-toggle="${esc(b.id)}">
                           ${b.done ? icon('refresh', 13) + ' ' + t('blend.undo') : icon('check', 13) + ' ' + t('blend.markDone')}
                         </button>
-                        ${b.done ? '' : `<button class="btn btn--sm btn--primary" data-start="${b.id}" data-kind="${b.kind}">${t('blend.start')} ${icon('arrowRight', 13)}</button>`}
+                        ${b.done ? '' : `<button class="btn btn--sm btn--primary" data-start="${esc(b.id)}">${t('blend.start')} ${icon('arrowRight', 13)}</button>`}
                       </div>
                     </div>
                   </li>`;
@@ -205,9 +206,12 @@
       }
       const start = e.target.closest('[data-start]');
       if (start) {
-        const kind = start.dataset.kind;
-        if (kind === 'review') window.App.go('micro');
-        else window.App.go('focus', { start: true });
+        const current = P.get();
+        const block = current?.blocks.find((b) => b.id === start.dataset.start);
+        if (!block || block.done) return render(el);
+        const params = { deckId: block.deckId || current.deckId || 'all', minutes: block.minutes };
+        if (block.kind === 'review') window.App.go('micro', params);
+        else if (block.kind === 'focus') window.App.go('focus', { start: true, ...params });
       }
     };
   }

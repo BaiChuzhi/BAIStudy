@@ -221,27 +221,67 @@
     </div>
 
     <!-- Focus lock overlay -->
-    <div class="lock" id="lock" hidden>
+    <div class="lock" id="lock" role="dialog" aria-modal="true" aria-labelledby="lock-pill" hidden>
       <div class="lock__bg" id="lock-bg"></div>
       <div class="lock__inner">
-        <div class="lock__pill" id="lock-pill">FOCUS</div>
+        <div class="lock__pill" id="lock-pill" data-i18n="focus.title">Focus</div>
         <div class="lock__ring" id="lock-ring">
-          <svg viewBox="0 0 300 300" class="lock__svg">
+          <svg viewBox="0 0 300 300" class="lock__svg" aria-hidden="true">
             <circle class="lock__track" cx="150" cy="150" r="132"></circle>
             <circle class="lock__progress" id="lock-progress" cx="150" cy="150" r="132"></circle>
           </svg>
           <div class="lock__center">
-            <div class="lock__time" id="lock-time">30:00</div>
+            <div class="lock__time" id="lock-time" role="timer" data-i18n-aria="focus.remaining">
+              30:00
+            </div>
             <div class="lock__hint" id="lock-hint">Locked. Breathe.</div>
           </div>
         </div>
         <div class="lock__task" id="lock-task"></div>
         <div class="lock__meta" id="lock-meta"></div>
-        <button class="lock__giveup" id="lock-giveup">
-          <span class="lock__giveup-fill" id="giveup-fill"></span>
-          <span class="lock__giveup-label" id="giveup-label">Hold to give up</span>
-        </button>
+        <div class="lock__actions">
+          <button
+            type="button"
+            class="lock__giveup"
+            id="lock-giveup"
+            aria-haspopup="dialog"
+            aria-controls="lock-confirm"
+            aria-describedby="giveup-hint"
+          >
+            <span class="lock__giveup-fill" id="giveup-fill" aria-hidden="true"></span>
+            <span class="lock__giveup-label" id="giveup-label" data-i18n="focus.giveUp"
+              >End focus session</span
+            >
+          </button>
+          <p class="lock__giveup-hint" id="giveup-hint" data-i18n="focus.giveUpHint"></p>
+        </div>
       </div>
+      <dialog
+        class="lock__confirm"
+        id="lock-confirm"
+        aria-labelledby="lock-confirm-title"
+        aria-describedby="lock-confirm-body"
+      >
+        <header class="modal__head">
+          <h3 id="lock-confirm-title" data-i18n="focus.confirmTitle"></h3>
+        </header>
+        <p class="modal__body modal__text" id="lock-confirm-body" data-i18n="focus.confirmBody"></p>
+        <div class="modal__foot">
+          <button
+            type="button"
+            class="btn btn--primary"
+            id="lock-continue"
+            data-i18n="focus.keepFocusing"
+            autofocus
+          ></button>
+          <button
+            type="button"
+            class="btn btn--soft"
+            id="lock-confirm-exit"
+            data-i18n="focus.confirmExit"
+          ></button>
+        </div>
+      </dialog>
     </div>
 
     <div id="modal-root" class="modal-root"></div>
