@@ -398,6 +398,52 @@ app.whenReady().then(async () => {
       preRestore.join(','),
     );
 
+    // 健康主档的手动恢复也要先保全当前版本，失败后普通保存不能绕过去。
+    const dirManual = scenarioDir('manual-archive-failed');
+    const live = path.join(dirManual, 'luma-data.json');
+    const older = path.join(dirManual, 'luma-data.1.json');
+    const original = Buffer.from('{ "version": 2, "tag": "before restore" }\r\n');
+    const olderBytes = Buffer.from('{ "version": 2, "tag": "older" }\r\n');
+    fs.writeFileSync(live, original);
+    fs.writeFileSync(older, olderBytes);
+    const sha = crypto.createHash('sha1').update(original).digest('hex').slice(0, 8);
+    const occupied = path.join(dirManual, `luma-data.pre-restore-${sha}.json`);
+    fs.mkdirSync(occupied);
+    const attempt = await run(`(async () => {
+      await Store.load();
+      const result = await Store.restoreBackup(${JSON.stringify(older)});
+      App.refreshSaveBanner();
+      return { code: result.code, blocked: Store.writeBlocked, saved: await Store.save(true),
+        banner: document.querySelector('#shell-banner:not([hidden])')?.textContent };
+    })()`);
+    check(
+      '手动恢复归档失败也进入只读并提示未恢复',
+      attempt.code === 'ARCHIVE_FAILED' &&
+        attempt.blocked &&
+        !attempt.saved &&
+        /no backup was restored/i.test(attempt.banner),
+    );
+    check(
+      '未恢复时直接写入和重置也被拒绝',
+      !storage.writeStore({ version: 2 }).ok &&
+        !storage.writeStore({ version: 2 }, { force: true }).ok,
+    );
+    check(
+      '重新加载仍受保护，主档和备份保持原字节',
+      (await loadInRenderer()).writeBlocked &&
+        fs.readFileSync(live).equals(original) &&
+        fs.readFileSync(older).equals(olderBytes),
+    );
+    fs.rmdirSync(occupied);
+    const retried = await run(`Store.restoreBackup(${JSON.stringify(older)})`);
+    check(
+      '排除归档故障后才能主动重试恢复',
+      retried.ok &&
+        !(await loadInRenderer()).writeBlocked &&
+        fs.readFileSync(occupied).equals(original) &&
+        fs.readFileSync(live).equals(olderBytes),
+    );
+
     /* ------------------- 5. the ring keeps three generations --------- */
 
     const dirRing = scenarioDir('ring');
@@ -778,6 +824,10 @@ app.whenReady().then(async () => {
       rendererErrors.length === 0,
       rendererErrors.join(' || '),
     );
+
+    // 新进程的首次 load（不是在已经启动的健康页面里再调用 Store.load）。
+    await require('./helpers/storage-cold-start').runColdStarts();
+    check('保护存档通过冷启动、重载及正常退出后的原件比对', true);
 
     const allPass = results.every((r) => r.pass);
     console.log(

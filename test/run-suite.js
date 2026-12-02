@@ -11,6 +11,7 @@
  * Usage:
  *   node test/run-suite.js                  # every suite, in order
  *   node test/run-suite.js --only focus     # one suite
+ *   node test/run-suite.js --list-json      # 仅输出套件名 JSON 数组，不启动 Electron
  *   node test/run-suite.js --skip ui,game   # everything but those
  *
  * Exit code: 0 when every selected suite passed and touched nothing shared,
@@ -24,7 +25,7 @@ const { snapshot, diff, describe } = require('./lib/isolation.js');
 
 const ROOT = path.resolve(__dirname, '..');
 
-// The end-to-end suites, in the order they should run.
+// 本地默认运行与 CI 矩阵共用的常规套件，按执行顺序排列。需要外部 MySQL 的 test:db 保持手动。
 const SUITES = [
   { name: 'ui', file: 'test/smoke.js', label: 'visual smoke (screenshots + console errors)' },
   { name: 'modules', file: 'test/e2e-modules.js', label: 'kernel / nav / hub / micro / companion' },
@@ -53,7 +54,7 @@ const SUITES = [
 ];
 
 function parseArgs(argv) {
-  const out = { only: [], skip: [] };
+  const out = { only: [], skip: [], listJson: argv.includes('--list-json') };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--only' && argv[i + 1])
       out.only.push(...argv[i + 1].split(',').map((s) => s.trim()));
@@ -227,6 +228,11 @@ async function main() {
   if (!suites.length) {
     console.error('run-suite: no suite matched the filter');
     process.exit(1);
+  }
+
+  if (args.listJson) {
+    console.log(JSON.stringify(suites.map((s) => s.name)));
+    return;
   }
 
   console.log(`run-suite: ${suites.length} suite(s): ${suites.map((s) => s.name).join(', ')}`);

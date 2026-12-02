@@ -736,6 +736,9 @@
         'The password is encrypted for this Windows account and never leaves the machine.',
       'db.auto': 'Sync automatically',
       'db.autoHint': 'Mirror the save about 20 seconds after a change.',
+      'db.pushPaused': 'MySQL push is paused until the next successful local save.',
+      'db.pullOnly': 'Read database snapshot',
+      'db.pulledOnly': 'Read the snapshot from {when}. Your local save was not changed.',
       'db.autoSaved': 'Auto-sync updated',
       'db.sync': 'Sync now',
       'db.lastSync': 'Last sync: {when}',
@@ -769,7 +772,7 @@
       'settings.resetBodyDamaged':
         'Resetting will overwrite it with the factory seed. The damaged original is kept at {file}.',
       'settings.resetBodyDamagedNoFile':
-        'Resetting will overwrite it with the factory seed. The damaged original is kept as an archive next to your data file.',
+        'No archive has been confirmed. Resetting would replace the current save with sample data. Make a copy of the original file before continuing.',
       'settings.resetDamagedTitle': 'The save is damaged — start over?',
       'settings.about': 'About',
       'settings.aboutBody':
@@ -809,6 +812,8 @@
       /* ---- storage: the messages the domain layer speaks ---- */
       'store.corrupt':
         'Your save file was damaged. A copy of it was kept as {file} and nothing was overwritten.',
+      'store.archiveFailed':
+        'The original save could not be safely archived. No backup was restored. The original and backups are unchanged, and writing is paused. Check free space and folder permissions before retrying.',
       'store.recovered': 'Your save was restored from the backup {file}.',
       'store.saveFailed': 'Save failed: {error}',
       'store.writeBlocked':
@@ -825,13 +830,14 @@
       'store.health.recoveredBody':
         'Your data came from a backup rather than from the file on disk. Check it holds what you expect before you keep working.',
       'store.health.recoveredFile': 'Restored from {file}',
+      'store.health.notRestoredTitle': 'Save not restored — writing is paused',
       'store.health.corruptTitle': 'Save damaged — writing is paused',
       'store.health.corruptBody':
         'The damaged file was kept as evidence. Nothing is written until you restore a backup or reset BAIStudy.',
       'store.health.corruptFile': 'Kept at {file}',
       'store.health.futureTitle': 'Save from a newer version',
       'store.health.futureBody':
-        'This save was written by a newer BAIStudy, so it was left untouched and nothing is written. Update the app, then open it again.',
+        'You are viewing read-only sample data, not your save. Your original file is unchanged. Update BAIStudy to open it.',
       'store.health.errorTitle': 'Save could not be read',
       'store.health.errorBody':
         'The save file could not be read ({error}). Nothing is written until you restore a backup or reset BAIStudy.',
@@ -2445,6 +2451,9 @@
       'db.formHint': '密码用当前 Windows 账户加密保存，不会离开这台机器。',
       'db.auto': '自动同步',
       'db.autoHint': '数据变化约 20 秒后把存档镜像到数据库。',
+      'db.pushPaused': 'MySQL 推送已暂停，下次本地存档安全保存后才会恢复。',
+      'db.pullOnly': '只读拉取数据库快照',
+      'db.pulledOnly': '已读取 {when} 的数据库快照，未改动本地存档。',
       'db.autoSaved': '自动同步设置已更新',
       'db.sync': '立即同步',
       'db.lastSync': '上次同步：{when}',
@@ -2475,7 +2484,7 @@
       'settings.resetBody': '所有卡片组、卡片、专注记录、随笔和目标都会被删除，且无法恢复。',
       'settings.resetBodyDamaged': '重置会用出厂种子覆盖它。损坏的原始内容保留在 {file}。',
       'settings.resetBodyDamagedNoFile':
-        '重置会用出厂种子覆盖它。损坏的原始内容作为归档保留在数据文件旁。',
+        '尚未确认有可用归档。重置会用示例数据替换当前存档，请先自行备份原文件再继续。',
       'settings.resetDamagedTitle': '存档已损坏——要重新开始吗？',
       'settings.about': '关于',
       'settings.aboutBody':
@@ -2514,6 +2523,8 @@
 
       /* ---- 存储层：领域层自己说的那些话 ---- */
       'store.corrupt': '存档文件已损坏。原始内容已另存为 {file}，原文件没有被覆盖。',
+      'store.archiveFailed':
+        '无法安全归档原存档，未从备份恢复。原件和备份均未改动，写入已暂停。请检查磁盘空间和目录权限后再试。',
       'store.recovered': '存档已从备份 {file} 恢复。',
       'store.saveFailed': '保存失败：{error}',
       'store.writeBlocked': '存档处于保护状态：在恢复备份或重置应用之前，不会写入任何内容。',
@@ -2527,13 +2538,14 @@
       'store.health.recoveredBody':
         '你的数据来自备份，而不是磁盘上的存档文件。继续之前，请先确认内容符合预期。',
       'store.health.recoveredFile': '恢复自 {file}',
+      'store.health.notRestoredTitle': '存档未恢复，写入已暂停',
       'store.health.corruptTitle': '存档已损坏，写入已暂停',
       'store.health.corruptBody':
         '损坏的文件已作为证据保留。在你恢复备份或重置 BAIStudy 之前，不会写入任何内容。',
       'store.health.corruptFile': '保留在 {file}',
       'store.health.futureTitle': '存档来自更新版本',
       'store.health.futureBody':
-        '这份存档由更新版本的 BAIStudy 写入，已原样保留，也不会被写入。请先升级应用，再重新打开。',
+        '当前显示的是只读示例，不是你的存档。原文件未改动；请升级 BAIStudy 后再打开。',
       'store.health.errorTitle': '存档无法读取',
       'store.health.errorBody':
         '存档文件无法读取（{error}）。在你恢复备份或重置 BAIStudy 之前，不会写入任何内容。',

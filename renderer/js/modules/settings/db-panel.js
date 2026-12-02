@@ -21,6 +21,21 @@
   const onDesktop = Boolean(window.luma && window.luma.db);
 
   const state = { status: null, formOpen: false, busy: false, armed: false };
+  let waitForSave = true;
+  let sourceGeneration = 0;
+  let sourceData = null;
+  let timer = null;
+
+  function sourceProtected() {
+    const store = window.Store;
+    return (
+      !store || store.writeBlocked || !['ok', 'missing', 'recovered'].includes(store.loadState)
+    );
+  }
+
+  function pushPaused() {
+    return sourceProtected() || waitForSave || window.Store.saveState === 'error';
+  }
 
   /* ------------------------------ pieces ------------------------------ */
 
@@ -33,6 +48,8 @@
     SYNC_FAILED: 'db.err.sync',
     NO_CRYPTO: 'db.err.crypto',
     IPC_FAILED: 'db.err.ipc',
+    WRITE_BLOCKED: 'db.pushPaused',
+    FUTURE_SCHEMA: 'store.health.futureBody',
   };
 
   function reason(code, fallback) {
@@ -98,6 +115,8 @@
       return `<div class="set-row__hint">${window.t('db.desktopOnly')}</div>`;
     }
     const p = pill(s);
+    const paused = pushPaused();
+    const readOnly = sourceProtected();
     const target = s.configured
       ? `<span class="db-target">${esc(s.user)}@${esc(s.host)}:${esc(s.port)} / ${esc(s.database)}</span>`
       : `<span class="db-target is-muted">${window.t('db.notSet')}</span>`;
@@ -134,21 +153,22 @@
           <div class="set-row__hint">${window.t('db.autoHint')}</div>
         </div>
         <button class="switch ${s.autoSync ? 'is-on' : ''}" data-db="auto"
-          aria-label="${window.t('db.auto')}" ${s.configured ? '' : 'disabled'}></button>
+          aria-label="${window.t('db.auto')}" ${s.configured && !readOnly ? '' : 'disabled'}></button>
       </div>
 
       <div class="set-row">
         <div class="set-row__text">
           <div class="set-row__title">${window.t('db.sync')}</div>
           <div class="set-row__hint">${window.t('db.lastSync', { when: fmtWhen(s.lastSyncAt) })} ${counts}</div>
+          ${paused && s.configured ? `<div class="set-row__hint is-blocked">${window.t('db.pushPaused')}</div>` : ''}
         </div>
         <div class="set-row__control" style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn--soft btn--sm" data-db="sync" ${s.configured ? '' : 'disabled'}>
+          <button class="btn btn--soft btn--sm" data-db="sync" ${s.configured && !paused ? '' : 'disabled'}>
             ${window.t('db.sync')}
           </button>
           <button class="btn btn--ghost btn--sm ${state.armed ? 'is-blocked' : ''}" data-db="restore"
             ${s.configured ? '' : 'disabled'}>
-            ${state.armed ? window.t('db.restoreConfirm') : window.t('db.restore')}
+            ${window.t(readOnly ? 'db.pullOnly' : state.armed ? 'db.restoreConfirm' : 'db.restore')}
           </button>
           ${
             s.configured
@@ -184,9 +204,13 @@
 
   function busy(card, on) {
     state.busy = on;
-    card.querySelectorAll('button[data-db]').forEach((b) => {
-      b.disabled = on;
-    });
+    if (on) {
+      card.querySelectorAll('button[data-db]').forEach((b) => {
+        b.disabled = true;
+      });
+    } else {
+      paint(card); // 按实际权限恢复按钮，而不是一律启用。
+    }
   }
 
   async function call(fn, card, okText) {
@@ -212,7 +236,11 @@
   /* ------------------------------- bind ------------------------------- */
 
   async function refresh(card) {
+    const generation = sourceGeneration;
     state.status = await window.luma.db.status();
+    if (generation === sourceGeneration && !waitForSave && !state.status?.pushRevision) {
+      pausePush();
+    }
     paint(card);
   }
 
@@ -232,7 +260,7 @@
 
     card.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-db]');
-      if (!btn) return;
+      if (!btn || btn.disabled || state.busy) return;
       const act = btn.dataset.db;
 
       if (act === 'toggle-form') {
@@ -243,6 +271,7 @@
       }
 
       if (act === 'auto') {
+        if (sourceProtected()) return;
         const next = !(state.status && state.status.autoSync);
         await call(() => window.luma.db.save({ autoSync: next }), card, window.t('db.autoSaved'));
         return;
@@ -265,7 +294,8 @@
       }
 
       if (act === 'sync') {
-        const res = await call(() => window.luma.db.sync(window.Store.data), card, null);
+        if (pushPaused()) return;
+        const res = await call(() => window.luma.db.sync(), card, null);
         if (res && res.ok) {
           window.UI.toast(
             res.skipped
@@ -277,7 +307,9 @@
       }
 
       if (act === 'restore') {
-        if (!state.armed) {
+        const readOnly = sourceProtected();
+        const generation = sourceGeneration;
+        if (!readOnly && !state.armed) {
           state.armed = true;
           paint(card);
           setTimeout(() => {
@@ -290,8 +322,15 @@
         state.armed = false;
         const res = await call(() => window.luma.db.pull(), card, null);
         if (res && res.ok && res.data) {
+          // 一旦确认时或等待拉取时的来源失效，这次操作只读，不能当成 reset。
+          if (readOnly || sourceProtected() || generation !== sourceGeneration) {
+            const when = fmtWhen(res.meta?.createdAt);
+            window.UI.toast(window.t('db.pulledOnly', { when }));
+            return;
+          }
+          pausePush();
           const saved = await window.luma.store.save(res.data);
-          if (saved && saved.ok !== false) {
+          if (saved?.ok === true) {
             window.UI.toast(window.t('db.restored'));
             setTimeout(() => window.location.reload(), 600);
           } else {
@@ -308,26 +347,50 @@
    * The background push. Registered once, whether or not the settings page is
    * open: the user turned the switch on, not the page.
    */
-  let timer = null;
-  let pending = false;
+  function showPushState(wait, repaint = false) {
+    if (waitForSave === wait && !repaint) return;
+    waitForSave = wait;
+    const card = document.getElementById('db-card');
+    if (card && !state.busy) paint(card);
+  }
+
+  function cancelPending() {
+    clearTimeout(timer);
+    timer = null;
+    return ++sourceGeneration; // 已进入 await 的回调也会失效。
+  }
+
+  function pausePush() {
+    cancelPending();
+    sourceData = window.Store?.data;
+    state.armed = false;
+    showPushState(true, true);
+  }
 
   function queueAutoPush() {
-    pending = true;
-    clearTimeout(timer);
+    // reset 也发 store:saved，但会换掉整个 data；要等新对象的下一次普通保存。
+    if (sourceProtected() || window.Store.saveState !== 'ok' || sourceData !== window.Store.data) {
+      pausePush();
+      return;
+    }
+    const generation = cancelPending();
+    showPushState(false);
     timer = setTimeout(async () => {
-      if (!pending || !onDesktop) return;
-      pending = false;
+      if (generation !== sourceGeneration || pushPaused()) return;
       try {
         const s = await window.luma.db.status();
-        if (!s.configured || !s.autoSync) return;
-        await window.luma.db.sync(window.Store.data);
+        if (generation !== sourceGeneration || pushPaused() || !s.configured || !s.autoSync) return;
+        if (!s.pushRevision) return pausePush();
+        await window.luma.db.sync(undefined, { revision: s.pushRevision });
       } catch (err) {
-        /* a failed background push must stay quiet; the panel shows the reason */
+        /* 后台连接失败不弹窗，设置页会显示状态。 */
       }
     }, 20000);
   }
 
   if (onDesktop && window.Luma && window.Luma.bus && window.Luma.bus.on) {
+    window.Luma.bus.on('store:loaded', pausePush);
+    window.Luma.bus.on('store:save-error', pausePush);
     window.Luma.bus.on('store:saved', queueAutoPush);
   }
 

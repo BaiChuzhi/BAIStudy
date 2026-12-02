@@ -294,6 +294,61 @@ section('T10 — archiving the SAME damage twice is idempotent');
   );
 }
 
+section('02 — 归档成功才恢复，保全实际字节而不是重新编码的文本');
+{
+  const good = Buffer.from('{ "version": 2, "decks": [], "tag": "usable" }\r\n');
+  for (const damaged of [Buffer.alloc(0), Buffer.from([0x7b, 0x22, 0xff, 0, 0x81])]) {
+    freshProfile();
+    const backup = path.join(userDir, 'luma-data.1.json');
+    fs.writeFileSync(dataFile, damaged);
+    fs.writeFileSync(backup, good);
+    const r = mLoad();
+    check('主档有可归档字节时允许从备份恢复', r.status === 'ok' && r.recoveredFrom === backup);
+    check(
+      '损坏归档与原件逐字节相等',
+      !!r.corruptPath && fs.readFileSync(r.corruptPath).equals(damaged),
+    );
+    check('恢复保留格式和换行，不重新序列化', fs.readFileSync(dataFile).equals(good));
+    check('恢复未改动备份', fs.readFileSync(backup).equals(good));
+  }
+}
+
+section('02 — 读不到的现有主档不是缺档，自动恢复、保存、重置和手工恢复均不能覆盖');
+{
+  freshProfile();
+  const backup = path.join(userDir, 'luma-data.1.json');
+  const good = Buffer.from('{"version":2,"tag":"usable"}');
+  fs.writeFileSync(backup, good);
+  fs.writeFileSync(dataFile, 'keep');
+  // 稀疏文件触发真实大小上限，不把整份超大档读入内存。
+  const size = require(path.join(ROOT, 'main.js')).storage.MAX_STORE_BYTES + 1;
+  fs.truncateSync(dataFile, size);
+  const before = fs.statSync(dataFile);
+  const r = mLoad();
+  check(
+    '超限现有主档返回受保护且明确未恢复',
+    r.status === 'corrupt' &&
+      r.code === 'ARCHIVE_FAILED' &&
+      r.data === null &&
+      !r.recoveredFrom &&
+      !r.corruptPath,
+  );
+  for (const attempt of [
+    mSave({ version: 2 }),
+    handlers['store:reset'](null, { version: 2 }),
+    handlers['store:restore'](null, backup),
+  ]) {
+    check('不能保全原件时拒绝替换', attempt.ok === false && attempt.code === 'ARCHIVE_FAILED');
+  }
+  const after = fs.statSync(dataFile);
+  check('超限主档大小和写入时间不变', after.size === size && after.mtimeMs === before.mtimeMs);
+  check(
+    '备份保留且没有生成新备份或空归档',
+    fs.readFileSync(backup).equals(good) && listFiles().length === 2,
+  );
+  fs.rmSync(userDir, { recursive: true, force: true });
+}
+
 section('T18 — store:restore refuses a path outside the profile');
 {
   freshProfile();

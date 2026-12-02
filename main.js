@@ -160,6 +160,13 @@ const media = {
  * after this file has been loaded.
  */
 
+const { isFutureVersion } = require('./renderer/js/domain/store-schema');
+const storeDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const FUTURE_SCHEMA = { code: 'FUTURE_SCHEMA', error: 'save from a newer version; update the app' };
+const ARCHIVE_FAILED = {
+  code: 'ARCHIVE_FAILED',
+  error: 'the original save could not be safely archived; it was not replaced or restored',
+};
 const DATA_FILE = 'luma-data.json';
 const BACKUP_COUNT = 4;
 const MAX_STORE_BYTES = 64 * 1024 * 1024; // hard cap for a single save
@@ -214,48 +221,40 @@ function migrateLegacyProfile() {
 
 /**
  * Read + parse one file.
- * @returns {{ok:boolean,data:object|null,raw:string,error:string,code:string}}
+ * @returns {{ok:boolean,data:object|null,raw:Buffer|null,error:string,code:string}}
  */
 function readJsonFile(file) {
-  let st = null;
+  let raw = null; // null 是没拿到字节；零字节文件则有一个可归档的空 Buffer。
   try {
-    st = fs.statSync(file);
+    const st = fs.statSync(file);
+    if (st.size > MAX_STORE_BYTES) {
+      return {
+        ok: false,
+        data: null,
+        raw,
+        error: `file too large: ${st.size} bytes (limit ${MAX_STORE_BYTES})`,
+        code: 'TOO_LARGE',
+      };
+    }
+    raw = fs.readFileSync(file);
   } catch (err) {
     return {
       ok: false,
       data: null,
-      raw: '',
+      raw,
       error: String(err && err.message),
       code: String((err && err.code) || ''),
     };
   }
-  if (st.size > MAX_STORE_BYTES) {
-    // a huge broken file must never be pulled into memory
-    return {
-      ok: false,
-      data: null,
-      raw: '',
-      error: `file too large: ${st.size} bytes (limit ${MAX_STORE_BYTES})`,
-      code: 'TOO_LARGE',
-    };
-  }
-  let raw = '';
   try {
-    raw = fs.readFileSync(file, 'utf8');
-  } catch (err) {
-    return {
-      ok: false,
-      data: null,
-      raw: '',
-      error: String(err && err.message),
-      code: String((err && err.code) || ''),
-    };
-  }
-  if (!raw.trim()) return { ok: false, data: null, raw, error: 'empty file', code: 'EPARSE' };
-  try {
-    const parsed = JSON.parse(raw);
+    const text = storeDecoder.decode(raw);
+    if (!text.trim()) return { ok: false, data: null, raw, error: 'empty file', code: 'EPARSE' };
+    const parsed = JSON.parse(text);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { ok: false, data: null, raw, error: 'root is not a JSON object', code: 'ESHAPE' };
+    }
+    if (isFutureVersion(parsed.version)) {
+      return { ok: false, data: null, raw: null, ...FUTURE_SCHEMA };
     }
     return { ok: true, data: parsed, raw, error: '', code: '' };
   } catch (err) {
@@ -288,6 +287,8 @@ function writeAtomic(file, text) {
     fs.closeSync(fd);
     fd = null;
     fs.renameSync(tmp, file); // the atomic commit point
+    // 恢复也走这里；即使放回完全相同的字节，它也不是旧的安全保存。
+    if (file === dataFile()) mirrorCommit = null;
     return { ok: true, error: '' };
   } catch (err) {
     if (fd !== null) {
@@ -314,9 +315,8 @@ function writeAtomic(file, text) {
  * never overwrites the first one. The archive is evidence, not a backup:
  * the user can open it and salvage what the text editor still shows.
  */
-/** The content hash of a piece of text — the identity of a damaged file. */
-function contentHash(text) {
-  return crypto.createHash('sha1').update(String(text)).digest('hex').slice(0, 8);
+function contentHash(raw) {
+  return crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8);
 }
 
 /**
@@ -336,12 +336,10 @@ function contentHash(text) {
  * directory with that name holds something else. Only a byte-for-byte
  * match counts as "already archived".
  */
-function archiveHolds(file, raw, hash) {
+function archiveHolds(file, raw) {
   try {
-    const st = fs.statSync(file);
-    if (!st.isFile()) return false;
-    if (st.size !== Buffer.byteLength(raw, 'utf8')) return false;
-    return contentHash(fs.readFileSync(file, 'utf8')) === hash;
+    const st = fs.lstatSync(file);
+    return st.isFile() && st.size === raw.length && fs.readFileSync(file).equals(raw);
   } catch (_) {
     return false;
   }
@@ -356,7 +354,7 @@ function archiveFile(raw, prefix) {
     // An existing archive is accepted only when it provably holds these
     // bytes. A partial file, a stale one or a directory with the same name
     // is not evidence — it is rewritten instead of being trusted.
-    if (existed && archiveHolds(target, raw, hash)) return target;
+    if (existed && archiveHolds(target, raw)) return target;
     // atomic: a reader never sees half an archive, and a process killed
     // mid-write cannot leave a truncated "evidence" file behind
     const written = writeAtomic(target, raw);
@@ -486,6 +484,15 @@ function rotateBackups() {
  * file).
  */
 let damagedPrimary = '';
+// 健康主档也可能在手动恢复前归档失败。普通保存不能绕过失败的归档；
+// 仅对同一份原件生效，显式重试恢复成功或换了原件才解除。
+let failedSnapshot = null;
+function snapshotStillBlocked(file, current) {
+  if (!failedSnapshot || failedSnapshot.file !== file) return false;
+  if (current.ok && contentHash(current.raw) === failedSnapshot.hash) return true;
+  failedSnapshot = null;
+  return false;
+}
 
 /**
  * The live file is damaged: keep its bytes, then try the backups from the
@@ -493,6 +500,16 @@ let damagedPrimary = '';
  */
 function recoverStore(broken) {
   const corruptPath = archiveCorrupt(broken.raw);
+  if (!corruptPath) {
+    return {
+      status: 'corrupt',
+      data: null,
+      ...ARCHIVE_FAILED,
+      path: dataFile(),
+      recoveredFrom: '',
+      corruptPath: '',
+    };
+  }
   for (let n = 1; n <= BACKUP_COUNT; n += 1) {
     const backup = backupFile(n);
     const candidate = readJsonFile(backup);
@@ -519,12 +536,32 @@ function recoverStore(broken) {
 }
 
 /**
- * @returns {{status:'ok'|'missing'|'corrupt', data:object|null, error:string,
- *            path:string, recoveredFrom:string, corruptPath:string}}
+ * @returns {{status:'ok'|'missing'|'corrupt'|'future'|'error', data:object|null, error:string,
+ *            code?:string, path:string, recoveredFrom:string, corruptPath:string}}
  */
 function readStore() {
   const file = dataFile();
   const res = readJsonFile(file);
+  if (snapshotStillBlocked(file, res)) {
+    return {
+      status: 'error',
+      data: null,
+      ...ARCHIVE_FAILED,
+      path: file,
+      recoveredFrom: '',
+      corruptPath: '',
+    };
+  }
+  if (res.code === 'FUTURE_SCHEMA') {
+    return {
+      status: 'future',
+      data: null,
+      ...FUTURE_SCHEMA,
+      path: file,
+      recoveredFrom: '',
+      corruptPath: '',
+    };
+  }
   if (res.ok) {
     damagedPrimary = '';
     return {
@@ -576,6 +613,8 @@ function hasReservedKey(value, depth) {
  * snapshot away: the primary is still the newest good state.
  */
 function writeStore(data, options) {
+  // 失败或重置都不能沿用上一次保存的镜像许可。
+  mirrorCommit = null;
   const file = dataFile();
   const force = Boolean(options && options.force);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -593,6 +632,10 @@ function writeStore(data, options) {
       error: 'invalid payload: version must be an integer >= 1',
       code: 'INVALID_VERSION',
     };
+  }
+  if (isFutureVersion(data.version)) return { ok: false, path: file, ...FUTURE_SCHEMA };
+  if (!mirrorShapeOk(data)) {
+    return { ok: false, path: file, code: 'INVALID_PAYLOAD', error: 'invalid save shape' };
   }
   if (hasReservedKey(data, 0)) {
     return {
@@ -631,13 +674,11 @@ function writeStore(data, options) {
   // ② the primary on disk: protect it when it is damaged, snapshot it when
   //    it is healthy. One read and one parse serve both — a save must not
   //    double the I/O of the whole save file.
-  let primary = null;
-  try {
-    primary = readJsonFile(file);
-  } catch (_) {
-    primary = null;
-  }
-  if (primary && !primary.ok && primary.code !== 'ENOENT' && primary.raw) {
+  const primary = readJsonFile(file);
+  if (snapshotStillBlocked(file, primary)) return { ok: false, path: file, ...ARCHIVE_FAILED };
+  if (primary.code === 'FUTURE_SCHEMA') return { ok: false, path: file, ...FUTURE_SCHEMA };
+  if (!primary.ok && primary.code !== 'ENOENT') {
+    if (primary.raw === null) return { ok: false, path: file, ...ARCHIVE_FAILED };
     // the damage is identified by its content hash, not by a string compare
     const hash = contentHash(primary.raw);
     // the bytes on disk may still be salvageable by hand, so they are never
@@ -656,15 +697,13 @@ function writeStore(data, options) {
     // than a save that silently eats the only copy of the damaged file.
     damagedPrimary = hash;
     const archived = archiveCorrupt(primary.raw);
-    if (!archived) {
-      return {
-        ok: false,
-        path: file,
-        code: 'ARCHIVE_FAILED',
-        error: 'the damaged save could not be archived, so it was not overwritten',
-      };
-    }
+    if (!archived) return { ok: false, path: file, ...ARCHIVE_FAILED };
+    // 留下证据不等于同意用拉取结果或占位种子覆盖主档。
+    if (!force) return { ok: false, path: file, code: 'WRITE_BLOCKED', error: primary.error };
   } else {
+    if (!force && primary.ok && !mirrorShapeOk(primary.data)) {
+      return { ok: false, path: file, code: 'WRITE_BLOCKED', error: 'the save shape is damaged' };
+    }
     damagedPrimary = ''; // the primary is healthy again
     // ③ snapshot the previous good state — its bytes are already in hand
     if (primary && primary.ok) snapshotKnownGood(primary.raw);
@@ -693,6 +732,10 @@ function writeStore(data, options) {
       '[store] save committed but the backup ring is not current:',
       rotation.problems.join('; '),
     );
+  }
+  // 只有普通保存成功、备份环完整时才产生新许可。重置不是推送动作。
+  if (!force && rotation.ok && backupUsable && Array.isArray(data.decks)) {
+    mirrorCommit = { file, digest: mirrorDigest(text), revision: ++mirrorRevision };
   }
   return {
     ok: true,
@@ -762,24 +805,25 @@ function restoreFrom(p) {
   const file = dataFile();
   if (!isRestorablePath(p)) return { ok: false, error: 'not restorable', code: 'INVALID_PATH' };
   const candidate = readJsonFile(String(p));
+  if (candidate.code === 'FUTURE_SCHEMA') return { ok: false, ...FUTURE_SCHEMA };
   if (!candidate.ok) return { ok: false, error: candidate.error, code: 'INVALID_PAYLOAD' };
   // The current primary is evidence too, whether it is healthy or damaged:
   // "restore an older backup" is a destructive action, and it has to leave
   // a way back. If the archive fails, the restore is refused — the current
   // state must not disappear without a copy of it.
   const current = readJsonFile(file);
-  if (current.raw) {
-    const archived = archiveSnapshot(current.raw);
+  if (current.code === 'FUTURE_SCHEMA') return { ok: false, ...FUTURE_SCHEMA };
+  if (current.code !== 'ENOENT') {
+    const archived = current.ok ? archiveSnapshot(current.raw) : archiveCorrupt(current.raw);
     if (!archived) {
-      return {
-        ok: false,
-        error: 'the current save could not be archived, so it was not replaced',
-        code: 'ARCHIVE_FAILED',
-      };
+      if (current.ok) failedSnapshot = { file, hash: contentHash(current.raw) };
+      else if (current.raw) damagedPrimary = contentHash(current.raw);
+      return { ok: false, status: current.ok ? 'error' : 'corrupt', ...ARCHIVE_FAILED };
     }
   }
   const written = writeAtomic(file, candidate.raw);
   if (!written.ok) return { ok: false, error: written.error, code: 'WRITE_FAILED' };
+  failedSnapshot = null;
   damagedPrimary = ''; // the primary is healthy again
   return { ok: true, path: file, restoredFrom: String(p) };
 }
@@ -996,13 +1040,17 @@ const focus = {
 
 /**
  * The store contract the renderer sees:
- *   store:load -> { status: 'ok' | 'missing' | 'corrupt', data, error,
- *                   path, recoveredFrom, corruptPath }
+ *   store:load -> { status: 'ok' | 'missing' | 'corrupt' | 'future' | 'error', data, error,
+ *                   code?, path, recoveredFrom, corruptPath }
  *   store:save -> { ok, path, bytes, error }
  * A save that fails always comes back as { ok: false, error } — the
  * renderer checks it and tells the user, instead of dropping it.
  */
-ipcMain.handle('store:load', () => readStore());
+ipcMain.handle('store:load', () => {
+  // 重读或迁移可能失败；上一轮读取的镜像许可不能跨过这条边界。
+  mirrorCommit = null;
+  return readStore();
+});
 ipcMain.handle('store:save', (_e, data) => writeStore(data));
 ipcMain.handle('store:path', () => dataFile());
 /** The candidates a user could restore from (read only). */
@@ -1173,20 +1221,73 @@ function dbChannel(channel, fn) {
   });
 }
 
-dbChannel('db:status', () => db.status());
+// 许可只属于本进程实际提交过的一代，不能由 renderer 的状态、数据或 meta 授权。
+let mirrorCommit = null;
+let mirrorRevision = 0;
+let pushingMirror = false;
+const mirrorDigest = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+const mirrorBlocked = () => ({
+  ok: false,
+  code: 'WRITE_BLOCKED',
+  error: 'MySQL push is paused until the local save is safe.',
+});
+
+// 与 Store.validateDocument 一致：旧档允许缺省字段，但不能用种子覆盖结构损坏的原档。
+function mirrorShapeOk(data) {
+  return (
+    !isFutureVersion(data.version) &&
+    ['decks', 'sessions'].every((k) => data[k] == null || Array.isArray(data[k])) &&
+    ['daily', 'notes', 'moods'].every(
+      (k) => data[k] == null || (typeof data[k] === 'object' && !Array.isArray(data[k])),
+    )
+  );
+}
+
+function committedMirror() {
+  const file = dataFile();
+  if (mirrorCommit && mirrorCommit.file === file) {
+    // 只读主档，不调用会恢复备份的 readStore。校验和取数据用同一次读取。
+    const primary = readJsonFile(file);
+    if (
+      primary.ok &&
+      !snapshotStillBlocked(file, primary) &&
+      mirrorDigest(primary.raw) === mirrorCommit.digest
+    ) {
+      return primary.data;
+    }
+  }
+  mirrorCommit = null;
+  return null;
+}
+
+dbChannel('db:status', async () => {
+  const status = await db.status();
+  return { ...status, pushRevision: committedMirror() ? mirrorCommit.revision : null };
+});
 dbChannel('db:test', (patch) => db.test(patch));
 dbChannel('db:save', (patch) => db.save(patch));
 dbChannel('db:repair', () => db.repair());
 dbChannel('db:pull', () => db.pull());
 dbChannel('db:forget', () => db.forget());
 dbChannel('db:courses', () => db.courses());
-dbChannel('db:sync', (data, meta) =>
-  db.push(data, Object.assign({ appVersion: app.getVersion() }, meta || {})),
-);
+dbChannel('db:sync', async (_data, meta) => {
+  const saved = committedMirror();
+  if (!saved || (meta?.revision !== undefined && meta.revision !== mirrorCommit.revision)) {
+    return mirrorBlocked();
+  }
+  // 不排队：过时的请求不能在恢复后补推，也不能晚于新一代提交。
+  if (pushingMirror) return { ok: false, code: 'BUSY', error: 'A MySQL push is in progress.' };
+  pushingMirror = true;
+  try {
+    return await db.push(saved, { appVersion: app.getVersion(), deviceName: meta?.deviceName });
+  } finally {
+    pushingMirror = false;
+  }
+});
 
 /* The lobby's game ledger — same channel contract, its own module. */
 dbChannel('games:catalog', () => dbGames.catalog());
-dbChannel('games:record', (entry) => dbGames.record(entry));
+dbChannel('games:record', (entry) => (committedMirror() ? dbGames.record(entry) : mirrorBlocked()));
 dbChannel('games:ranking', (slug, limit) => dbGames.ranking(slug, limit));
 dbChannel('games:recent', (limit) => dbGames.recent(limit));
 

@@ -273,6 +273,13 @@
   /** The copy for one status: a title, a sentence, an optional file line. */
   function bannerCopy(rec) {
     const t = window.t;
+    if (rec.code === 'ARCHIVE_FAILED') {
+      return {
+        title: t('store.health.notRestoredTitle'),
+        body: t('store.archiveFailed'),
+        file: '',
+      };
+    }
     if (rec.status === 'recovered') {
       const from = rec.recoveredFrom || '';
       return {

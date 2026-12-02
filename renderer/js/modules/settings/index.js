@@ -76,7 +76,15 @@
     } else if (status === 'error') {
       body = t('store.health.errorBody', { error: rec.error || 'unknown error' });
     }
-
+    if (rec.code === 'ARCHIVE_FAILED') {
+      return {
+        status,
+        pill,
+        body: t('store.archiveFailed'),
+        file: '',
+        label: t('store.health.notRestoredTitle'),
+      };
+    }
     return { status, pill, body, file, label: t('store.health.status.' + status) };
   }
 
@@ -283,7 +291,7 @@
               <div class="set-row__text">
                 <div class="set-row__title">${t('settings.export')}</div>
               </div>
-              <button class="btn btn--soft btn--sm" id="export-btn">${icon('download', 14)} ${t('settings.export')}</button>
+              <button class="btn btn--soft btn--sm" id="export-btn" ${health.status === 'future' ? 'disabled' : ''}>${icon('download', 14)} ${t('settings.export')}</button>
             </div>
 
             <div class="backups" id="store-backups">
@@ -302,7 +310,7 @@
               <div class="set-row__text">
                 <div class="set-row__title">${t('settings.reset')}</div>
               </div>
-              <button class="btn btn--ghost btn--sm" id="reset-btn" style="color:var(--clay)">${t('settings.reset')}</button>
+              <button class="btn btn--ghost btn--sm" id="reset-btn" style="color:var(--clay)" ${health.status === 'future' ? 'disabled' : ''}>${t('settings.reset')}</button>
             </div>
           </div>
 
@@ -504,6 +512,11 @@
           res = { ok: false, error: String(err && err.message) };
         }
         if (!res || res.ok !== true) {
+          if (res && res.code === 'ARCHIVE_FAILED') {
+            window.App.refreshSaveBanner();
+            window.App.render();
+            return;
+          }
           window.UI.toast(
             t('store.backups.restoreFail', { error: (res && res.error) || 'unknown error' }),
             'warn',

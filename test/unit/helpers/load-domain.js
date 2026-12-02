@@ -128,7 +128,8 @@ function loadDomain(files, opts) {
     vm.runInContext(fs.readFileSync(WORDBOOKS, 'utf8'), sandbox, { filename: 'wordbooks.js' });
   }
 
-  for (const file of files) {
+  const scripts = files.includes('store.js') ? ['store-schema.js', ...files] : files;
+  for (const file of scripts) {
     const src = fs.readFileSync(path.join(DOMAIN_DIR, file), 'utf8');
     vm.runInContext(src, sandbox, { filename: file });
   }

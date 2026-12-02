@@ -56,6 +56,23 @@ npm run dist           # NSIS 安装包  -> release/baistudy-<version>-Setup.exe
 
 CI 里把这两个目录做 cache，可以把每个 job 从 ~6 分钟压到 ~1 分钟。
 
+### 2.3 Windows 成品冒烟（不发布、不安装）
+
+在 **Windows x64、Node 22、有交互桌面**的干净 CI 工作区运行。零参数入口专测 `release/win-unpacked/BAIStudy.exe`；自定义构建目录用 `--exe <完整路径>`。下列命令在仓库根目录分别执行，任一步非零即停止：
+
+```powershell
+npm ci
+npm run pack -- --win --x64 --publish never
+node test/packaged-smoke.js
+# 使用已验过的目录生成真实 NSIS，避免再打包或清空 win-unpacked。
+npm run dist -- --x64 --prepackaged release/win-unpacked --publish never
+node test/packaged-smoke.js --installer release/baistudy-2.1.0-Setup.exe
+```
+
+载荷检查需要能读 NSIS 的完整 7-Zip；若未安装在标准位置或 PATH 中，加 `--seven-zip <7z.exe完整路径>`。解包版和载荷版各自使用仓库外的空 CWD 和 userData。烟测检查 asar 中的主进程文件与 SQL，并从运行的页面核对实际 Electron 版本与 lockfile 一致；输入引导名字、看到首页、打开设置并切换主题后，从隔离存档核验结果。`--work-parent <已有仓库外目录>` 控制证据位置，`--timeout-ms 120000` 调整页面验证时限。每次保留 `report.json`、日志和独立现场，成功还会保存截图；脚本不批量清理目录，CI 可使用临时 runner。
+
+`--installer` 只从刚指定的 Setup 提取 `$PLUGINSDIR/app-64.7z`，再启动**解出的程序**，不复用 `win-unpacked`。这验证了安装内容，不验证安装向导、注册表、快捷方式、升级或卸载。只对本地可信构建运行此脚本。
+
 ---
 
 ## 3. 安装包内容
@@ -64,7 +81,7 @@ CI 里把这两个目录做 cache，可以把每个 job 从 ~6 分钟压到 ~1 �
 
 | 进包 | 不进包 |
 | --- | --- |
-| `main.js` | `test/` |
+| `main.js`、`main/**`（含 `db/migrations/*.sql`、`games/`、`video/`） | `test/` |
 | `preload.js` | `design/` |
 | `renderer/**` | `tools/` |
 | `assets/**`（去掉素材构建中间产物） | `docs/` |
