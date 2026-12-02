@@ -9,6 +9,25 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { fileURLToPath } = require('node:url');
 
+// During startup Chromium can hold the port file open exclusively on Windows.
+// Only these reads are retryable; do not suppress errors in the other probes.
+function probePort(portFile, logFile, read = fs.readFileSync) {
+  const text = (file) => {
+    try {
+      return read(file, 'utf8');
+    } catch (err) {
+      if (['ENOENT', 'EBUSY'].includes(err.code)) return '';
+      throw err;
+    }
+  };
+  const valid = (s) => /^\d+$/.test(s) && Number(s) > 0 && Number(s) <= 65535 && Number(s);
+  const first = /^(\d+)\r?\n/.exec(text(portFile));
+  return (
+    valid(first?.[1]) ||
+    valid(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(text(logFile))?.[1])
+  );
+}
+
 async function until(label, probe, deadline, child) {
   while (Date.now() < deadline) {
     if (child.exitCode !== null || child.signalCode) {
@@ -116,17 +135,9 @@ async function exercisePage(report, root, timeout) {
   async function interact() {
     const wait = (label, probe) => until(label, probe, deadline, child);
     const portFile = path.join(userData, 'DevToolsActivePort');
-    const port = await wait('本次 EXE 的临时调试端口', () => {
-      // Electron 在部分 Windows 版本只把所选端口写入 stderr，而不写 port 文件。
-      const raw = fs.existsSync(portFile)
-        ? fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0]
-        : '';
-      const stderr = () => fs.readFileSync(path.join(root, 'application.log'), 'utf8');
-      const n = Number(
-        raw || /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(stderr())?.[1],
-      );
-      return n > 0 && n <= 65535 && n;
-    });
+    const port = await wait('本次 EXE 的临时调试端口', () =>
+      probePort(portFile, path.join(root, 'application.log')),
+    );
     const entry = path.join(asar, 'renderer', 'index.html');
     const page = await wait('本次 app.asar 中的 renderer/index.html', async () => {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
@@ -249,4 +260,4 @@ async function exercisePage(report, root, timeout) {
   }
 }
 
-module.exports = { exercisePage };
+module.exports = { exercisePage, probePort };
