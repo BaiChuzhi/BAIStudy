@@ -6,7 +6,7 @@ name: CI
 # Windows, so the runner is Windows — not Linux with xvfb.
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'verify/nsis-*']
   pull_request:
   workflow_dispatch:
 
@@ -22,6 +22,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  discover:
+    name: 发现常规 E2E 套件
+    runs-on: windows-latest
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.list.outputs.suites }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 导出常规套件名
+        id: list
+        shell: pwsh
+        run: |
+          $suites = node test/run-suite.js --list-json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "suites=$suites" >> $env:GITHUB_OUTPUT
+
   # ---------------------------------------------------------------------
   # Fast gate: the pure logic and the project rules. No Electron, so it
   # runs in seconds and fails fast on a broken domain function.
@@ -45,7 +64,9 @@ jobs:
       - name: Report the toolchain
         run: |
           node --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           echo "ELECTRON_RUN_AS_NODE=[$env:ELECTRON_RUN_AS_NODE]"
 
       - name: Visual rules guard
@@ -74,20 +95,11 @@ jobs:
     name: e2e (${{ matrix.suite }})
     runs-on: windows-latest
     timeout-minutes: 25
+    needs: discover
     strategy:
       fail-fast: false
       matrix:
-        suite:
-          - ui
-          - modules
-          - programs
-          - studio
-          - modes
-          - game
-          - storage
-          - banner
-          - features
-          - focus
+        suite: ${{ fromJSON(needs.discover.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -118,7 +130,9 @@ jobs:
         # the run and compares them afterwards, so a suite that writes
         # into a profile it does not own fails here instead of quietly
         # destroying a save.
-        run: node test/run-suite.js --only ${{ matrix.suite }}
+        env:
+          E2E_SUITE: ${{ matrix.suite }}
+        run: node test/run-suite.js --only "$env:E2E_SUITE"
 
       - name: Upload the screenshots
         if: always()
@@ -128,3 +142,53 @@ jobs:
           path: test/shots/
           if-no-files-found: ignore
           retention-days: 7
+
+  package-windows:
+    name: Windows 打包冒烟
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安装依赖
+        run: npm ci
+      - name: 获取打包用的 ffmpeg
+        run: npm run fetch:ffmpeg
+      - name: 构建 Windows NSIS 与免安装目录（不发布）
+        run: npm run dist -- --publish never
+      - name: 验证刚构建的免安装应用
+        run: node test/packaged-smoke.js
+      - name: 从 NSIS 安装包提取并验证实际应用
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem -LiteralPath release -Filter '*-Setup.exe' -File)
+          if ($setup.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
+          node test/packaged-smoke.js --installer $setup[0].FullName
+          exit $LASTEXITCODE
+      - name: Install, exercise and uninstall on the disposable Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable hosted runner' }
+          $installer = @(Get-ChildItem release -File -Filter '*-Setup.exe')
+          if ($installer.Count -ne 1) { throw 'Expected one installer' }
+          $target = Join-Path $env:RUNNER_TEMP ('BAIStudy-' + [guid]::NewGuid())
+          $exe = Join-Path $target 'BAIStudy.exe'
+          $links = @((Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'BAIStudy.lnk'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'BAIStudy.lnk'))
+          function Registrations { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'BAIStudy*' }
+          if (@(Registrations).Count -or @($links | Where-Object { Test-Path $_ }).Count) { throw 'Pre-existing installation' }
+          $p = Start-Process $installer[0].FullName -ArgumentList "/S /D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or !(Test-Path $exe)) { throw "Installation failed: $($p.ExitCode)" }
+          if (!(Registrations)) { throw 'Missing uninstall registration' }
+          $shell = New-Object -ComObject WScript.Shell
+          foreach ($link in $links) { if (!(Test-Path $link) -or $shell.CreateShortcut($link).TargetPath -ne $exe) { throw "Invalid shortcut: $link" } }
+          node test/packaged-smoke.js --exe $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Installed app smoke failed' }
+          $un = @(Get-ChildItem $target -Filter 'Uninstall*.exe' -File)
+          if ($un.Count -ne 1) { throw 'Missing uninstaller' }
+          $p = Start-Process $un[0].FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }
+          if ((Test-Path $exe) -or (Test-Path $un[0].FullName) -or (Registrations) -or @($links | Where-Object { Test-Path $_ }).Count) { throw 'Uninstall left application files, registration or shortcuts' }
+          'Verified real install, installed app and uninstall.' >> $env:GITHUB_STEP_SUMMARY

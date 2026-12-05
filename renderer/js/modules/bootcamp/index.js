@@ -3,9 +3,7 @@
 /**
  * bootcamp — 7 / 14 / 30 day sprints.
  *
- * A sprint is one number per day: minutes of real focus. Minutes come from
- * the focus ledger (`Store.today().focusMin`) rather than a separate "I did
- * it" button, so the sprint cannot drift from what actually happened.
+ * 训练营每天记录真实专注分钟；即使当天没有打开训练营，之后也能从每日账本补回。
  *
  * Boundaries: state lives in `Programs.bootcamp`; this module only renders
  * and navigates (review → study, block → focus).
@@ -137,14 +135,13 @@
       </div>`;
   }
 
-  function sprintView(el) {
+  function sprintView(el, plan) {
     const P = window.Programs.bootcamp;
     const S = window.Store;
-    const plan = P.plan();
     const cfg = plan.config;
     const deckTitle =
       cfg.deckId === 'all' ? t('boot.allDecks') : esc(S.deckTitle(S.deck(cfg.deckId)) || '');
-    const streak = P.streak();
+    const streak = P.streak(plan);
     const today = plan.today;
     const live = plan.todayLive.focusMin;
     const target = cfg.targetMin;
@@ -246,9 +243,8 @@
       window.App.go('study', { mode: 'review', deckId });
     };
     el.querySelector('#boot-check').onclick = () => {
-      window.Programs.bootcamp.syncToday();
-      window.UI.toast(t('boot.synced'));
       render(el);
+      window.UI.toast(t('boot.synced'));
     };
     el.querySelector('#boot-abandon').onclick = () => {
       window.UI.confirm(t('boot.abandon'), t('boot.abandonHint'), t('boot.abandon')).then((ok) => {
@@ -262,15 +258,11 @@
   /* --------------------------------- entry ------------------------------- */
 
   function render(el) {
-    // start the planner from the Studio defaults
-    if (!window.Programs.bootcamp.get()) {
-      setup.days = Number(window.Prefs.mod('bootcamp', 'days')) || setup.days;
-      setup.targetMin = Number(window.Prefs.mod('bootcamp', 'target')) || setup.targetMin;
-    }
-    // pull today's minutes before drawing, so the sprint is always truthful
-    window.Programs.bootcamp.syncToday();
-    if (window.Programs.bootcamp.get()) sprintView(el);
-    else setupView(el);
+    const plan = window.Programs.bootcamp.plan();
+    if (plan) return sprintView(el, plan);
+    setup.days = Number(window.Prefs.mod('bootcamp', 'days')) || setup.days;
+    setup.targetMin = Number(window.Prefs.mod('bootcamp', 'target')) || setup.targetMin;
+    setupView(el);
   }
 
   /* ------------------------------ manifest ------------------------------- */

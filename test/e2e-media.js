@@ -11,7 +11,15 @@ const { app, BrowserWindow } = require('electron');
 const { makeWaitFor } = require('./helpers/wait.js');
 
 const deckId = 'deck-cet6';
-const oldGroup = { at: 1700000000000, cards: 25 };
+const oldGroup = { at: 1700000000000 };
+const shortDeck = {
+  id: 'changing-deck',
+  title: '听学变动回归',
+  cards: [
+    { id: 'alder', front: 'alder', back: '桤木' },
+    { id: 'birch', front: 'birch', back: '桦木' },
+  ],
+};
 const day = '2025-01-15';
 const plans = {
   blended: {
@@ -33,14 +41,14 @@ const plans = {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bai-e2e-media-'));
 app.setPath('userData', dir);
 const file = path.join(dir, 'luma-data.json');
-// v3 迁移会装入实际内置词书。旧版有完组时间和卡数，没有逐卡 ID；第二组是损坏的记录。
+// v3 迁移会装入实际内置词书。第一组只存首次日期，无逐卡 ID；第二组缺失日期。
 fs.writeFileSync(
   file,
   JSON.stringify({
     version: 3,
     profile: { onboarded: true },
     settings: { lang: 'en' },
-    decks: [],
+    decks: [shortDeck],
     programs: {
       ...plans,
       media: { lastDeck: 'deck-cet4', groups: { [deckId]: { 0: oldGroup, 1: { cards: 25 } } } },
@@ -84,6 +92,14 @@ async function verify() {
   })()`);
   const endFaces = (...texts) => run(`${JSON.stringify(texts)}.forEach(window.endMediaFace)`);
   const playCards = (list) => endFaces(...list.flatMap((c) => [c.front, c.back]));
+  const reloadMedia = async () => {
+    const loaded = once(wc, 'did-finish-load');
+    wc.reload();
+    await loaded;
+    assert.ok(await ready());
+    await installVoice();
+    await run(`App.go('media')`);
+  };
   const key = JSON.stringify(deckId);
   assert.ok(await ready());
   const cards = await run(
@@ -107,11 +123,14 @@ async function verify() {
   await click(`[data-deck="${deckId}"]`);
   assert.deepEqual(await run(`Programs.media.progress(${key}, 0)`), { heard: [], cursor: '' });
   await check(
-    '旧完组仍打勾，缺少时间的坏记录不占用下一组',
+    '只有旧日期的组显示历史和 0/25，不打勾；坏记录不显示历史',
     `
-    document.querySelectorAll('.media-group.is-done').length === 1 &&
-    !!document.querySelector('[data-group="0"].is-done') &&
-    document.querySelector('.media-group.is-next').dataset.group === '1'`,
+    document.querySelectorAll('.media-group.is-done').length === 0 &&
+    document.querySelector('.media-group.is-next').dataset.group === '0' &&
+    document.querySelector('[data-group="0"]').textContent.includes('0/25') &&
+    document.querySelector('[data-group="0"]').textContent.includes(t('media.historyOnly', { date: new Date(${oldGroup.at}).toLocaleDateString(I18N.locales()) })) &&
+    !document.querySelector('[data-group="1"] small') &&
+    !Programs.media.state.progress[${key}]`,
   );
   await click('[data-group="1"]');
   await endFaces(cards[0].front); // 已展示释义，但还没有听完反面。
@@ -159,12 +178,7 @@ async function verify() {
       '等待离页游标写入临时存档',
     ),
   );
-  const loaded = once(wc, 'did-finish-load');
-  wc.reload();
-  await loaded;
-  assert.ok(await ready());
-  await installVoice();
-  await run(`App.go('media')`);
+  await reloadMedia();
   await progress([0, 24], 6);
   await check(
     '重载后仍提供上次词与首个漏词两个入口',
@@ -178,7 +192,8 @@ async function verify() {
   await click('#media-map');
   await check(
     '分组列表保留 2/25 的部分进度',
-    `document.querySelector('[data-group="1"].is-partial.is-next .media-group__status').textContent.includes('2/25')`,
+    `document.querySelector('[data-group="1"].is-partial .media-group__status').textContent.includes('2/25') &&
+     document.querySelector('.media-group.is-next').dataset.group === '0'`,
   );
   await click('#media-first-unheard');
   await current(1);
@@ -199,8 +214,8 @@ async function verify() {
   assert.ok(firstFinish.at > 0 && firstFinish.cards === 25);
   await click('#media-map');
   await check(
-    '真正完成后地图才打勾，下一组移至第三组',
-    `!!document.querySelector('[data-group="1"].is-done') && document.querySelector('.media-group.is-next').dataset.group === '2'`,
+    '真正完成的第二组打勾，下一组仍指向没有逐卡证据的第一组',
+    `!!document.querySelector('[data-group="1"].is-done') && document.querySelector('.media-group.is-next').dataset.group === '0'`,
   );
 
   await click('#media-start');
@@ -214,7 +229,10 @@ async function verify() {
     `document.querySelector('.media--done .media-done__sub').textContent.trim() === t('media.heardReplay', { n: 25, total: 25 })`,
   );
   await progress(indices, 0, true);
-  assert.deepEqual(await run(`Programs.media.deckTotals(${key}, 2)`), { done: 2, cards: 50 });
+  const totals = await run(
+    `(({ done, cards }) => ({ done, cards }))(Programs.media.deckTotals(${key}))`,
+  );
+  assert.deepEqual(totals, { done: 1, cards: 25 });
   assert.deepEqual(await run(`Programs.media.groups(${key})[1]`), firstFinish);
   assert.ok(
     await waitFor(
@@ -223,7 +241,91 @@ async function verify() {
       '等待首次完组记录写盘',
     ),
   );
+  const shortKey = JSON.stringify(shortDeck.id);
+  await click('#media-map');
+  await click(`[data-deck="${shortDeck.id}"]`);
+  await click('[data-group="0"]');
+  await playCards(shortDeck.cards);
+  await check(
+    '两张短组自然播完，完成页为 2/2',
+    `document.querySelector('.media-done__sub').textContent.trim() === t('media.heard', { n: 2, total: 2 }) && !!document.querySelector('.media-done__all')`,
+  );
+  const firstShort = await run(`Programs.media.groups(${shortKey})[0]`);
+  assert.ok(firstShort.at > 0 && firstShort.cards === 2);
+  await run(`App.go('home')`);
+  const report = await run(
+    `Curriculum.commit({ cards: [{ front: 'media-e2e appended cedar', back: '追加的雪松' }] }, { deckId: ${shortKey} })`,
+  );
+  assert.equal(report.cards, 1, '通过产品导入逻辑追加一张卡');
+  const added = await run(`Store.deck(${shortKey}).cards[2]`);
+  assert.ok(added.id);
+  assert.ok(
+    await waitFor(
+      `luma.store.load().then(({ data }) => data?.decks.find(d => d.id === ${shortKey})?.cards[2]?.id === ${JSON.stringify(added.id)} && data?.programs.media.groups[${shortKey}][0].at === ${firstShort.at})`,
+      6000,
+      '等待新增卡和原完组记录一起写盘',
+    ),
+  );
+  await reloadMedia();
+  const historyText = `t('media.firstFinish', { date: new Date(${firstShort.at}).toLocaleDateString(I18N.locales()) })`;
+  await check(
+    '追加后重载：续听为 2/3，定位到新增词，不误进重听',
+    `document.querySelector('.media-resume').textContent.includes(t('media.heard', { n: 2, total: 3 })) &&
+     document.querySelector('.media-resume').textContent.includes(${historyText}) &&
+     document.querySelector('#media-resume-word').textContent.includes(${JSON.stringify(added.front)}) &&
+     document.querySelector('#media-start').textContent.trim() === t('media.resumeLast')`,
+  );
+  await click('#media-change-group');
+  assert.ok(await waitFor(`!!document.querySelector('.media-group')`, 4000, '等待地图展开'));
+  await check(
+    '追加后地图为部分完成 2/3，仍是下一组，卡组进度为 67%',
+    `!!document.querySelector('[data-group="0"].is-partial.is-next') && !document.querySelector('.media-group.is-done') &&
+     document.querySelector('[data-group="0"]').textContent.includes('2/3') &&
+     document.querySelector('.media-choices__groups .media-focus__title p').textContent.includes(t('media.deckCards', { done: 2, all: 3 })) &&
+     document.querySelector('.media-progress > span').style.width === '67%'`,
+  );
+  await click('#media-start');
+  await check(
+    '播放器保留原两张已听标记，从新增卡续听',
+    `document.querySelector('.media-line.is-now').dataset.cardId === ${JSON.stringify(added.id)} &&
+     document.querySelectorAll('.media-line.is-done').length === 2 &&
+     document.querySelector('#media-heard').textContent === t('media.heard', { n: 2, total: 3 })`,
+  );
+  await endFaces(added.front);
+  await click('#media-finish');
+  await check(
+    '仅播正面仍保存为 2/3，不显示整组完成',
+    `!!document.querySelector('#media-continue') && !document.querySelector('.media-done__all') &&
+     document.querySelector('.media-done__sub').textContent.trim() === t('media.heard', { n: 2, total: 3 })`,
+  );
+  await click('#media-continue');
+  await playCards([added]);
+  await check(
+    '补听反面后为 3/3，卡组和完成提示均为 100%',
+    `document.querySelector('.media-done__sub').textContent.trim() === t('media.heard', { n: 3, total: 3 }) &&
+     document.querySelector('.media-done__deck-head b').textContent === t('media.deckSummary', { done: 1, total: 1, pct: 100 }) &&
+     !!document.querySelector('.media-done__all') && !document.querySelector('#media-continue')`,
+  );
+  await click('#media-map');
+  await check(
+    '地图恢复 3/3、无待听组；历史仍显示首次日期',
+    `document.querySelector('[data-group="0"].is-done').textContent.includes('3/3') && !document.querySelector('.media-group.is-next') &&
+     document.querySelector('[data-group="0"]').textContent.includes(${historyText}) &&
+     document.querySelector('#media-start').textContent.trim() === t('media.replayGroup', { n: 1 })`,
+  );
+  assert.ok(
+    await waitFor(
+      `luma.store.load().then(({ data }) => data?.programs?.media?.progress?.[${shortKey}]?.[0]?.heard.includes(${JSON.stringify(added.id)}))`,
+      6000,
+      '等待第三张自然播完后写盘',
+    ),
+  );
   const disk = JSON.parse(fs.readFileSync(file, 'utf8')).programs;
+  assert.deepEqual(disk.media.groups[shortDeck.id][0], firstShort, '补听不改首次日期或当时卡数');
+  assert.deepEqual(disk.media.progress[shortDeck.id][0].heard, [
+    ...shortDeck.cards.map((c) => c.id),
+    added.id,
+  ]);
   assert.deepEqual(disk.media.groups[deckId][0], oldGroup);
   assert.deepEqual(disk.media.groups[deckId][1], firstFinish);
   assert.deepEqual(disk.media.progress[deckId][1].heard.sort(), cards.map((c) => c.id).sort());

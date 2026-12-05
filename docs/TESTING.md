@@ -26,6 +26,8 @@ does.
 
 ### The end-to-end suites
 
+`node test/run-suite.js --list-json` 输出完整常规清单；下表是常用 npm 快捷入口，不是 CI 白名单。MySQL 套件需外部实例及凭据，只能用 `npm run test:db` 手动运行，不进常规矩阵。
+
 | Script | Suite | What it proves |
 |---|---|---|
 | `npm run test:ui` | visual smoke | 45 views render; zero console errors |
@@ -54,7 +56,7 @@ Individual layers:
 npm run test:guard    # seconds
 npm run test:unit     # ~2 seconds
 npm run test:contract # ~2 seconds (ADR-001 storage contract)
-npm run test:e2e      # ~6-10 minutes (9 suites, sequential)
+npm run test:e2e      # 顺序运行全部常规套件；--list-json 可查看当前清单
 npm run test:ui       # one suite
 ```
 
@@ -275,9 +277,7 @@ be green for the wrong reason.
    app.exit(allPass ? 0 : 1);
    ```
 
-4. Register it in `test/run-suite.js` (`SUITES`) and in `package.json`
-   (`test:<name>`), and add it to the CI matrix in
-   `.github/workflows/ci.yml`.
+4. 常规套件只在 `test/run-suite.js` 的 `SUITES` 中登记一次。用 `node test/run-suite.js --list-json` 查看 CI 将展开的清单，用 `node test/run-suite.js --only <name>` 单独运行；不必改工作流或新增 npm 命令。
 
 **Do not write "the element exists" assertions.** Assert the behaviour:
 the value the timer shows, the computed style, the score band, the shape
@@ -323,8 +323,7 @@ current suite, and no gate claims otherwise.
 - **Performance.** No load-time budget, no `Lighthouse` run, no
   concurrency test. The 50 req/s k6 script in the general QA guidance
   does not apply — this is a desktop app with no server.
-- **Packaging.** `npm run dist` is never exercised by the gate; only the
-  unpackaged app is.
+- **安装向导。** Windows 门禁构建 NSIS 并对 `release/win-unpacked/BAIStudy.exe` 执行冒烟；这不等于验证交互式安装、升级或卸载。
 
 ### Covered only partially
 
@@ -460,7 +459,9 @@ host's permissions.
 | Job | What it runs | Why |
 |---|---|---|
 | `unit` | `npm ci` → visual rules guard → `npm run lint` → `npm run test:unit` | fast, no Electron, fails in seconds |
-| `e2e` | one job per suite (`ui`, `modules`, `programs`, `studio`, `modes`, `game`, `storage`, `features`, `focus`) | each job gets its own runner VM, so the focus lock can take over the screen without fighting the other suites; `fail-fast: false` keeps one failure from hiding the others |
+| `discover` | `node test/run-suite.js --list-json` | 将本次检出的常规套件名导出为 JSON；不安装依赖，不启动 Electron |
+| `e2e` | `fromJSON` 展开 `discover` 的输出，每个名称交给 `--only` | 每套独占一台 Windows VM；`fail-fast: false` 让其余套件继续跑，但失败仍会使工作流失败 |
+| `package-windows` | `npm run fetch:ffmpeg` → `npm run dist -- --publish never` → `node test/packaged-smoke.js` | 构建但不发布；冒烟脚本无需参数，默认检查 `release/win-unpacked/BAIStudy.exe` |
 
 ### Notes on Electron on a Windows runner
 

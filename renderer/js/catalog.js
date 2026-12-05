@@ -432,6 +432,7 @@
     },
     {
       id: 'contrast',
+      hubParent: 'dictation',
       cat: 'method',
       icon: 'layers',
       module: 'contrast',

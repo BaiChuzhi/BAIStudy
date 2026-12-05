@@ -518,17 +518,17 @@ app.whenReady().then(async () => {
     await act(`App.go('hub')`);
     await wait(700);
     const hub = await read(`({
-      cards: document.querySelectorAll('#hub-grid .hub-card').length,
+      cards: document.querySelectorAll('#hub-grid > .hub-card').length,
       cats: document.querySelectorAll('#hub-cats .chip').length,
       live: document.querySelectorAll('#hub-grid .pill.is-live').length,
       beta: document.querySelectorAll('#hub-grid .pill.is-beta').length,
       soon: document.querySelectorAll('#hub-grid .pill.is-soon').length,
     })`);
-    check('hub lists all 27 capabilities', hub.cards === 27, 'cards=' + hub.cards);
+    check('学习中心展示 25 张入口卡', hub.cards === 25, 'cards=' + hub.cards);
     check('hub has 5 category chips', hub.cats === 5, 'cats=' + hub.cats);
     check(
-      'status pills split 16 live / 3 beta / 8 soon',
-      hub.live === 16 && hub.beta === 3 && hub.soon === 8,
+      '专项练习共用一个可用标记，其余状态不变',
+      hub.live === 15 && hub.beta === 3 && hub.soon === 8,
       `live=${hub.live} beta=${hub.beta} soon=${hub.soon}`,
     );
 
@@ -552,8 +552,8 @@ app.whenReady().then(async () => {
     await act(`document.querySelector('[data-status="all"]').click()`);
     await wait(600);
     check(
-      'all filter restores 27 cards',
-      (await read(`document.querySelectorAll('#hub-grid .hub-card').length`)) === 27,
+      '全部筛选恢复 25 张入口卡',
+      (await read(`document.querySelectorAll('#hub-grid > .hub-card').length`)) === 25,
     );
 
     // roadmap sheet for a planned capability

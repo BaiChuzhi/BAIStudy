@@ -2,7 +2,7 @@
 # electron-builder — BAIStudy packaging
 #
 # WHAT THIS DOES
-#   Bundles main.js + preload.js + renderer/ + assets/ into a Windows
+#   Bundles main.js + main/ + preload.js + renderer/ + assets/ into a Windows
 #   installer. It performs NO code transformation: the renderer ships as the
 #   same <script>-tag assembly it uses in development. Introducing a packager
 #   is not the same thing as introducing a build step — see
@@ -34,6 +34,7 @@ directories:
 # end up in a user's install directory.
 files:
   - main.js
+  - main/**/* # 包括 db、games、video 模块及运行时读取的 migrations/*.sql
   - preload.js
   - package.json
   - renderer/**/*
@@ -62,6 +63,7 @@ extraResources:
     filter:
       - '*.exe'
       - 'LICENSE.txt'
+      - 'LICENSE' # 部分已获取的 ffmpeg 构建保留上游许可证原名
 
 # --- packaging mechanics ---------------------------------------------------
 asar: true

@@ -102,6 +102,32 @@ test('T22: a string or missing version is treated as v1, never as damage', async
   }
 });
 
+test('T23: 未来版本在结构校验前被隔离，视图不是原档，任何保存都不送出', async () => {
+  const unknown = { version: 999, profile: null, decks: 'new format', marker: 'future-only' };
+  const bytes = JSON.stringify(unknown);
+  for (const ctx of [
+    store({ status: 'future', data: null }),
+    store({ status: 'ok', data: unknown }),
+    loadDomain(['store.js'], { localStorageOnly: true, localStorage: { [KEY]: bytes } }),
+  ]) {
+    const S = ctx.window.Store;
+    const view = await S.load();
+    assert.strictEqual(S.status, 'future');
+    assert.strictEqual(S.writeBlocked, true);
+    assert.strictEqual(view, S.data);
+    assert.strictEqual(view.marker, undefined);
+    assert.strictEqual(view.version, S.SCHEMA_VERSION);
+    assert.strictEqual(view.settings.lang, 'en');
+    assert.strictEqual(view.profile.onboarded, true);
+    assert.ok(Array.isArray(view.decks));
+    assert.strictEqual(await S.save(true), false);
+    assert.strictEqual(await S.reset(), false);
+    assert.strictEqual(ctx.saves.length, 0);
+    if (!ctx.window.luma) assert.strictEqual(ctx.window.localStorage.getItem(KEY), bytes);
+  }
+  assert.strictEqual(JSON.stringify(unknown), bytes);
+});
+
 /* ------------------------------------------------------------------ */
 /* T29 — the migration leaves the game schema alone                    */
 /* ------------------------------------------------------------------ */

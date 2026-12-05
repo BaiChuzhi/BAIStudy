@@ -3,12 +3,11 @@
 /**
  * micro — 微学习。
  *
- * 一次会话按所选时长抽固定数量的词：
- *   3 分钟 5 个 / 5 分钟 8 个 / 10 分钟 15 个。
+ * 普通会话按时长抽词（3/5/10 分钟对应 5/8/15 个）；首页传入的卡片 ID 则原序开练。
  *
- * 流程固定为四步，对应“记住 → 认出 → 写出”：
+ * 流程对应“记住 → 认出 → 写出”：
  *   learn  逐词看单词、音标与释义，先记一遍
- *   choose 给中文释义，从四个单词里选
+ *   choose 给中文释义，从可区分的词形里选；没有干扰项的卡只练拼写
  *   spell  给中文释义，把单词拼出来
  *   done   本轮学到的词、两步对错与用时
  *
@@ -24,11 +23,7 @@
   const esc = window.Luma.esc;
 
   /** 时长决定词量。固定标签页比倒计时更适合“学完一组词”的节奏。 */
-  const LENGTHS = [
-    { min: 3, words: 5 },
-    { min: 5, words: 8 },
-    { min: 10, words: 15 },
-  ];
+  const LENGTHS = [3, 5, 10];
 
   const st = {
     phase: 'setup', // setup | seen | learn | choose | spell | done
@@ -36,6 +31,7 @@
     deckId: 'all',
     words: [],
     options: [],
+    choiceIndices: [],
     index: 0,
     picks: [],
     spells: [],
@@ -53,8 +49,16 @@
   /** Learned rows resolved once per visit — the search filters this copy. */
   let learnedCache = null;
 
-  const sizeFor = (min) => (LENGTHS.find((l) => l.min === min) || LENGTHS[1]).words;
-  const currentWord = () => st.words[st.index];
+  let routeParams = null;
+  let planMinutes = null;
+  let manualDeck = 'all';
+
+  // 与原有 3/5/10 分钟的 5/8/15 词保持一致，也支持计划生成的中间时长。
+  const sizeFor = (min) => Math.ceil(min * 1.5);
+  const previewMinutes = () => (LENGTHS.includes(st.minutes) ? st.minutes : 5);
+  const wordIndex = (index = st.index) => (st.phase === 'choose' ? st.choiceIndices[index] : index);
+  const currentWord = () => st.words[wordIndex()];
+  const stageTotal = () => (st.phase === 'choose' ? st.choiceIndices.length : st.words.length);
 
   /* -------------------------------- helpers ------------------------------- */
 
@@ -99,17 +103,18 @@
   }
 
   function poolFor() {
-    const decks = window.Store.data.decks || [];
-    const picked = st.deckId === 'all' ? decks : decks.filter((d) => d.id === st.deckId);
-    return window.Quiz.poolFrom(picked);
+    const pool = [];
+    for (const entry of cardIndex().values()) {
+      if (entry && (st.deckId === 'all' || entry.deck.id === st.deckId)) pool.push(entry.card);
+    }
+    return pool;
   }
 
   /**
    * 抽词：先从未学过的词里随机取，再优先未掌握（interval < 6）的词。
    * 新词不够时按 seen 时间从最旧开始循环，并把循环数量记下来提示用户。
    */
-  function pickWords(count) {
-    const pool = poolFor();
+  function pickWords(count, pool) {
     if (!pool.length) return [];
     const seen = window.Programs.micro.seen();
     const take = (list, n) => {
@@ -137,38 +142,41 @@
     return chosen;
   }
 
-  /** 每题的四个选项固定下来，重绘时不会跳位。 */
-  function optionsFor(index) {
-    const word = st.words[index];
-    const backs = new Set([norm(word.back)]);
-    const others = [];
-    for (const card of st.words) {
-      if (card.id === word.id) continue;
-      const back = norm(card.back);
-      if (backs.has(back)) continue;
-      backs.add(back);
-      others.push(card);
-    }
-    let distractors = window.Quiz.shuffle(others).slice(0, 3);
-    if (distractors.length < 3) {
-      const extra = window.Quiz.shuffle(
-        poolFor().filter((card) => card.id !== word.id && !backs.has(norm(card.back))),
-      );
-      distractors = distractors.concat(extra.slice(0, 3 - distractors.length));
-    }
-    return window.Quiz.shuffle([word].concat(distractors));
+  const { formKey } = window.Quiz;
+
+  function optionsFor(word, pool, answerForms) {
+    const choices = [word];
+    const forms = new Set(answerForms);
+    const addFrom = (cards) => {
+      for (const card of window.Quiz.shuffle(cards)) {
+        const form = formKey(card.front);
+        if (forms.has(form)) continue;
+        forms.add(form);
+        choices.push(card);
+        if (choices.length === 4) break;
+      }
+    };
+    addFrom(st.words);
+    if (choices.length < 4) addFrom(pool);
+    return choices.length > 1 ? window.Quiz.shuffle(choices) : [];
   }
 
   const learnedIds = () => window.Programs.micro.seen();
 
   /* ----------------------------- learned words ---------------------------- */
 
-  /** cardId -> { card, deck } for every card still in the library. */
+  /** 跨库只认原始 ID。重号无法定位到具体卡片，不让后一个覆盖前一个。 */
   function cardIndex() {
     const map = new Map();
     for (const deck of window.Store.data.decks || []) {
       for (const card of deck.cards || []) {
-        if (!map.has(card.id)) map.set(card.id, { card, deck });
+        if (typeof card?.id !== 'string' || !card.id.trim()) continue;
+        const playable =
+          typeof card.front === 'string' &&
+          card.front.trim() &&
+          typeof card.back === 'string' &&
+          card.back.trim();
+        map.set(card.id, !map.has(card.id) && playable ? { card, deck } : null);
       }
     }
     return map;
@@ -222,15 +230,31 @@
 
   /* -------------------------------- session ------------------------------- */
 
-  function startSession() {
-    const count = sizeFor(st.minutes);
-    const words = pickWords(count);
+  function requestedWords(ids, pool) {
+    const byId = new Map(pool.map((card) => [card.id, card]));
+    const seen = learnedIds();
+    return [...new Set(Array.isArray(ids) ? ids : [])]
+      .map((id) => byId.get(id))
+      .filter((card) => card && !Object.hasOwn(seen, card.id));
+  }
+
+  function startSession(newCardIds) {
+    const pool = poolFor();
+    const words =
+      newCardIds === undefined
+        ? pickWords(sizeFor(st.minutes), pool)
+        : requestedWords(newCardIds, pool);
     if (!words.length) {
-      window.UI.toast(t('micro.empty'));
+      window.UI.toast(t(newCardIds === undefined ? 'micro.empty' : 'micro.noTargets'));
+      render();
       return;
     }
     st.words = words;
-    st.options = words.map((_, index) => optionsFor(index));
+    // 同一释义可能有多个正确词形，不能借另一张同形卡把它们当作干扰项。
+    const formsByPrompt = new Map(words.map((word) => [norm(word.back), new Set()]));
+    for (const card of pool) formsByPrompt.get(norm(card.back))?.add(formKey(card.front));
+    st.options = words.map((word) => optionsFor(word, pool, formsByPrompt.get(norm(word.back))));
+    st.choiceIndices = st.options.flatMap((opts, index) => (opts.length ? [index] : []));
     st.picks = words.map(() => null);
     st.spells = words.map(() => null);
     st.index = 0;
@@ -292,6 +316,10 @@
     const pool = poolFor();
     const seen = learnedIds();
     const size = sizeFor(st.minutes);
+    const lengths =
+      planMinutes && !LENGTHS.includes(planMinutes)
+        ? [...LENGTHS, planMinutes].sort((a, b) => a - b)
+        : LENGTHS;
 
     root.innerHTML = `
       <section class="mcb">
@@ -312,14 +340,16 @@
             <div class="mcb-row">
               <span class="mcb-label">${t('micro.length')}</span>
               <div class="chips" id="micro-len">
-                ${LENGTHS.map(
-                  (item) => `
-                  <button type="button" class="chip mcb-chip ${st.minutes === item.min ? 'is-active' : ''}"
-                    data-min="${item.min}">
-                    ${item.min} ${t('common.min')}
-                    <small>${t('micro.words', { n: item.words })}</small>
+                ${lengths
+                  .map(
+                    (min) => `
+                  <button type="button" class="chip mcb-chip ${st.minutes === min ? 'is-active' : ''}"
+                    data-min="${min}">
+                    ${min} ${t('common.min')}
+                    <small>${t('micro.words', { n: sizeFor(min) })}</small>
                   </button>`,
-                ).join('')}
+                  )
+                  .join('')}
               </div>
             </div>
             <div class="mcb-row">
@@ -348,7 +378,7 @@
           </div>
 
           <aside class="mcb-preview" data-mcb-min="${st.minutes}" aria-hidden="true">
-            <img src="../assets/micro/focus-${st.minutes}.png" alt="" />
+            <img src="../assets/micro/focus-${previewMinutes()}.png" alt="" />
             <div class="mcb-preview__body">
               <span class="mcb-preview__min">${st.minutes} ${t('common.min')}</span>
               <span class="mcb-preview__words">${t('micro.words', { n: size })}</span>
@@ -383,7 +413,7 @@
     if (preview) {
       preview.dataset.mcbMin = String(st.minutes);
       const img = preview.querySelector('img');
-      if (img) img.src = '../assets/micro/focus-' + st.minutes + '.png';
+      if (img) img.src = '../assets/micro/focus-' + previewMinutes() + '.png';
       const min = preview.querySelector('.mcb-preview__min');
       const words = preview.querySelector('.mcb-preview__words');
       if (min) min.textContent = st.minutes + ' ' + t('common.min');
@@ -502,7 +532,7 @@
   }
 
   function phasesHtml() {
-    const order = ['learn', 'choose', 'spell'];
+    const order = st.choiceIndices.length ? ['learn', 'choose', 'spell'] : ['learn', 'spell'];
     const at = order.indexOf(st.phase);
     return order
       .map((phase, index) => {
@@ -517,23 +547,24 @@
 
   function dotsHtml(active) {
     return `<div class="mcb-dots" aria-hidden="true">
-      ${st.words
-        .map((_, index) => {
-          const done =
-            st.phase === 'spell'
-              ? Boolean(st.spells[index])
-              : st.phase === 'choose'
-                ? Boolean(st.picks[index])
-                : index < st.index;
-          return `<span class="mcb-dot ${done ? 'is-done' : ''} ${index === active ? 'is-now' : ''}"></span>`;
-        })
-        .join('')}
+      ${Array.from({ length: stageTotal() }, (_, index) => {
+        const done =
+          st.phase === 'spell'
+            ? st.spells[index]
+            : st.phase === 'choose'
+              ? st.picks[wordIndex(index)]
+              : index < active;
+        return `<span class="mcb-dot ${done ? 'is-done' : ''} ${index === active ? 'is-now' : ''}"></span>`;
+      }).join('')}
     </div>`;
   }
 
   function nextLabel() {
-    const last = st.index === st.words.length - 1;
-    if (st.phase === 'learn') return last ? t('micro.startChoose') : t('micro.next');
+    const last = st.index === stageTotal() - 1;
+    if (st.phase === 'learn') {
+      if (!last) return t('micro.next');
+      return t(st.choiceIndices.length ? 'micro.startChoose' : 'micro.startSpell');
+    }
     if (st.phase === 'choose') return last ? t('micro.startSpell') : t('micro.next');
     return last ? t('micro.seeResult') : t('micro.next');
   }
@@ -559,13 +590,13 @@
 
   function chooseStage() {
     const word = currentWord();
-    const pick = st.picks[st.index];
-    const options = st.options[st.index] || [];
+    const pick = st.picks[wordIndex()];
+    const options = st.options[wordIndex()] || [];
     return `
       <div class="mcb-panel-inner mcb-choose">
         <span class="mcb-kicker">${t('micro.choose')} · ${t('micro.stepOf', {
           n: st.index + 1,
-          t: st.words.length,
+          t: stageTotal(),
         })}</span>
         <p class="mcb-prompt" lang="zh">${esc(word.back)}</p>
         <p class="mcb-ask">${t('micro.choicePrompt')}</p>
@@ -575,7 +606,7 @@
               let state = '';
               if (pick) {
                 if (option.id === word.id) state = 'is-right';
-                else if (option.front === pick.picked) state = 'is-wrong';
+                else if (option.id === pick.pickedId) state = 'is-wrong';
               }
               return `<button type="button" class="mcb-option ${state}" data-choice="${index}"
                 ${pick ? 'disabled' : ''}>
@@ -632,7 +663,7 @@
   function actionsHtml() {
     if (st.phase === 'learn') return '';
     if (st.phase === 'choose') {
-      if (!st.picks[st.index]) return '';
+      if (!st.picks[wordIndex()]) return '';
       return `<div class="mcb-actions">
         <button type="button" class="btn btn--primary" id="mcb-next">
           ${nextLabel()} ${icon('arrowRight', 15)}
@@ -670,7 +701,7 @@
           <div class="mcb-stage" id="mcb-stage">${stage}</div>
         </div>
         <div class="mcb-foot">
-          <span>${t('micro.stepOf', { n: st.index + 1, t: st.words.length })}</span>
+          <span>${t('micro.stepOf', { n: st.index + 1, t: stageTotal() })}</span>
           <span>${t('micro.solved', { n: solved })}</span>
         </div>
       </section>`;
@@ -702,9 +733,18 @@
 
   function doneView() {
     const total = st.words.length;
+    const pickTotal = st.choiceIndices.length;
     const pickRight = st.picks.filter((p) => p && p.right).length;
     const spellRight = st.spells.filter((s) => s && s.right).length;
-    const checks = total * 2;
+    const cardIds = st.words.filter((_, i) => st.spells[i]?.right === false).map((word) => word.id);
+    const pairs = [];
+    for (const [i, pick] of st.picks.entries()) {
+      if (!pick || pick.right) continue;
+      const a = st.words[i].id;
+      const b = pick.pickedId;
+      if (!pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) pairs.push([a, b]);
+    }
+    const checks = pickTotal + total;
     const right = pickRight + spellRight;
     const pct = checks ? Math.round((right / checks) * 100) : 0;
     const spent = st.startedAt ? Math.max(1, Math.round((Date.now() - st.startedAt) / 60000)) : 1;
@@ -722,10 +762,14 @@
 
         <div class="card mcb-summary">
           <div class="mcb-summary__top">
-            <div class="mcb-summary__score">
-              <span class="mcb-summary__n">${pickRight}<small>/${total}</small></span>
+            ${
+              pickTotal
+                ? `<div class="mcb-summary__score">
+              <span class="mcb-summary__n">${pickRight}<small>/${pickTotal}</small></span>
               <span class="mcb-summary__label">${t('micro.tagChoose')}</span>
-            </div>
+            </div>`
+                : ''
+            }
             <div class="mcb-summary__score">
               <span class="mcb-summary__n">${spellRight}<small>/${total}</small></span>
               <span class="mcb-summary__label">${t('micro.tagSpell')}</span>
@@ -748,9 +792,13 @@
                   <span class="mcb-wordrow__p">${word.phonetic ? '/' + esc(word.phonetic) + '/' : ''}</span>
                   <span class="mcb-wordrow__m" lang="zh">${esc(word.back)}</span>
                   <span class="mcb-wordrow__tags">
-                    <span class="pill ${pick && pick.right ? 'is-live' : ''}">
-                      ${t('micro.tagChoose')} ${pick && pick.right ? icon('check', 11) : icon('close', 11)}
-                    </span>
+                    ${
+                      pick
+                        ? `<span class="pill ${pick.right ? 'is-live' : ''}">
+                      ${t('micro.tagChoose')} ${icon(pick.right ? 'check' : 'close', 11)}
+                    </span>`
+                        : ''
+                    }
                     <span class="pill ${spell && spell.right ? 'is-live' : ''}">
                       ${t('micro.tagSpell')} ${spell && spell.right ? icon('check', 11) : icon('close', 11)}
                     </span>
@@ -764,6 +812,18 @@
             st.recycled ? ' ' + t('micro.recycled', { n: st.recycled }) : ''
           }</p>
           <div class="mcb-actions">
+            ${
+              cardIds.length
+                ? `<button type="button" class="btn btn--soft" id="micro-dictation">
+              ${t('micro.dictateMissed', { n: cardIds.length })}</button>`
+                : ''
+            }
+            ${
+              pairs.length
+                ? `<button type="button" class="btn btn--soft" id="micro-contrast">
+              ${t('micro.contrastMissed', { n: pairs.length })}</button>`
+                : ''
+            }
             <button type="button" class="btn btn--primary" id="micro-again">
               ${icon('refresh', 15)} ${t('micro.again')}
             </button>
@@ -771,6 +831,11 @@
           </div>
         </div>
       </section>`;
+    if (cardIds.length)
+      root.querySelector('#micro-dictation').onclick = () =>
+        window.App.go('dictation', { cardIds });
+    if (pairs.length)
+      root.querySelector('#micro-contrast').onclick = () => window.App.go('contrast', { pairs });
     const title = root.querySelector('#mcb-done-title');
     if (title) title.focus();
   }
@@ -786,11 +851,11 @@
   /* ------------------------------- behaviour ------------------------------ */
 
   function pickOption(index) {
-    if (st.phase !== 'choose' || st.picks[st.index]) return;
-    const option = (st.options[st.index] || [])[index];
+    if (st.phase !== 'choose' || st.picks[wordIndex()]) return;
+    const option = (st.options[wordIndex()] || [])[index];
     if (!option) return;
     const word = currentWord();
-    st.picks[st.index] = { picked: option.front, right: option.id === word.id };
+    st.picks[wordIndex()] = { pickedId: option.id, right: option.id === word.id };
     render();
   }
 
@@ -812,41 +877,19 @@
   }
 
   function advance() {
-    if (st.phase === 'learn') {
-      if (st.index + 1 < st.words.length) {
-        st.index += 1;
-        render();
-        return;
-      }
-      st.phase = 'choose';
-      st.index = 0;
-      st.draft = '';
-      render();
-      return;
-    }
-    if (st.phase === 'choose') {
-      if (!st.picks[st.index]) return;
-      if (st.index + 1 < st.words.length) {
-        st.index += 1;
-        render();
-        return;
-      }
-      st.phase = 'spell';
-      st.index = 0;
-      st.draft = '';
-      render();
-      return;
-    }
-    if (st.phase === 'spell') {
-      if (!st.spells[st.index]) return;
-      if (st.index + 1 < st.words.length) {
-        st.index += 1;
-        st.draft = '';
-        render();
-        return;
-      }
+    if (st.phase === 'choose' && !st.picks[wordIndex()]) return;
+    if (st.phase === 'spell' && !st.spells[st.index]) return;
+    if (st.index + 1 < stageTotal()) {
+      st.index += 1;
+    } else if (st.phase === 'spell') {
       finish();
+      return;
+    } else {
+      st.phase = st.phase === 'learn' && st.choiceIndices.length ? 'choose' : 'spell';
+      st.index = 0;
     }
+    st.draft = '';
+    render();
   }
 
   function resetToSetup() {
@@ -854,6 +897,7 @@
     st.phase = 'setup';
     st.words = [];
     st.options = [];
+    st.choiceIndices = [];
     st.picks = [];
     st.spells = [];
     st.index = 0;
@@ -893,6 +937,7 @@
         }
         if (button.dataset.deck) {
           st.deckId = button.dataset.deck;
+          if (!routeParams.deckId) manualDeck = st.deckId;
           el.querySelectorAll('#micro-deck .chip').forEach((chip) =>
             chip.classList.toggle('is-active', chip === button),
           );
@@ -996,10 +1041,10 @@
           return;
         }
         if (st.phase === 'choose') {
-          if (/^[1-4]$/.test(event.key) && !st.picks[st.index]) {
+          if (/^[1-4]$/.test(event.key) && !st.picks[wordIndex()]) {
             event.preventDefault();
             pickOption(Number(event.key) - 1);
-          } else if (event.key === 'Enter' && st.picks[st.index]) {
+          } else if (event.key === 'Enter' && st.picks[wordIndex()]) {
             event.preventDefault();
             advance();
           }
@@ -1025,23 +1070,35 @@
     phase: 1,
     homeCard: true,
     capabilities: ['micro', 'fragmented'],
-    mount(el) {
-      // 语言切换只重绘，不重置进行中的会话；路由进入才回到设置页。
+    mount(el, { params }) {
       if (listeners) listeners.abort();
-      else resetToSetup();
       root = el;
-      // Studio 里的默认时长只在设置页生效，进行中的会话不受影响。
-      if (st.phase === 'setup') {
-        const preferred = Number(window.Prefs.mod('micro', 'length'));
-        if (LENGTHS.some((item) => item.min === preferred)) st.minutes = preferred;
-      }
       st.composing = false;
       bind(el);
+      // 同一路由重绘保留答题进度；仅新的定向入口自动开练。
+      if (params !== routeParams) {
+        resetToSetup();
+        routeParams = params;
+        const requested = Number(params.minutes);
+        planMinutes = Number.isSafeInteger(requested) && requested > 0 ? requested : null;
+        const preferred = Number(window.Prefs.mod('micro', 'length'));
+        st.minutes = planMinutes || (LENGTHS.includes(preferred) ? preferred : 5);
+        const deckId = params.deckId || manualDeck;
+        st.deckId = window.Store.deck(deckId) ? deckId : 'all';
+        if (params.deckId && params.deckId !== 'all' && st.deckId === 'all') {
+          window.UI.toast(t('blend.deckRemoved'), 'warn');
+        }
+        if (Object.hasOwn(params, 'newCardIds')) {
+          startSession(params.newCardIds ?? []);
+          return;
+        }
+      }
       render();
     },
     unmount() {
       if (listeners) listeners.abort();
       listeners = null;
+      routeParams = null;
       root = null;
       resetToSetup();
     },

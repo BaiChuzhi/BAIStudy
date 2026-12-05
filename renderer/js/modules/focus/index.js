@@ -24,6 +24,7 @@
 
   const Lock = {
     active: false,
+    releasing: false,
     total: 0,
     remaining: 0,
     minutes: 30,
@@ -52,37 +53,70 @@
         }
       }
 
-      // hold-to-give-up
       const btn = document.getElementById('lock-giveup');
       const fill = document.getElementById('giveup-fill');
+      const dialog = document.getElementById('lock-confirm');
+      const cancel = document.getElementById('lock-continue');
+      const confirm = document.getElementById('lock-confirm-exit');
       let holdStart = 0;
       let raf = null;
 
-      const stop = (commit) => {
+      this.cancelHold = () => {
         cancelAnimationFrame(raf);
         holdStart = 0;
         fill.style.width = '0%';
-        if (commit) this.giveUp();
       };
 
       btn.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary || e.button !== 0) return;
         e.preventDefault();
+        this.cancelHold();
         holdStart = performance.now();
         const step = () => {
           if (!holdStart) return;
           const pct = Math.min(100, ((performance.now() - holdStart) / 3000) * 100);
           fill.style.width = pct + '%';
           if (pct >= 100) {
-            stop(true);
+            this.cancelHold();
+            this.giveUp();
             return;
           }
           raf = requestAnimationFrame(step);
         };
         raf = requestAnimationFrame(step);
       });
-      btn.addEventListener('pointerup', () => stop(false));
-      btn.addEventListener('pointerleave', () => stop(false));
-      btn.addEventListener('pointercancel', () => stop(false));
+      for (const event of ['pointerup', 'pointerleave', 'pointercancel']) {
+        btn.addEventListener(event, this.cancelHold);
+      }
+
+      btn.addEventListener('click', (e) => {
+        // 键盘和辅助技术激活按钮时 detail 为 0；指针短按不能绕过长按保护。
+        if (e.detail !== 0 || !this.active || this.releasing || dialog.open) return;
+        this.cancelHold();
+        btn.focus();
+        dialog.showModal();
+      });
+      cancel.addEventListener('click', () => dialog.close());
+      confirm.addEventListener('click', () => this.giveUp());
+      el.addEventListener('keydown', (e) => {
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+        if (e.key !== 'Tab') return;
+        const first = dialog.open ? cancel : btn;
+        const last = dialog.open ? confirm : btn;
+        if (e.target === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      });
+    },
+
+    setActive(active) {
+      this.active = active;
+      document.getElementById('lock').hidden = !active;
+      document.body.classList.toggle('is-locked', active);
+      for (const el of document.querySelectorAll('.shell, #titlebar, #shell-banner')) {
+        el.inert = active;
+      }
     },
 
     async start(minutes, task) {
@@ -121,9 +155,8 @@
         }
       }
 
-      this.active = true;
-      document.getElementById('lock').hidden = false;
-      document.body.classList.add('is-locked');
+      this.setActive(true);
+      document.getElementById('lock-giveup').focus();
       document.getElementById('lock-task').textContent = this.task;
       const meta = document.getElementById('lock-meta');
       if (meta) {
@@ -161,11 +194,14 @@
     },
 
     hide() {
-      this.active = false;
+      if (!this.active) return;
+      this.cancelHold();
+      document.getElementById('lock-confirm').close();
+      this.setActive(false);
       this.remaining = 0;
       clearInterval(this.fallbackTimer);
-      document.getElementById('lock').hidden = true;
-      document.body.classList.remove('is-locked');
+      if (!document.getElementById('start-focus')) window.App.go('focus');
+      document.getElementById('start-focus').focus();
       document.title = 'BAIStudy';
       if (!window.luma) {
         try {
@@ -208,15 +244,19 @@
     },
 
     async giveUp() {
-      // Read the remaining time before aborting — the abort handler resets it.
-      const remaining = this.remaining;
-      const total = this.total;
-      if (window.luma && window.luma.focus) await window.luma.focus.giveUp();
-      const spent = Math.max(0, (total - remaining) / 60000);
-      this.hide();
-      if (Math.round(spent) >= 1) window.Store.logFocus(Math.round(spent), this.task, false);
-      window.UI.toast(t('toast.giveUp'));
-      window.App.refreshChrome();
+      if (!this.active || this.releasing) return;
+      this.releasing = true;
+      try {
+        // 主进程的 aborted 通知会清空剩余时间，先记下已用时长。
+        const spent = Math.round(Math.max(0, this.total - this.remaining) / 60000);
+        if (window.luma && window.luma.focus) await window.luma.focus.giveUp();
+        this.hide();
+        if (spent >= 1) window.Store.logFocus(spent, this.task, false);
+        window.UI.toast(t('toast.giveUp'));
+        window.App.refreshChrome();
+      } finally {
+        this.releasing = false;
+      }
     },
   };
 
@@ -228,12 +268,9 @@
   const view = {
     render(el, params) {
       const S = window.Store;
-      // other modules may ask for a specific length (bootcamp asks for the
-      // minutes still missing from today's target)
-      const wanted =
-        params && Number(params.minutes) > 0
-          ? Number(params.minutes)
-          : S.data.settings.focusMinutes || 30;
+      const requested = Number(params?.minutes);
+      const sessionLength = Number.isFinite(requested) && requested > 0;
+      const wanted = sessionLength ? requested : S.data.settings.focusMinutes || 30;
       const mins = Math.max(1, Math.min(MAX_MINUTES, Math.round(wanted)));
       const blocked = S.data.settings.blockApps || [];
       const sessions = S.data.sessions.slice(0, 4);
@@ -344,6 +381,10 @@
         </div>
       `;
 
+      const taskInput = el.querySelector('#focus-task');
+      if (params?.deckId && params.deckId !== 'all') {
+        taskInput.value = S.deckTitle(S.deck(params.deckId));
+      }
       const minuteInput = el.querySelector('#focus-minutes');
       const paintMinutes = (value) => {
         const v = Math.max(1, Math.min(MAX_MINUTES, Math.round(Number(value)) || 30));
@@ -352,8 +393,10 @@
         el.querySelectorAll('[data-min]').forEach((x) =>
           x.classList.toggle('is-active', Number(x.dataset.min) === v),
         );
-        S.data.settings.focusMinutes = v;
-        S.save();
+        if (!sessionLength) {
+          S.data.settings.focusMinutes = v;
+          S.save();
+        }
         return v;
       };
       minuteInput.addEventListener('change', () => paintMinutes(minuteInput.value));
@@ -385,20 +428,21 @@
         });
       });
 
+      const btn = el.querySelector('#start-focus');
       const start = async () => {
+        if (!btn.isConnected || btn.disabled || Lock.active) return;
         const minutes = Math.max(
           1,
           Math.min(MAX_MINUTES, Math.round(Number(minuteInput.value)) || mins),
         );
-        const task = el.querySelector('#focus-task').value.trim();
-        const btn = el.querySelector('#start-focus');
+        const task = taskInput.value.trim();
         btn.disabled = true;
         const ok = await Lock.start(minutes, task);
         btn.disabled = false;
         if (ok) document.getElementById('lock-hint').textContent = t('focus.lockedNote');
       };
-      el.querySelector('#start-focus').addEventListener('click', start);
-      el.querySelector('#focus-task').addEventListener('keydown', (e) => {
+      btn.addEventListener('click', start);
+      taskInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') start();
       });
 

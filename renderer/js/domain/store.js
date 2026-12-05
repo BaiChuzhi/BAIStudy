@@ -17,7 +17,7 @@
    * `migrate()` helpers) instead of keeping a version of their own, so the
    * save can never disagree with itself.
    */
-  const SCHEMA_VERSION = 4;
+  const { CURRENT_VERSION: SCHEMA_VERSION, isFutureVersion } = window.StoreSchema;
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
   const now = () => Date.now();
@@ -457,6 +457,7 @@
    */
   let loadState = 'missing';
   let loadError = '';
+  let loadCode = '';
   let recoveredFrom = '';
   let corruptPath = '';
   let writeBlocked = false;
@@ -483,6 +484,8 @@
     en: {
       corrupt:
         'Your save file was damaged. A copy of it was kept as {file} and nothing was overwritten.',
+      archiveFailed:
+        'The original save could not be safely archived. No backup was restored. The original and backups are unchanged, and writing is paused. Check free space and folder permissions before retrying.',
       recovered: 'Your save was restored from the backup {file}.',
       saveFailed: 'Save failed: {error}',
       writeBlocked:
@@ -494,6 +497,8 @@
     },
     zh: {
       corrupt: '存档文件已损坏。原始内容已另存为 {file}，原文件没有被覆盖。',
+      archiveFailed:
+        '无法安全归档原存档，未从备份恢复。原件和备份均未改动，写入已暂停。请检查磁盘空间和目录权限后再试。',
       recovered: '存档已从备份 {file} 恢复。',
       saveFailed: '保存失败：{error}',
       writeBlocked: '存档处于保护状态：在恢复备份或重置应用之前，不会写入任何内容。',
@@ -639,11 +644,8 @@
   /**
    * Load the save.
    *
-   * The main process reports what it found; this layer adds the two states
-   * only it can judge: a save with the wrong shape, and a save from a
-   * newer build. In every protected state the file on disk is left exactly
-   * as it is and writing is blocked — "damaged" must never turn into
-   * "overwritten with the factory seed".
+   * 桌面端只返回可加载的文档；旧桥接和浏览器路径也必须先检查版本，
+   * 不能用当前结构校验未来版本，更不能把它交给页面。
    */
   async function load() {
     let status = 'missing';
@@ -675,22 +677,17 @@
     recoveredFrom = String((meta && meta.recoveredFrom) || '');
     corruptPath = String((meta && meta.corruptPath) || '');
     loadError = String((meta && meta.error) || '');
+    loadCode = String((meta && meta.code) || '');
     writeBlocked = false;
 
-    if (status === 'corrupt') return enterProtectedState('corrupt', loadError);
-    if (status === 'error') return enterProtectedState('error', loadError);
+    if (status === 'future' || (payload && isFutureVersion(payload.version))) {
+      return enterProtectedState('future', loadError);
+    }
+    if (status === 'corrupt' || status === 'error') return enterProtectedState(status, loadError);
 
     if (status !== 'missing' && payload) {
       const shape = validateDocument(payload);
       if (!shape.ok) return enterProtectedState('corrupt', shape.error);
-      const version = Number(payload.version);
-      if (Number.isFinite(version) && version > SCHEMA_VERSION) {
-        // Written by a newer build: we do not know what it looks like, so
-        // nothing is merged, nothing is migrated and nothing is written.
-        enterProtectedState('future', '');
-        data = payload;
-        return data;
-      }
     }
 
     try {
@@ -716,14 +713,14 @@
     loadState = state;
     loadError = String(error || '');
     writeBlocked = true;
-    data = mergeDefaults(null);
+    data = seedData();
     storeVersion = SCHEMA_VERSION;
-    // The onboarding asks the user to "start", which is a write — and a
-    // write is refused in this state. Settings -> Reset is the explicit
-    // way to start over, so the onboarding is not shown here.
+    // 引导完成会触发保存；只读视图不展示引导，也不接管原档。
     data.profile.onboarded = true;
-    if (state === 'corrupt') {
-      notify(text('corrupt', { file: fileName(corruptPath || 'the damage archive') }), 'warn');
+    if (loadCode === 'ARCHIVE_FAILED') {
+      notify(text('archiveFailed'), 'warn');
+    } else if (state === 'corrupt' && corruptPath) {
+      notify(text('corrupt', { file: fileName(corruptPath) }), 'warn');
     } else if (state === 'future') {
       notify(text('future'), 'warn');
     } else if (state === 'error') {
@@ -746,8 +743,9 @@
   async function persist() {
     if (writeBlocked) {
       // Not one byte is written while the save is protected.
-      setSaveState('error', text('writeBlocked'));
-      notifyOnce(text('writeBlocked'));
+      const reason = loadState === 'future' ? text('future') : text('writeBlocked');
+      setSaveState('error', reason);
+      notifyOnce(reason);
       return false;
     }
     if (window.luma && window.luma.store) {
@@ -846,6 +844,7 @@
       return {
         status: loadState,
         error: loadError,
+        code: loadCode,
         recoveredFrom,
         corruptPath,
         writeBlocked,
@@ -885,10 +884,22 @@
       return Promise.resolve([]);
     },
     /** Put one of those candidates back. */
-    restoreBackup(p) {
+    async restoreBackup(p) {
+      if (loadState === 'future') {
+        return { ok: false, code: 'FUTURE_SCHEMA', error: text('future') };
+      }
       const bridge = window.luma && window.luma.store;
-      if (bridge && typeof bridge.restore === 'function') return bridge.restore(p);
-      return Promise.resolve({ ok: false, error: 'restore is not available' });
+      if (!bridge || typeof bridge.restore !== 'function') {
+        return { ok: false, error: 'restore is not available' };
+      }
+      const result = await bridge.restore(p);
+      if (result && !result.ok && result.code === 'ARCHIVE_FAILED') {
+        loadCode = result.code;
+        recoveredFrom = '';
+        corruptPath = '';
+        enterProtectedState(result.status === 'corrupt' ? 'corrupt' : 'error', result.error);
+      }
+      return result;
     },
 
     /** Migrate a save object (a copy — the input is left alone). */
@@ -1104,6 +1115,12 @@
      * "disk full" and "the file is in use" need different words.
      */
     reset() {
+      if (loadState === 'future') {
+        const reason = text('future');
+        setSaveState('error', reason);
+        notifyOnce(reason);
+        return Promise.resolve(false);
+      }
       const lang = data.settings.lang;
       const seed = seedData();
       seed.settings.lang = lang;
@@ -1128,6 +1145,7 @@
         writeBlocked = false;
         loadState = 'ok';
         loadError = '';
+        loadCode = '';
         recoveredFrom = '';
         corruptPath = '';
         storeVersion = SCHEMA_VERSION;

@@ -230,7 +230,8 @@
       const S = window.Store;
       const p = params || {};
 
-      if (p.mode === 'review') return renderReview(el, p.deckId);
+      if (p.mode === 'review') return renderReview(el, p);
+      view.destroy();
 
       const decks = S.data.decks;
       el.innerHTML = `
@@ -260,7 +261,7 @@
               <div class="deck__row">
                 <span class="deck__due ${due ? '' : 'is-zero'}">${t('study.due', { n: due })}</span>
                 <button class="btn btn--sm btn--soft" data-manage="${d.id}" style="margin-left:auto">${t('study.addCard')}</button>
-                <button class="btn btn--sm btn--primary" data-review="${d.id}">${due ? t('study.review') : t('study.studyAll')}</button>
+                <button class="btn btn--sm btn--primary" data-review="${escapeHtml(d.id)}" ${due ? '' : 'data-all-cards'} ${d.cards.length ? '' : 'disabled'}>${due ? t('study.review') : t('study.studyAll')}</button>
               </div>
             </div>`;
             })
@@ -279,7 +280,11 @@
       );
       el.querySelectorAll('[data-review]').forEach((b) => {
         b.addEventListener('click', () =>
-          window.App.go('study', { mode: 'review', deckId: b.dataset.review }),
+          window.App.go('study', {
+            mode: 'review',
+            deckId: b.dataset.review,
+            allCards: b.hasAttribute('data-all-cards'),
+          }),
         );
       });
       el.querySelectorAll('[data-manage]').forEach((b) => {
@@ -305,6 +310,7 @@
 
     destroy() {
       flushReview();
+      reviewState = null;
       document.removeEventListener('keydown', reviewKeys);
     },
   };
@@ -313,22 +319,36 @@
 
   let reviewState = null;
 
-  function renderReview(el, deckId) {
+  function renderReview(el, params) {
     const S = window.Store;
-    const deck = S.deck(deckId);
-    if (!deck) {
+    const targeted = Array.isArray(params.dueSelection);
+    const deck = S.deck(params.deckId);
+    if (!targeted && !deck) {
       window.App.go('study');
       return;
     }
 
-    const due = S.dueCards(deck);
-    const queue = (due.length ? due : deck.cards).map((c) => c.id);
-    reviewState = { deckId, queue, index: 0, flipped: false, reviewed: 0, total: queue.length };
-
+    if (reviewState?.params !== params) {
+      view.destroy();
+      const at = Date.now();
+      let queue;
+      if (targeted) {
+        // 在所属卡组内取首页快照和当前到期卡的交集，不用别组同 ID 卡或新到期卡补位。
+        queue = params.dueSelection.flatMap(({ deckId, cardIds }) => {
+          const owner = S.deck(deckId);
+          if (!owner) return [];
+          const promised = new Set(cardIds);
+          return S.dueCards(owner, at).filter((card) => promised.has(card.id));
+        });
+      } else {
+        queue = params.allCards ? deck.cards.slice() : S.dueCards(deck, at);
+      }
+      reviewState = { params, queue, index: 0, flipped: false, reviewed: 0 };
+    }
+    const { queue } = reviewState;
     if (!queue.length) {
       el.innerHTML = `<div class="card"><div class="empty-state">
-        <strong>${t('study.empty')}</strong>
-        <p>${t('study.addCard')}</p>
+        <strong>${t(!targeted && !deck.cards.length ? 'study.emptyDeck' : 'study.selectionEmpty')}</strong>
         <button class="btn btn--soft" data-act="back" style="margin-top:10px">${t('common.back')}</button>
       </div></div>`;
       el.querySelector('[data-act="back"]').addEventListener('click', () => window.App.go('study'));
@@ -338,18 +358,15 @@
     el.innerHTML = `
       <div class="page-head">
         <div>
-          <h1>${escapeHtml(S.deckTitle(deck))}</h1>
-          <div class="sub">${t('study.due', { n: due.length || deck.cards.length })} · ${t('study.cardCount', { n: deck.cards.length })}</div>
+          <h1>${escapeHtml(targeted ? t('study.dueReview') : S.deckTitle(deck))}</h1>
+          <div class="sub">${t('study.sessionSize', { n: queue.length })}</div>
         </div>
         <button class="btn btn--ghost" data-act="exit">${icon('arrowLeft', 16)} ${t('common.back')}</button>
       </div>
       <div class="review" id="review-body"></div>
     `;
 
-    el.querySelector('[data-act="exit"]').addEventListener('click', () => {
-      flushReview();
-      window.App.go('study');
-    });
+    el.querySelector('[data-act="exit"]').addEventListener('click', () => window.App.go('study'));
 
     document.addEventListener('keydown', reviewKeys);
     paintReview(el);
@@ -364,49 +381,35 @@
   }
 
   function currentCard() {
-    if (!reviewState) return null;
-    const id = reviewState.queue[reviewState.index];
-    return window.Store.deck(reviewState.deckId).cards.find((c) => c.id === id) || null;
+    return reviewState?.queue[reviewState.index];
   }
 
   function paintReview(el) {
-    const S = window.Store;
     const body = el.querySelector('#review-body');
     if (!body) return;
 
-    if (!reviewState || reviewState.index >= reviewState.queue.length) {
-      // finished
-      if (reviewState) {
-        const done = reviewState.reviewed;
-        reviewState.reviewed = 0;
-        if (done) S.recordReview(done);
-        body.innerHTML = `<div class="card" style="max-width:520px;width:100%;margin:60px auto 0">
-          <div class="empty-state">
-            <span class="module__ic module__ic--sky" style="width:44px;height:44px;border-radius:14px">${icon('check', 22)}</span>
-            <strong style="font-size:16px">${t('study.sessionDone')}</strong>
-            <p>${t('study.sessionDoneBody', { n: done })}</p>
-            <div style="display:flex;gap:8px;margin-top:12px">
-              <button class="btn btn--soft" data-act="back">${t('common.back')}</button>
-              <button class="btn btn--primary" data-act="again">${t('study.studyAll')}</button>
-            </div>
+    if (reviewState.index >= reviewState.queue.length) {
+      const { params, index } = reviewState;
+      flushReview();
+      body.innerHTML = `<div class="card" style="max-width:520px;width:100%;margin:60px auto 0">
+        <div class="empty-state">
+          <span class="module__ic module__ic--sky" style="width:44px;height:44px;border-radius:14px">${icon('check', 22)}</span>
+          <strong style="font-size:16px">${t('study.sessionDone')}</strong>
+          <p>${t('study.sessionDoneBody', { n: index })}</p>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="btn btn--soft" data-act="back">${t('common.back')}</button>
+            ${params.dueSelection ? '' : `<button class="btn btn--primary" data-act="again">${t('study.studyAll')}</button>`}
           </div>
-        </div>`;
-        body
-          .querySelector('[data-act="back"]')
-          .addEventListener('click', () => window.App.go('study'));
-        body.querySelector('[data-act="again"]').addEventListener('click', () => {
-          const deck = S.deck(reviewState.deckId);
-          reviewState = {
-            deckId: deck.id,
-            queue: deck.cards.map((c) => c.id),
-            index: 0,
-            flipped: false,
-            reviewed: 0,
-            total: deck.cards.length,
-          };
-          paintReview(el);
-        });
-      }
+        </div>
+      </div>`;
+      body
+        .querySelector('[data-act="back"]')
+        .addEventListener('click', () => window.App.go('study'));
+      body
+        .querySelector('[data-act="again"]')
+        ?.addEventListener('click', () =>
+          window.App.go('study', { mode: 'review', deckId: params.deckId, allCards: true }),
+        );
       return;
     }
 
@@ -470,7 +473,6 @@
     } else if (['1', '2', '3'].includes(e.key)) {
       grade({ 1: 'again', 2: 'good', 3: 'easy' }[e.key], root);
     } else if (e.key === 'Escape') {
-      flushReview();
       window.App.go('study');
     }
   }

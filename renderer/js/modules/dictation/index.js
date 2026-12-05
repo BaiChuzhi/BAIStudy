@@ -19,45 +19,91 @@
   const SPEEDS = [0.7, 0.85, 1];
 
   const st = {
-    phase: 'setup', // setup | run | done
+    phase: 'setup', // setup | run | done | empty
     deckId: 'all',
     count: 5,
     speed: 0.85,
     queue: [],
+    cardIds: null,
     index: 0,
     input: '',
     result: null, // { word, typed, diff, ok }
-    spoken: false,
+    voice: 'pending', // pending | ready | failed
+    skipped: 0,
     stats: { right: 0, close: 0, wrong: 0 },
     missed: [],
     startedAt: 0,
   };
 
-  const hasSpeech = () => typeof window.speechSynthesis !== 'undefined';
+  const hasSpeech = () =>
+    typeof window.speechSynthesis?.speak === 'function' &&
+    typeof window.SpeechSynthesisUtterance === 'function';
 
   /* ------------------------------ speaking -------------------------------- */
 
-  function speak(text, rate) {
-    if (!hasSpeech() || !text) return false;
+  let routeParams = null;
+  let utterance = null;
+  let voiceTimer = null;
+
+  function stopSpeak() {
+    clearTimeout(voiceTimer);
+    if (!utterance) return;
+    // cancel 可能同步派发旧的 end；先让这次播放失效。
+    utterance = null;
     try {
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(String(text));
-      u.lang = /[\u3400-\u9fff]/.test(String(text)) ? 'zh-CN' : 'en-US';
-      u.rate = rate || st.speed;
-      window.speechSynthesis.speak(u);
-      return true;
-    } catch (e) {
-      return false;
+    } catch {
+      /* 引擎可能已不可用。 */
     }
   }
 
-  function stopSpeak() {
-    if (hasSpeech()) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (e) {
-        /* engine gone */
-      }
+  function setVoice(state) {
+    st.voice = state;
+    document.getElementById('dict-prompt').textContent = t(
+      state === 'failed' ? 'dict.noVoice' : state === 'pending' ? 'dict.listening' : 'dict.prompt',
+    );
+    document.getElementById('dict-replay-label').textContent = t(
+      state === 'failed' ? 'dict.retry' : 'dict.replay',
+    );
+    const submitBtn = document.getElementById('dict-submit');
+    if (submitBtn) submitBtn.disabled = state !== 'ready';
+  }
+
+  function speakCurrent() {
+    stopSpeak();
+    const text = st.queue[st.index].front;
+    if (!hasSpeech() || !text) return setVoice('failed');
+    setVoice('pending');
+    try {
+      const u = new window.SpeechSynthesisUtterance(text);
+      utterance = u;
+      u.lang = /[\u3400-\u9fff]/.test(text) ? 'zh-CN' : 'en-US';
+      u.rate = st.speed;
+      const fail = () => {
+        if (utterance !== u) return;
+        stopSpeak();
+        setVoice('failed');
+      };
+      let started = false;
+      u.onstart = () => {
+        if (utterance !== u || started) return;
+        started = true;
+        clearTimeout(voiceTimer);
+        voiceTimer = setTimeout(fail, Math.max(12000, (text.length * 500) / st.speed + 4000));
+      };
+      u.onend = () => {
+        if (utterance !== u) return;
+        if (!started) return fail();
+        utterance = null;
+        clearTimeout(voiceTimer);
+        setVoice('ready');
+      };
+      u.onerror = fail;
+      voiceTimer = setTimeout(fail, 5000);
+      window.speechSynthesis.speak(u);
+    } catch {
+      stopSpeak();
+      setVoice('failed');
     }
   }
 
@@ -179,16 +225,24 @@
   }
 
   function start() {
-    const pool = poolFor();
-    if (!pool.length) {
-      window.UI.toast(t('dict.noCards'));
+    if (st.cardIds !== null) {
+      const cards = window.Quiz.targetCardIndex(window.Store.data.decks);
+      st.queue = st.cardIds.map((id) => cards.get(id)).filter(Boolean);
+    } else {
+      st.queue = window.Quiz.shuffle(poolFor()).slice(0, st.count);
+    }
+    if (!st.queue.length) {
+      if (st.cardIds !== null) {
+        st.phase = 'empty';
+        render();
+      } else window.UI.toast(t('dict.noCards'));
       return;
     }
-    st.queue = window.Quiz.shuffle(pool.slice()).slice(0, st.count);
     st.index = 0;
     st.input = '';
     st.result = null;
-    st.spoken = false;
+    st.voice = 'pending';
+    st.skipped = 0;
     st.stats = { right: 0, close: 0, wrong: 0 };
     st.missed = [];
     st.startedAt = Date.now();
@@ -197,17 +251,9 @@
     speakCurrent();
   }
 
-  function speakCurrent() {
-    const card = st.queue[st.index];
-    if (!card) return;
-    st.spoken = speak(card.front, st.speed);
-    const btn = document.getElementById('dict-replay');
-    if (btn) btn.classList.toggle('is-off', !st.spoken);
-  }
-
   function submit() {
     const card = st.queue[st.index];
-    if (!card || st.result) return;
+    if (st.phase !== 'run' || !card || st.result || st.voice !== 'ready') return;
     // read the live field first: it is the source of truth for what was typed
     const field = document.getElementById('dict-input');
     if (field) st.input = field.value;
@@ -228,12 +274,14 @@
     render();
   }
 
-  function next() {
+  function next(skip) {
+    if (st.phase !== 'run' || (skip ? st.result : !st.result)) return;
     stopSpeak();
+    if (skip) st.skipped += 1;
     st.index += 1;
     st.input = '';
     st.result = null;
-    st.spoken = false;
+    st.voice = 'pending';
     if (st.index >= st.queue.length) {
       st.phase = 'done';
       recordRun();
@@ -260,7 +308,11 @@
       correct: st.stats.right,
       wrong: st.stats.wrong,
       durationMs: st.startedAt ? Date.now() - st.startedAt : 0,
-      meta: { deckId: st.deckId, words: st.queue.length, close: st.stats.close },
+      meta: {
+        deckId: st.cardIds === null ? st.deckId : 'all',
+        words: answered,
+        close: st.stats.close,
+      },
     });
   }
 
@@ -355,7 +407,7 @@
                 .map((_, i) => `<i style="--d:${i}"></i>`)
                 .join('')}
             </div>
-            <div class="dict-prompt">${t('dict.prompt')}</div>
+            <div class="dict-prompt" id="dict-prompt" role="status">${t('dict.prompt')}</div>
           </div>
 
           ${
@@ -372,7 +424,7 @@
                 }
               </div>
               <div class="dict-diff">${diffHtml(st.result.typed, st.result.word)}</div>
-              <p class="card__hint">${t('dict.meaning', { m: card ? card.back : '' })}</p>
+              <p class="card__hint">${esc(t('dict.meaning', { m: card.back }))}</p>
             </div>`
               : `
             <input class="input dict-input" id="dict-input" autocomplete="off" spellcheck="false"
@@ -380,12 +432,13 @@
           }
 
           <div class="dict-actions">
-            <button class="btn btn--soft" id="dict-replay">${icon('refresh', 14)} ${t('dict.replay')}</button>
+            <button class="btn btn--soft" id="dict-replay">${icon('refresh', 14)} <span id="dict-replay-label">${t('dict.replay')}</span></button>
             <button class="btn btn--ghost" id="dict-hint">${icon('bulb', 14)} ${t('dict.hint')}</button>
             ${
               st.result
                 ? `<button class="btn btn--primary" id="dict-next">${t('dict.next')}</button>`
-                : `<button class="btn btn--primary" id="dict-submit">${t('dict.submit')}</button>`
+                : `<button class="btn btn--ghost" id="dict-skip">${t('dict.skip')}</button>
+                   <button class="btn btn--primary" id="dict-submit" ${st.voice === 'ready' ? '' : 'disabled'}>${t('dict.submit')}</button>`
             }
           </div>
         </div>
@@ -403,7 +456,8 @@
         </div>
         <div class="dict-done__body">
           <h2>${t('dict.doneTitle')}</h2>
-          <p class="card__hint">${t('dict.doneSub', { acc })}</p>
+          <p class="card__hint">${total ? t('dict.doneSub', { acc }) : t('dict.noScore')}</p>
+          ${st.skipped ? `<p class="card__hint">${t('dict.skipped', { n: st.skipped })}</p>` : ''}
           <div class="stat-row" style="margin-top:16px">
             <div class="stat"><span class="stat__label">${t('dict.statRight')}</span><span class="stat__value">${st.stats.right}</span></div>
             <div class="stat"><span class="stat__label">${t('dict.statClose')}</span><span class="stat__value">${st.stats.close}</span></div>
@@ -440,7 +494,7 @@
             <div class="sub">${t('dict.subtitle')}</div>
           </div>
         </div>
-        ${st.phase === 'setup' ? setupView() : st.phase === 'run' ? runView() : doneView()}
+        ${st.phase === 'empty' ? `<div class="empty-state"><strong>${t('dict.noTargetCards')}</strong><button class="btn btn--soft" id="dict-setup">${t('dict.setupTitle')}</button></div>` : st.phase === 'setup' ? setupView() : st.phase === 'run' ? runView() : doneView()}
       </section>`;
     bind();
   }
@@ -509,8 +563,10 @@
       }
       const submitBtn = el.querySelector('#dict-submit');
       if (submitBtn) submitBtn.onclick = submit;
+      const skip = el.querySelector('#dict-skip');
+      if (skip) skip.onclick = () => next(true);
       const nextBtn = el.querySelector('#dict-next');
-      if (nextBtn) nextBtn.onclick = next;
+      if (nextBtn) nextBtn.onclick = () => next(false);
       const quit = el.querySelector('#dict-quit');
       if (quit)
         quit.onclick = () => {
@@ -522,12 +578,9 @@
     }
 
     const again = el.querySelector('#dict-again');
-    if (again) {
-      again.onclick = () => {
-        st.phase = 'setup';
-        render();
-      };
-    }
+    if (again) again.onclick = st.cardIds === null ? () => window.App.go('dictation') : start;
+    const setup = el.querySelector('#dict-setup');
+    if (setup) setup.onclick = () => window.App.go('dictation');
     const study = el.querySelector('#dict-study');
     if (study) study.onclick = () => window.App.go('study');
   }
@@ -541,12 +594,26 @@
     status: 'live',
     phase: 3,
     capabilities: ['dictation'],
-    mount(el) {
+    mount(el, { params }) {
+      // 切换语言只是同一路由重绘，不能重开已计分的题或重新发声。
+      if (params === routeParams) {
+        render();
+        if (st.phase === 'run') setVoice(st.voice);
+        return;
+      }
+      routeParams = params;
+      stopSpeak();
+      st.cardIds = Object.hasOwn(params, 'cardIds')
+        ? [...new Set(Array.isArray(params.cardIds) ? params.cardIds : [])]
+        : null;
       st.phase = 'setup';
       st.result = null;
-      render();
+      st.queue = [];
+      if (st.cardIds !== null) start();
+      else render();
     },
     unmount() {
+      routeParams = null;
       stopSpeak();
     },
 

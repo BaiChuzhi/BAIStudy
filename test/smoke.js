@@ -48,6 +48,18 @@ ipcMain.handle('focus:give-up', () => ({ ok: true }));
 ipcMain.handle('focus:state', () => ({ active: false, endsAt: 0, total: 0 }));
 ipcMain.handle('media:probe', () => 'UNAVAILABLE');
 
+// 截图只需要未配置的本地状态，不连接 MySQL 或启动视频渲染。
+ipcMain.handle('db:status', () => ({ ok: true, configured: false, connected: false }));
+ipcMain.handle('db:courses', () => ({ ok: true, connected: false, courses: [] }));
+ipcMain.handle('games:catalog', () => ({
+  ok: true,
+  connected: false,
+  source: 'local',
+  games: require('../main/games/manifest').list(),
+}));
+ipcMain.handle('video:status', () => ({ ok: true, ffmpeg: { ok: false, code: 'NO_FFMPEG' } }));
+ipcMain.handle('video:list', () => ({ ok: true, items: [] }));
+
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 1280,
@@ -196,5 +208,5 @@ app.whenReady().then(async () => {
   console.log('\n--- console errors ---');
   console.log(errors.length ? errors.join('\n') : 'none');
 
-  setTimeout(() => app.quit(), 300);
+  app.exit(errors.length ? 1 : 0);
 });

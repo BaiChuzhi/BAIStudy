@@ -11,6 +11,7 @@
  * Usage:
  *   node test/run-suite.js                  # every suite, in order
  *   node test/run-suite.js --only focus     # one suite
+ *   node test/run-suite.js --list-json      # 仅输出套件名 JSON 数组，不启动 Electron
  *   node test/run-suite.js --skip ui,game   # everything but those
  *
  * Exit code: 0 when every selected suite passed and touched nothing shared,
@@ -24,15 +25,22 @@ const { snapshot, diff, describe } = require('./lib/isolation.js');
 
 const ROOT = path.resolve(__dirname, '..');
 
-// The end-to-end suites, in the order they should run.
+// 本地默认运行与 CI 矩阵共用的常规套件，按执行顺序排列。需要外部 MySQL 的 test:db 保持手动。
 const SUITES = [
   { name: 'ui', file: 'test/smoke.js', label: 'visual smoke (screenshots + console errors)' },
   { name: 'modules', file: 'test/e2e-modules.js', label: 'kernel / nav / hub / micro / companion' },
+  { name: 'micro-targets', file: 'test/e2e-micro-targets.js', label: '微学习指定卡片与定向复盘' },
   { name: 'programs', file: 'test/e2e-programs.js', label: 'the nine phase-2 programs' },
   { name: 'media', file: 'test/e2e-media.js', label: '真实播放器、逐词进度与磁盘续听' },
   { name: 'learning-plan', file: 'test/e2e-learning-plan.js', label: '旧学习计划兼容' },
+  { name: 'home-study', file: 'test/e2e-home-study.js', label: '首页实际到期卡与新词直达' },
   { name: 'studio', file: 'test/e2e-studio.js', label: 'personalisation' },
   { name: 'modes', file: 'test/e2e-modes.js', label: 'the five new learning modes' },
+  {
+    name: 'targeted-practice',
+    file: 'test/e2e-targeted-practice.js',
+    label: '专项入口、真实易混词对与听写计分',
+  },
   { name: 'game', file: 'test/e2e-game.js', label: 'the word garden' },
   {
     name: 'storage',
@@ -53,7 +61,7 @@ const SUITES = [
 ];
 
 function parseArgs(argv) {
-  const out = { only: [], skip: [] };
+  const out = { only: [], skip: [], listJson: argv.includes('--list-json') };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--only' && argv[i + 1])
       out.only.push(...argv[i + 1].split(',').map((s) => s.trim()));
@@ -227,6 +235,11 @@ async function main() {
   if (!suites.length) {
     console.error('run-suite: no suite matched the filter');
     process.exit(1);
+  }
+
+  if (args.listJson) {
+    console.log(JSON.stringify(suites.map((s) => s.name)));
+    return;
   }
 
   console.log(`run-suite: ${suites.length} suite(s): ${suites.map((s) => s.name).join(', ')}`);
