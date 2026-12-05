@@ -16,9 +16,10 @@
   const icon = window.UI.icon;
   const esc = window.Luma.esc;
   const C = window.Curriculum;
+  let routeParams = null;
 
   const st = {
-    phase: 'setup', // setup | run | done
+    phase: 'setup', // setup | run | done | empty
     deckId: 'all',
     pair: null, // { a: card, b: card, assigns: {meaningId: front} }
     selected: null, // meaning side the learner clicked
@@ -27,6 +28,7 @@
     total: 6,
     correct: 0,
     pairs: [],
+    requestedPairs: null,
   };
 
   /* -------------------------------- pairing -------------------------------- */
@@ -73,18 +75,38 @@
     for (let i = 0; i < rest.length - 1; i += 2)
       picked.push({ a: rest[i], b: rest[i + 1], sim: 0 });
 
-    return window.Quiz.shuffle(picked.slice(0, st.total)).map((p) => ({
-      a: p.a,
-      b: p.b,
-      assigns: {},
-      answer: { [p.a.id]: p.a.front, [p.b.id]: p.b.front },
-    }));
+    return window.Quiz.shuffle(picked.slice(0, st.total)).map(({ a, b }) => makePair(a, b));
+  }
+
+  function makePair(a, b) {
+    return { a, b, assigns: Object.create(null), answer: { [a.id]: a.front, [b.id]: b.front } };
+  }
+
+  function resolvePairs(pairs) {
+    const { targetCardIndex, formKey } = window.Quiz;
+    const cards = targetCardIndex(window.Store.data.decks);
+    const seen = new Set();
+    const result = [];
+    for (const ids of pairs) {
+      if (!Array.isArray(ids) || ids.length !== 2) continue;
+      const [a, b] = ids.map((id) => cards.get(id));
+      if (!a || !b) continue;
+      if (formKey(a.front) === formKey(b.front) || formKey(a.back) === formKey(b.back)) continue;
+      const key = JSON.stringify([a.id, b.id].sort());
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(makePair(a, b));
+    }
+    return result;
   }
 
   function start() {
-    st.pairs = buildPairs(st.deckId);
+    st.pairs = st.requestedPairs === null ? buildPairs(st.deckId) : resolvePairs(st.requestedPairs);
     if (!st.pairs.length) {
-      window.UI.toast(t('con.noPairs'));
+      if (st.requestedPairs !== null) {
+        st.phase = 'empty';
+        render();
+      } else window.UI.toast(t('con.noPairs'));
       return;
     }
     st.pair = st.pairs[0];
@@ -218,7 +240,7 @@
                 const wrong = st.done && assigned && assigned !== m.front;
                 return `
                 <button class="con-side ${st.selected === m.id ? 'is-selected' : ''} ${assigned ? 'is-used' : ''} ${right ? 'is-right' : ''} ${wrong ? 'is-wrong' : ''}"
-                  data-meaning="${m.id}" ${st.done || assigned ? 'disabled' : ''}>
+                  data-meaning="${esc(m.id)}" ${st.done || assigned ? 'disabled' : ''}>
                   <span class="con-side__label">${t('con.meaning')}</span>
                   <span class="con-side__text">${esc(m.back)}</span>
                   <span class="con-side__slot">${assigned ? esc(assigned) : t('con.emptySlot')}</span>
@@ -290,7 +312,7 @@
             <div class="sub">${t('con.subtitle')}</div>
           </div>
         </div>
-        ${st.phase === 'setup' ? setupView() : st.phase === 'run' ? runView() : doneView()}
+        ${st.phase === 'empty' ? `<div class="empty-state"><strong>${t('con.noTargetPairs')}</strong><button class="btn btn--soft" id="con-book">${t('con.setupTitle')}</button></div>` : st.phase === 'setup' ? setupView() : st.phase === 'run' ? runView() : doneView()}
       </section>`;
     bind();
   }
@@ -353,17 +375,9 @@
     }
 
     const again = el.querySelector('#con-again');
-    if (again)
-      again.onclick = () => {
-        st.phase = 'setup';
-        render();
-      };
+    if (again) again.onclick = st.requestedPairs === null ? () => window.App.go('contrast') : start;
     const book = el.querySelector('#con-book');
-    if (book)
-      book.onclick = () => {
-        st.phase = 'setup';
-        render();
-      };
+    if (book) book.onclick = () => window.App.go('contrast');
   }
 
   window.Luma.define({
@@ -375,10 +389,20 @@
     status: 'live',
     phase: 3,
     capabilities: ['contrast'],
-    mount(el) {
+    mount(el, { params }) {
+      if (params === routeParams) return render();
+      routeParams = params;
+      st.requestedPairs = Object.hasOwn(params, 'pairs')
+        ? Array.isArray(params.pairs)
+          ? params.pairs
+          : []
+        : null;
       st.phase = 'setup';
-      render();
+      if (st.requestedPairs !== null) start();
+      else render();
     },
-    unmount() {},
+    unmount() {
+      routeParams = null;
+    },
   });
 })();

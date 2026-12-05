@@ -24,13 +24,18 @@ test('工作流的 suite 轴消费发现步骤的 JSON，而不是第二份静�
   assert.match(ci, /^\s*suite:\s*\$\{\{\s*fromJSON\(needs\.[\w-]+\.outputs\.[\w-]+\)\s*\}\}/m);
 });
 
-test('CI 清单是纯 JSON：包含 media 和 learning-plan，不含手动 MySQL 套件', () => {
+test('CI 清单是纯 JSON：每个常规 E2E 恰好登记一次，不含手动 MySQL 套件', () => {
   const suites = list(runner);
   assert.ok(Array.isArray(suites));
   assert.ok(suites.includes('media'));
   assert.ok(suites.includes('learning-plan'));
   assert.ok(!suites.includes('db'));
-  assert.equal(suites.length, new Set(suites).size);
+  // 按现有文件命名约定核对，新增常规套件不需要再维护第二份白名单。
+  const files = fs.readdirSync(testDir);
+  const expected = files
+    .filter((file) => file === 'smoke.js' || (/^e2e-.+\.js$/.test(file) && file !== 'e2e-db.js'))
+    .map((file) => (file === 'smoke.js' ? 'ui' : file.slice(4, -3)));
+  assert.deepEqual(suites.sort(), expected.sort());
 });
 
 test('只在临时副本的 SUITES 登记一次，新套件即出现在清单且可被 --only 选中', (t) => {

@@ -34,7 +34,11 @@
       if (state.status === 'planned' && e.status !== 'soon') return false;
       if (!q) return true;
       const c = window.Catalog.localize(e, lang);
-      return (c.t + ' ' + c.d).toLowerCase().includes(q);
+      const terms = [c.t, c.d];
+      if (e.id === 'dictation' || e.hubParent === 'dictation') {
+        terms.push(window.t('hub.practiceTitle'), window.t('hub.practice.' + e.id), e.zh.t, e.en.t);
+      }
+      return terms.join(' ').toLowerCase().includes(q);
     };
     return (
       groups
@@ -61,6 +65,21 @@
   }
 
   function card(entry, included) {
+    if (entry.id === 'dictation') {
+      return `<section class="hub-card" data-practice-group aria-labelledby="hub-practice-title">
+        <span class="hub-card__ic hub-card__ic--photo"><img src="${PHOTO_ICONS.dictation}" alt="" decoding="async" /></span>
+        <div class="hub-card__body">
+          <strong class="hub-card__title" id="hub-practice-title">${window.t('hub.practiceTitle')} ${pill(entry.status)}</strong>
+          <span class="hub-card__desc">${window.t('hub.practiceDesc')}</span>
+          <div class="chips">${[entry, ...included]
+            .map(
+              (e) =>
+                `<button class="chip" data-entry="${e.id}">${window.t('hub.practice.' + e.id)}</button>`,
+            )
+            .join('')}</div>
+        </div>
+      </section>`;
+    }
     const c = window.Catalog.localize(entry, window.I18N.lang);
     const tone = TONES[entry.cat] || 'sage';
     const photo = PHOTO_ICONS[entry.id];

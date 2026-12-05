@@ -116,8 +116,8 @@ app.whenReady().then(async () => {
     await act(`App.go('hub')`);
     await wait(600);
     check(
-      'hub lists every capability',
-      (await read(`document.querySelectorAll('#hub-grid .hub-card').length`)) === 27,
+      '27 项能力在学习中心按 25 张入口卡展示',
+      (await read(`document.querySelectorAll('#hub-grid > .hub-card').length`)) === 25,
     );
     await act(`document.querySelector('[data-entry="video"]').click()`);
     await wait(700);
@@ -512,6 +512,11 @@ app.whenReady().then(async () => {
         setupPhoto.idleWave > 10,
       JSON.stringify(setupPhoto),
     );
+    // 原三档批改测试需要一次已播完的语音，而不依赖测试机安装的系统声音。
+    await act(`Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+      speak(u) { u.onstart(); queueMicrotask(() => u.onend()); }, cancel() {},
+    } });`);
+    await click('#dict-deck [data-deck="deck-en"]');
     await click('#dict-start');
     await wait(700);
     check(
@@ -586,15 +591,8 @@ app.whenReady().then(async () => {
     //     which letters line up instead of shifting everything
     await click('#dict-next');
     await wait(320);
-    // The grader only calls an edit distance of one "close" when the answer
-    // has at least four letters, and the queue is shuffled — so advance until
-    // such a word turns up instead of betting on the next card.
-    let word2 = await read(`window.Luma.get('dictation').debugWord()`);
-    for (let i = 0; i < 6 && word2.length < 4; i += 1) {
-      await click('#dict-next');
-      await wait(260);
-      word2 = await read(`window.Luma.get('dictation').debugWord()`);
-    }
+    // 前面选择的示例卡组中，每个词都足够长，可验证一次替换属于“接近”。
+    const word2 = await read(`window.Luma.get('dictation').debugWord()`);
     // A slip that repeats the last letter would type the word correctly.
     const slip = word2.slice(-1).toLowerCase() === 'q' ? 'x' : 'q';
     const typo = word2.slice(0, -1) + slip;

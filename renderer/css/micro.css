@@ -544,6 +544,8 @@
 
 .mcb-summary .mcb-actions {
   justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 4px;
 }
 

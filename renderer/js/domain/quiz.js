@@ -89,5 +89,29 @@
     return (decks || []).reduce((all, d) => all.concat(d.cards || []), []);
   }
 
-  window.Quiz = { buildRound, weightedPick, shuffle, poolFrom };
+  // 定向练习必须定位到唯一的原卡；重号和残缺词卡不能代替用户实际做错的卡。
+  function targetCardIndex(decks) {
+    const index = new Map();
+    for (const card of poolFrom(decks)) {
+      if (typeof card?.id !== 'string' || !card.id.trim()) continue;
+      const playable =
+        typeof card.front === 'string' &&
+        card.front.trim() &&
+        typeof card.back === 'string' &&
+        card.back.trim();
+      index.set(card.id, !index.has(card.id) && playable ? card : null);
+    }
+    return index;
+  }
+
+  // 选词和定向辨析都按可见词形比较，保留标点，不使用宽松的拼写判分规则。
+  function formKey(value) {
+    return String(value || '')
+      .normalize('NFKC')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  }
+
+  window.Quiz = { buildRound, weightedPick, shuffle, poolFrom, targetCardIndex, formKey };
 })();

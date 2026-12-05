@@ -136,7 +136,7 @@ async function verify() {
     `['blended', 'bootcamp'].every(id => Luma.get(id).surface === 'hidden' && Catalog.byId(id).module === id) &&
     !!document.querySelector('#hub-grid button[data-entry="blended"]') &&
     !document.querySelector('#hub-grid [data-entry="bootcamp"], #nav [data-route="bootcamp"], #nav [data-route="blended"]') &&
-    document.querySelectorAll('#hub-grid button[data-entry]').length === Catalog.entries.length - 1`,
+    document.querySelectorAll('#hub-grid > .hub-card').length === Catalog.entries.filter(e => !e.hubParent).length`,
   );
   await click('#hub-cats [data-cat="model"]');
   await click('#hub-status [data-status="available"]');
@@ -218,8 +218,10 @@ async function verify() {
      document.querySelectorAll('.mcb-dot').length === 1 && document.querySelector('#micro-time').textContent.endsWith('08:00')`,
   );
   await click('#mcb-next');
-  await click('[data-choice="0"]');
-  await click('#mcb-next');
+  await check(
+    '计划卡组只有一个词，直接进入拼写而不出单选项题',
+    `!!document.querySelector('#mcb-answer') && !document.querySelector('[data-choice]')`,
+  );
   await run(
     `document.querySelector('#mcb-answer').value = 'river'; document.querySelector('#mcb-form').requestSubmit()`,
   );

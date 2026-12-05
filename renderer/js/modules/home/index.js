@@ -115,6 +115,32 @@
     };
   }
 
+  function newWordIds(decks) {
+    const seen = window.Programs.micro.seen();
+    const byId = new Map();
+    for (const card of window.Quiz.poolFrom(decks)) {
+      // micro 的路由和已学记录只有卡片 ID，重号时不能替用户选其中一张。
+      byId.set(card.id, byId.has(card.id) ? null : card);
+    }
+    const ids = [];
+    for (const card of byId.values()) {
+      if (
+        !card ||
+        typeof card.id !== 'string' ||
+        !card.id.trim() ||
+        Object.hasOwn(seen, card.id) ||
+        typeof card.front !== 'string' ||
+        !card.front.trim() ||
+        typeof card.back !== 'string' ||
+        !card.back.trim()
+      )
+        continue;
+      ids.push(card.id);
+      if (ids.length === 5) break;
+    }
+    return ids;
+  }
+
   const pct = (a, b) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
 
   const view = {
@@ -125,7 +151,12 @@
       const data = S.data;
       const name = data.profile.name || t('home.anonymous');
       const today = S.today();
-      const due = S.dueTotal();
+      const at = Date.now();
+      const dueByDeck = data.decks
+        .map((deck) => ({ deck, cardIds: S.dueCards(deck, at).map((card) => card.id) }))
+        .filter(({ cardIds }) => cardIds.length);
+      const due = dueByDeck.reduce((sum, group) => sum + group.cardIds.length, 0);
+      const newCardIds = newWordIds(data.decks);
       const streak = data.streak.count || 0;
       const todayKey = S.dayKey();
       const note = data.notes[todayKey] || '';
@@ -172,8 +203,11 @@
               t('home.scale', { courses: f.courses, games: f.games, quiz: f.quiz }),
             )}</p>
             <div class="hero__actions">
-              <button class="btn btn--primary" data-act="continue">
-                ${t('home.continue')} ${icon('arrowRight', 16)}
+              <button class="btn btn--primary" data-act="continue" ${due ? '' : 'disabled'}>
+                ${due ? t('home.reviewDue', { n: due }) : t('home.noDue')}
+              </button>
+              <button class="btn btn--soft" data-act="new-words" ${newCardIds.length ? '' : 'disabled'}>
+                ${newCardIds.length ? t('home.learnNew', { n: newCardIds.length }) : t('home.noNew')}
               </button>
               <button class="btn btn--soft" data-act="focus">${icon('timer', 16)} ${t('home.startFocus')}</button>
               <button class="btn btn--soft" data-act="lobby">${icon('sword', 15)} ${t('home.ctaLobby')}</button>
@@ -211,10 +245,10 @@
           <button class="linkbtn" data-module="hub">${t('home.explore', { n: f.abilities })}</button>
         </div>
         <div class="next-row">
-          <button class="next-card" data-act="continue">
+          <button class="next-card" ${due ? 'data-act="continue"' : 'data-module="study"'}>
             <span class="next-card__kicker">${icon('layers', 12)} ${t('home.next.review')}</span>
-            <span class="next-card__title">${t('home.next.reviewTitle', { n: due })}</span>
-            <span class="next-card__meta">${t('home.next.reviewMeta')}</span>
+            <span class="next-card__title">${due ? t('home.next.reviewTitle', { n: due }) : t('home.noDue')}</span>
+            <span class="next-card__meta">${t(due ? 'home.next.reviewMeta' : 'home.noDueHint')}</span>
             <span class="next-card__bar"><span class="next-card__fill" style="width:${due ? 100 : 0}%"></span></span>
           </button>
 
@@ -416,16 +450,15 @@
                 due > 0
                   ? `
                 <div class="mini-list">
-                  ${data.decks
-                    .filter((d) => S.dueCards(d).length)
+                  ${dueByDeck
                     .slice(0, 2)
                     .map(
-                      (d) => `
+                      ({ deck, cardIds }) => `
                     <div class="mini-row">
                       <span class="badge-dot"></span>
-                      <span class="mini-row__title">${escapeHtml(S.deckTitle(d))}</span>
-                      <span class="mini-row__meta">${t('study.due', { n: S.dueCards(d).length })}</span>
-                      <button class="btn btn--sm btn--soft" data-review="${d.id}">${t('study.review')}</button>
+                      <span class="mini-row__title">${escapeHtml(S.deckTitle(deck))}</span>
+                      <span class="mini-row__meta">${t('study.due', { n: cardIds.length })}</span>
+                      <button class="btn btn--sm btn--soft" data-review="${escapeHtml(deck.id)}">${t('study.review')}</button>
                     </div>`,
                     )
                     .join('')}
@@ -433,7 +466,6 @@
                   : `
                 <div class="empty-state" style="padding:18px 8px">
                   <strong>${t('home.noDue')}</strong>
-                  <p>${t('home.noDueHint')}</p>
                 </div>`
               }
             </div>
@@ -443,15 +475,19 @@
 
       /* ------------------------------- wiring ------------------------------ */
 
-      const goReview = () => {
-        const deck = window.Store.data.decks.find((d) => window.Store.dueCards(d).length);
-        if (deck) window.App.go('study', { mode: 'review', deckId: deck.id });
-        else window.App.go('study');
+      const goReview = (groups) => {
+        if (!groups.length) return;
+        window.App.go('study', {
+          mode: 'review',
+          dueSelection: groups.map(({ deck, cardIds }) => ({ deckId: deck.id, cardIds })),
+        });
       };
-
       el.querySelectorAll('[data-act="continue"]').forEach((b) =>
-        b.addEventListener('click', goReview),
+        b.addEventListener('click', () => goReview(dueByDeck)),
       );
+      el.querySelector('[data-act="new-words"]').addEventListener('click', () => {
+        if (newCardIds.length) window.App.go('micro', { newCardIds, deckId: 'all' });
+      });
       el.querySelector('[data-act="focus"]').addEventListener('click', () =>
         window.App.go('focus', { start: true }),
       );
@@ -476,7 +512,7 @@
       });
       el.querySelectorAll('[data-review]').forEach((b) => {
         b.addEventListener('click', () =>
-          window.App.go('study', { mode: 'review', deckId: b.dataset.review }),
+          goReview(dueByDeck.filter(({ deck }) => deck.id === b.dataset.review)),
         );
       });
 
