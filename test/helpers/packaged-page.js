@@ -28,6 +28,24 @@ function probePort(portFile, logFile, read = fs.readFileSync) {
   );
 }
 
+/**
+ * Is this the page this EXE serves — its own app.asar entry?
+ *
+ * A harness that reads `location.href` right after connecting can catch the
+ * renderer mid-navigation: the evaluate then answers with no value at all, and
+ * handing that to `fileURLToPath` fails far away from the cause. Anything that
+ * is not a file URL, or that cannot be turned into a path, is simply not the
+ * page yet — the caller keeps waiting instead of crashing on a guess.
+ */
+function isEntryUrl(href, entry) {
+  if (typeof href !== 'string' || !href.startsWith('file:')) return false;
+  try {
+    return path.relative(entry, fileURLToPath(href)) === '';
+  } catch {
+    return false;
+  }
+}
+
 async function until(label, probe, deadline, child) {
   while (Date.now() < deadline) {
     if (child.exitCode !== null || child.signalCode) {
@@ -145,12 +163,7 @@ async function exercisePage(report, root, timeout) {
         signal: AbortSignal.timeout(3000),
       });
       assert.ok(response.ok, `本机页面列表：HTTP ${response.status}`);
-      return (await response.json()).find(
-        (p) =>
-          p.type === 'page' &&
-          p.url.startsWith('file:') &&
-          path.relative(entry, fileURLToPath(p.url)) === '',
-      );
+      return (await response.json()).find((p) => p.type === 'page' && isEntryUrl(p.url, entry));
     });
     assert.equal(new URL(page.webSocketDebuggerUrl).port, String(port));
     client = await connect(
@@ -161,11 +174,13 @@ async function exercisePage(report, root, timeout) {
     const { send } = client;
     await send('Runtime.enable');
     const read = async (expression) => {
-      const { result, exceptionDetails } = await send('Runtime.evaluate', {
+      const reply = await send('Runtime.evaluate', {
         expression,
         awaitPromise: true,
         returnByValue: true,
       });
+      if (!reply) throw new Error(`页面未应答：${expression}`);
+      const { result, exceptionDetails } = reply;
       if (exceptionDetails)
         throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
       return result.value;
@@ -184,7 +199,12 @@ async function exercisePage(report, root, timeout) {
         await send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
       }
     };
-    report.page = await read('location.href');
+    // The renderer can still be navigating when the socket opens, so the URL
+    // is polled rather than read once: a mid-navigation answer has no value.
+    report.page = await wait('当前页面就是本次 app.asar 中的 index.html', async () => {
+      const href = await read('location.href');
+      return isEntryUrl(href, entry) ? href : null;
+    });
     assert.equal(path.relative(entry, fileURLToPath(report.page)), '');
     await wait('首次启动引导及 preload', () =>
       read(
@@ -260,4 +280,4 @@ async function exercisePage(report, root, timeout) {
   }
 }
 
-module.exports = { exercisePage, probePort };
+module.exports = { exercisePage, probePort, isEntryUrl };
