@@ -12,7 +12,7 @@
     "url": "git+https://github.com/BaiChuzhi/luma-study.git"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.22.1"
   },
   "scripts": {
     "start": "electron .",
@@ -42,8 +42,11 @@
     "test:e2e": "node test/run-suite.js",
     "test": "npm run test:guard && npm run test:unit && npm run test:quiz && npm run test:levels && npm run test:e2e",
     "pack": "electron-builder --dir",
+    "predist": "node tools/check-release-version.js",
     "dist": "electron-builder --win nsis",
+    "predist:portable": "node tools/check-release-version.js",
     "dist:portable": "electron-builder --win portable",
+    "release:check": "node tools/check-release-version.js --release",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

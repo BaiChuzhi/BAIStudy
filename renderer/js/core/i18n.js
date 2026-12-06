@@ -56,6 +56,7 @@
       'common.later': 'Later',
       'common.optional': 'Optional',
       'common.saved': 'Saved',
+      'common.notSaved': 'Not saved — click to retry',
       'common.empty': 'Nothing here yet',
 
       'home.morning': 'Good morning',
@@ -1823,6 +1824,7 @@
       'common.later': '稍后',
       'common.optional': '可选',
       'common.saved': '已保存',
+      'common.notSaved': '未保存，点击重试',
       'common.empty': '这里还是空的',
 
       'home.morning': '早上好',

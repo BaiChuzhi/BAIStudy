@@ -14,7 +14,7 @@
 
 <img alt="Electron 33" src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" />
 <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white" />
-<img alt="Node 20.19+" src="https://img.shields.io/badge/Node-20.19%2B-339933?logo=nodedotjs&logoColor=white" />
+<img alt="Node 22.22.1+" src="https://img.shields.io/badge/Node-22.22.1%2B-339933?logo=nodedotjs&logoColor=white" />
 <img alt="MIT" src="https://img.shields.io/badge/license-MIT-9a7b4f" />
 <img alt="offline first" src="https://img.shields.io/badge/data-local%20only-6d8b74" />
 
@@ -79,7 +79,8 @@ npm install
 npm start
 ```
 
-需要 **Node 20.19+** 与 Windows 10/11（窗口效果、锁机用的都是系统接口）。
+需要 **Node 22.22.1+** 与 Windows 10/11（窗口效果、锁机用的都是系统接口）。
+下限由锁定的 `lint-staged` 决定：提交钩子必须在声明的最低版本上能跑。
 唯一的运行时依赖是 `mysql2`——只有开启 MySQL 镜像时才会用到，其余全是原生 JS。
 
 视频演示课要用 ffmpeg 现场合成 MP4，可选：

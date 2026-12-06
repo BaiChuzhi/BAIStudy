@@ -34,6 +34,13 @@ const SUITES = [
   { name: 'media', file: 'test/e2e-media.js', label: '真实播放器、逐词进度与磁盘续听' },
   { name: 'learning-plan', file: 'test/e2e-learning-plan.js', label: '旧学习计划兼容' },
   { name: 'home-study', file: 'test/e2e-home-study.js', label: '首页实际到期卡与新词直达' },
+  { name: 'journal-save', file: 'test/e2e-journal-save.js', label: '日记写盘结果与关窗落盘' },
+  { name: 'lang-switch', file: 'test/e2e-lang-switch.js', label: '切换语言不重置听写与听学' },
+  {
+    name: 'course-import',
+    file: 'test/e2e-course-import.js',
+    label: '导入课程的题目归属与触发位置',
+  },
   { name: 'studio', file: 'test/e2e-studio.js', label: 'personalisation' },
   { name: 'modes', file: 'test/e2e-modes.js', label: 'the five new learning modes' },
   {

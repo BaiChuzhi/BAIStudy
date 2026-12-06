@@ -531,3 +531,58 @@ test('programs.ensure: an old flipped pack is repaired field by field', async ()
   );
   assert.strictEqual(p.flipped[0].notes, '', 'a missing notes should become an empty string');
 });
+
+/* --------------------------- challenge badges --------------------------- */
+
+async function challengeRealm() {
+  const ctx = loadDomain(['srs.js', 'store.js', 'programs.js']);
+  await ctx.window.Store.load();
+  return ctx;
+}
+
+function earnedBadges(ctx) {
+  return ctx.window.Programs.challenge
+    .badges()
+    .filter((b) => b.earned)
+    .map((b) => b.id);
+}
+
+test('challenge.badges: quitting after one correct answer must not earn the perfect badge', async () => {
+  const ctx = await challengeRealm();
+  ctx.window.Programs.challenge.record({ score: 10, correct: 1, total: 1, full: 10 });
+
+  const ids = earnedBadges(ctx);
+  assert.ok(ids.includes('first'), 'the run itself still counts as a first run');
+  assert.ok(!ids.includes('perfect'), '1/1 out of ten questions is not a perfect round');
+  assert.ok(!ids.includes('sharp'), 'an accuracy badge has to come from a full round');
+});
+
+test('challenge.badges: a full round answered correctly earns perfect and sharp', async () => {
+  const ctx = await challengeRealm();
+  ctx.window.Programs.challenge.record({ score: 100, correct: 10, total: 10, full: 10 });
+
+  const ids = earnedBadges(ctx);
+  assert.ok(ids.includes('perfect'), '10/10 is a perfect round');
+  assert.ok(ids.includes('sharp'), 'a full round at 100% also clears the 85% bar');
+});
+
+test('challenge.badges: an unfinished round stays unearned, the same score finished earns sharp', async () => {
+  const ctx = await challengeRealm();
+  ctx.window.Programs.challenge.record({ score: 50, correct: 9, total: 9, full: 10 });
+  assert.ok(!earnedBadges(ctx).includes('sharp'), '9/9 out of ten questions is not a full round');
+
+  ctx.window.Programs.challenge.record({ score: 90, correct: 9, total: 10, full: 10 });
+  assert.ok(earnedBadges(ctx).includes('sharp'), '9/10 of a full round is 90%');
+});
+
+test('challenge.badges: a run saved before the planned length existed keeps its badge', async () => {
+  const ctx = await challengeRealm();
+  ctx.window.Store.data.programs = {
+    challenge: { runs: [{ id: 'legacy', score: 80, correct: 5, total: 5 }], badges: [] },
+  };
+
+  assert.ok(
+    earnedBadges(ctx).includes('perfect'),
+    'an old run must not lose a badge the user already earned',
+  );
+});

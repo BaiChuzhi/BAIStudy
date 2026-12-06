@@ -1052,6 +1052,13 @@ ipcMain.handle('store:load', () => {
   return readStore();
 });
 ipcMain.handle('store:save', (_e, data) => writeStore(data));
+/**
+ * The blocking twin of store:save, used only when the window is closing and
+ * the renderer cannot wait for a promise. Same writer, same refusals.
+ */
+ipcMain.on('store:flush', (e, data) => {
+  e.returnValue = writeStore(data);
+});
 ipcMain.handle('store:path', () => dataFile());
 /** The candidates a user could restore from (read only). */
 ipcMain.handle('store:backups', () => listRecoverable());

@@ -592,5 +592,30 @@
       st.phase = 'setup';
       document.removeEventListener('keydown', keyHandler);
     },
+
+    /**
+     * Redraw the page in the new language without touching the session.
+     *
+     * Re-mounting used to throw the learner back to the deck map and save the
+     * session a second time. Here the phase, the current word, the heard set
+     * and the paused state stay as they are: only the text is rebuilt, and a
+     * running utterance keeps running because the cycle it belongs to is left
+     * alone. No checkpoint is written, so nothing is counted twice.
+     */
+    relabel(el) {
+      if (st.phase === 'play') {
+        const deck = deckById(st.deckId);
+        if (!deck) return;
+        playView(el, deck);
+        paintPlay(el);
+        return;
+      }
+      if (st.phase === 'done') {
+        doneView(el);
+        return;
+      }
+      const picker = el.querySelector('#media-picker');
+      setupView(el, Boolean(picker && picker.open));
+    },
   });
 })();

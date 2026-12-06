@@ -19,7 +19,9 @@ npm start              # 启动应用
 ```
 
 要求：**Windows 10/11**（专注锁机依赖 WinRT 媒体会话与 `taskkill`）、
-**Node.js >= 20.19**（`package.json` 的 `engines` 字段已声明）。
+**Node.js >= 22.22.1**（`package.json` 的 `engines` 字段已声明）。
+这个下限来自锁定的 `lint-staged@17.6.0`：提交钩子要在声明的最低版本上真的能跑，
+声明一个更低的版本只会让钩子在某些机器上直接失败。CI 固定用这个版本验证。
 
 > **重要**：仓库里有 `package-lock.json`，**必须提交**。`npm ci` 会严格按 lockfile 安装；
 > `npm install` 可能把 Electron 换成另一个小版本，而本项目对 Electron 版本敏感。

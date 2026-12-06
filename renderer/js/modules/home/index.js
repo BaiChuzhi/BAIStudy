@@ -14,6 +14,25 @@
   /** Escaping is a cross-module concern — the kernel owns the one implementation. */
   const escapeHtml = window.Luma.esc;
 
+  /**
+   * The journal's window-close flush, kept at module scope.
+   *
+   * `App.render()` re-mounts a module without unmounting it first, so the
+   * previous handler has to be dropped on every mount or the listeners pile
+   * up. Dropping it still runs it once: a write that is still pending has to
+   * reach the disk before the old page goes away.
+   */
+  let flushJournal = null;
+
+  function dropFlush() {
+    if (!flushJournal) return;
+    window.removeEventListener('beforeunload', flushJournal);
+    window.removeEventListener('pagehide', flushJournal);
+    const previous = flushJournal;
+    flushJournal = null;
+    previous();
+  }
+
   function greetingKey() {
     const h = new Date().getHours();
     if (h < 12) return 'home.morning';
@@ -520,19 +539,68 @@
       const ta = el.querySelector('#journal');
       const state = el.querySelector('#note-state');
       let timer = null;
+      let hintTimer = null; // the "saved" hint fades; only one fade may be pending
+      let unwritten = false; // the save on disk does not hold this text yet
+
+      const showSaved = () => {
+        // A fade left over from an earlier save must not wipe this hint.
+        clearTimeout(hintTimer);
+        state.textContent = window.t('common.saved');
+        state.classList.remove('is-failed');
+        hintTimer = setTimeout(() => {
+          hintTimer = null;
+          if (state.textContent === window.t('common.saved')) state.textContent = '';
+        }, 1600);
+      };
+      const showFailed = () => {
+        clearTimeout(hintTimer);
+        hintTimer = null;
+        state.textContent = window.t('common.notSaved');
+        state.classList.add('is-failed');
+      };
+      const commit = async () => {
+        timer = null;
+        // "Saved" is a claim about the disk, so it waits for the write.
+        const ok = await window.Store.save();
+        if (ok) {
+          unwritten = false;
+          showSaved();
+        } else {
+          showFailed();
+        }
+      };
+
       ta.addEventListener('input', () => {
-        clearTimeout(timer);
+        // The text enters the save at once; only the disk write waits. A
+        // re-render (adding a goal, switching language) therefore keeps it.
+        window.Store.data.notes[todayKey] = ta.value;
+        window.Store.touch();
+        unwritten = true;
+        state.classList.remove('is-failed');
         state.textContent = '…';
-        timer = setTimeout(() => {
-          window.Store.data.notes[todayKey] = ta.value;
-          window.Store.touch();
-          window.Store.save();
-          state.textContent = window.t('common.saved');
-          setTimeout(() => {
-            if (state.textContent === window.t('common.saved')) state.textContent = '';
-          }, 1600);
-        }, 500);
+        clearTimeout(timer);
+        timer = setTimeout(commit, 500);
       });
+
+      // A refused write must not need the text to be typed again to retry.
+      state.addEventListener('click', () => {
+        if (!state.classList.contains('is-failed')) return;
+        clearTimeout(timer);
+        commit();
+      });
+
+      // Closing the window must not eat the last sentence: the debounce is a
+      // courtesy to the disk, never a reason to lose text.
+      dropFlush();
+      flushJournal = () => {
+        if (!unwritten) return;
+        clearTimeout(timer);
+        timer = null;
+        unwritten = false;
+        window.Store.flushSync();
+      };
+      window.addEventListener('beforeunload', flushJournal);
+      window.addEventListener('pagehide', flushJournal);
 
       el.querySelectorAll('[data-mood]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -596,6 +664,9 @@
     capabilities: [],
     mount(el, ctx) {
       view.render(el, ctx.params);
+    },
+    unmount() {
+      dropFlush();
     },
   });
 })();

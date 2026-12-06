@@ -877,6 +877,53 @@
       return () => saveListeners.delete(cb);
     },
 
+    /**
+     * Write the save right now and wait for it, for the window-close path.
+     *
+     * `save()` answers with a promise, so a window that closes while the write
+     * is still in flight can lose the last keystrokes. The preload bridge
+     * exposes a blocking channel for exactly that moment. A protected save
+     * still refuses to write a single byte, and without the blocking channel
+     * (the browser fallback) the ordinary write is fired instead — the result
+     * then says "not confirmed" rather than claiming success.
+     *
+     * @returns {boolean} true only when the bytes are known to be on disk.
+     */
+    flushSync() {
+      if (writeBlocked) return false;
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      let ok = false;
+      const bridge = window.luma && window.luma.store;
+      if (bridge && typeof bridge.flush === 'function') {
+        let res = null;
+        try {
+          res = bridge.flush(data);
+        } catch (err) {
+          const detail = String(err && err.message);
+          console.error('[store] flush failed: ' + detail + ' bad=' + findUncloneable(data));
+          setSaveState('error', detail);
+        }
+        if (res && res.ok === true) {
+          setSaveState('ok', '');
+          ok = true;
+        } else if (res) {
+          setSaveState('error', res.error || 'unknown error');
+        }
+      } else {
+        persist();
+      }
+      // Whoever is waiting on the debounced save must not be left hanging:
+      // this write is the answer to that promise now.
+      if (pendingResolve) {
+        const resolve = pendingResolve;
+        pendingResolve = null;
+        pendingPromise = null;
+        resolve(ok);
+      }
+      return ok;
+    },
+
     /** The files a user could restore from (needs the preload bridge). */
     backups() {
       const bridge = window.luma && window.luma.store;
@@ -1097,8 +1144,22 @@
       return out;
     },
 
+    /**
+     * 终身专注时长。
+     *
+     * 明细（data.sessions）只保留最近 300 条，用它求和会让累计随使用
+     * 越算越少：第 301 次专注之后，最早那次就从总数里消失了。每日桶
+     * （data.daily[k].focusMin）在每次记录时同步累加，而且从不被清理，
+     * 所以终身累计从每日桶汇总。明细求和只作为旧存档的兜底——那些
+     * 存档可能没有每日专注字段——取两者较大值，迁移后数字不会变小。
+     */
     focusMinutesTotal() {
-      return data.sessions.reduce((s, x) => s + (x.minutes || 0), 0);
+      const dailySum = Object.keys(data.daily).reduce(
+        (sum, key) => sum + ((data.daily[key] && data.daily[key].focusMin) || 0),
+        0,
+      );
+      const listedSum = data.sessions.reduce((s, x) => s + (x.minutes || 0), 0);
+      return Math.max(dailySum, listedSum);
     },
 
     mastery(deck) {

@@ -379,6 +379,7 @@
         score: Math.round(run.score || 0),
         correct: run.correct || 0,
         total: run.total || 0,
+        full: Number(run.full) || 0,
         at: Date.now(),
       };
       p.challenge.runs.unshift(row);
@@ -389,12 +390,29 @@
       return row;
     },
 
+    /**
+     * Did this run answer the whole round?
+     *
+     * Leaving early or running out of time still settles a run, but `total` is
+     * then only the number of questions answered: answering the first of ten
+     * correctly and quitting reads as 1/1 = 100%. An accuracy badge must come
+     * from a full round, so a run counts as complete only when `total` reaches
+     * the number of questions the run dealt (`full`). Saves written before
+     * `full` existed carry no planned length; they are treated as complete so
+     * a badge that was already earned is not taken back.
+     */
+    complete(run) {
+      const full = Number(run.full) || 0;
+      return full ? (run.total || 0) >= full : true;
+    },
+
     /** Badge list with earned flags, computed from the run history. */
     badges() {
       const p = ensure();
       const runs = p.challenge.runs;
-      const acc = runs.length
-        ? Math.max(...runs.map((r) => Math.round((r.correct / Math.max(1, r.total)) * 100)))
+      const whole = runs.filter((r) => challenge.complete(r));
+      const acc = whole.length
+        ? Math.max(...whole.map((r) => Math.round((r.correct / Math.max(1, r.total)) * 100)))
         : 0;
       return CHALLENGE_BADGES.map((b) => ({
         ...b,
