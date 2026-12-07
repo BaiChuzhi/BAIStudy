@@ -207,7 +207,10 @@
       const q = line.match(/^(?:Q[:：]|问[:：])\s*(.+)$/i);
       if (q) {
         current = current || { title: 'Q&A', body: [], steps: [] };
-        qa.push({ q: q[1].trim(), a: '' });
+        // The question belongs to the lesson it was written in, and it fires
+        // after the steps listed above it. Both are lost if only the text is
+        // kept: every lesson then gets the same questions, at no position.
+        qa.push({ q: q[1].trim(), a: '', lesson: lessons.length, at: current.steps.length });
         continue;
       }
       const a = line.match(/^(?:A[:：]|答[:：])\s*(.+)$/i);
@@ -354,6 +357,11 @@
           title: l.title || 'Untitled',
           body: l.body || l.text || '',
           steps: Array.isArray(l.steps) ? l.steps.map(String) : [],
+          // A JSON course may already carry its own questions; they stay with
+          // the lesson they were written on instead of being dropped.
+          checkpoints: Array.isArray(l.checkpoints)
+            ? l.checkpoints.map(cleanCheckpoint).filter(Boolean)
+            : [],
         }));
         return {
           kind: 'json',
@@ -373,6 +381,9 @@
               title: obj.title || 'Imported lesson',
               body: obj.body || obj.text || '',
               steps: (obj.steps || []).map(String),
+              checkpoints: Array.isArray(obj.checkpoints)
+                ? obj.checkpoints.map(cleanCheckpoint).filter(Boolean)
+                : [],
             },
           ],
           terms: [],
@@ -402,6 +413,83 @@
       out.push(item);
     }
     return out;
+  }
+
+  /* ------------------------------ checkpoints ------------------------------ */
+
+  /**
+   * One checkpoint in the shape the player reads: a question, the choices and
+   * the right one, plus `at` — the step it fires on. Anything else is dropped
+   * rather than imported, because the player would either skip it or trip on it.
+   */
+  function cleanCheckpoint(raw, index) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+    if (!src) return null;
+    const q = String(src.q || '').trim();
+    const answer = String(src.answer !== undefined ? src.answer : src.a || '').trim();
+    if (!q || !answer) return null;
+    const choices = Array.isArray(src.choices)
+      ? src.choices.map((c) => String(c)).filter(Boolean)
+      : [answer];
+    if (!choices.includes(answer)) choices.unshift(answer);
+    return {
+      id: src.id ? String(src.id) : `cp-${index}`,
+      at: Number.isInteger(src.at) && src.at >= 0 ? src.at : 0,
+      q,
+      choices,
+      answer,
+    };
+  }
+
+  /** The number of steps the player will show — its rule, repeated here. */
+  function stepCountOf(lesson) {
+    if (Array.isArray(lesson.steps) && lesson.steps.length) return lesson.steps.length;
+    const body = String(lesson.body || '');
+    if (!body) return 0;
+    return body.split(/\n{2,}/).filter(Boolean).length;
+  }
+
+  /**
+   * Where a question may fire.
+   *
+   * The player looks a checkpoint up by the step it lands on, so a question
+   * written before any step would never be asked. Clamp it into a step the
+   * player actually reaches; with a single step (or none) the only reachable
+   * position is the first one.
+   */
+  function clampAt(at, count) {
+    const wanted = Number.isInteger(at) && at >= 0 ? at : 0;
+    if (count <= 1) return 0;
+    return Math.min(Math.max(1, wanted), count - 1);
+  }
+
+  /**
+   * The questions of one lesson, in the player's shape.
+   *
+   * An imported Q&A is only a question and an answer, so the choices are built
+   * from the other answers in the same course — a question with no distractor
+   * still plays, it is just an easy one.
+   */
+  function checkpointsFor(lesson, index, qa, lastIndex) {
+    const count = stepCountOf(lesson);
+    return qa
+      .filter((q) => (q.lesson === undefined ? index === lastIndex : q.lesson === index))
+      .map((q, i) => {
+        const answer = String(q.a || '').trim();
+        const others = qa
+          .map((x) => String(x.a || '').trim())
+          .filter((a) => a && a !== answer)
+          .filter((a, n, all) => all.indexOf(a) === n)
+          .slice(0, 3);
+        return {
+          id: `cp-${index}-${i}`,
+          at: clampAt(q.at, count),
+          q: String(q.q || '').trim(),
+          choices: [answer].concat(others),
+          answer,
+        };
+      })
+      .filter((cp) => cp.q && cp.answer);
   }
 
   /* -------------------------------- preview ------------------------------- */
@@ -502,17 +590,21 @@
 
     if (mode !== 'cards' && (parsed.lessons || []).length) {
       const c = ensure();
+      const qa = (parsed.qa || []).filter((q) => q && q.q && q.a);
+      const lastIndex = parsed.lessons.length - 1;
       const course = {
         id: uid(),
         title: o.courseTitle || parsed.title || 'Imported course',
         source: parsed.kind,
         createdAt: now(),
-        lessons: parsed.lessons.map((l) => ({
+        lessons: parsed.lessons.map((l, index) => ({
           id: uid(),
           title: l.title || 'Untitled',
           body: l.body || '',
           steps: l.steps || [],
-          checkpoints: (parsed.qa || []).slice(0, 4).map((q) => ({ id: uid(), q: q.q, a: q.a })),
+          // A lesson's own questions stay on that lesson, at the position the
+          // author wrote them; JSON courses that brought their own keep them.
+          checkpoints: (l.checkpoints || []).concat(checkpointsFor(l, index, qa, lastIndex)),
           progress: 0,
         })),
       };

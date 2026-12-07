@@ -26,11 +26,15 @@ npm run pack           # 免安装目录 -> release/win-unpacked/
 npm run dist           # NSIS 安装包  -> release/baistudy-<version>-Setup.exe
 ```
 
-| 产物 | 路径 | 实测大小（v2.0.0） |
+`npm run dist` 与 `npm run dist:portable` 会先跑 `tools/check-release-version.js`：
+`package.json`、锁文件与渲染器内核里的版本必须一致，否则构建直接失败。
+上传之前再用 `npm run release:check` 把标签和产物名一起核对（见 4.2）。
+
+| 产物 | 路径 | 实测大小（v2.0.0 实测，仅供参考） |
 | --- | --- | --- |
 | 免安装目录 | `release/win-unpacked/` | 284 MB（含完整 Electron 运行时） |
-| NSIS 安装包 | `release/baistudy-2.1.0-Setup.exe` | **98.26 MB** |
-| 增量更新块图 | `release/baistudy-2.1.0-Setup.exe.blockmap` | 0.10 MB |
+| NSIS 安装包 | `release/baistudy-<version>-Setup.exe` | **98.26 MB** |
+| 增量更新块图 | `release/baistudy-<version>-Setup.exe.blockmap` | 0.10 MB |
 
 > blockmap 是 electron-builder 为**将来**做差分更新生成的。
 > 本轮没有自动更新通道，它暂时只是产物的一部分（见第 6 节）。
@@ -116,8 +120,12 @@ node test/packaged-smoke.js --installer release/baistudy-2.1.0-Setup.exe
 ### 4.2 GitHub Releases（推荐）
 
 ```bash
-gh release create v2.0.0 release/baistudy-2.1.0-Setup.exe \
-  --title "BAIStudy 2.0.0" \
+# 四处版本必须一致（package.json、锁文件、标签、产物名），且产物必须存在。
+# 任何一处对不上，这一步就以非零退出，后面的上传不要执行。
+npm run release:check -- --tag v2.1.0 --artifact release/baistudy-2.1.0-Setup.exe
+
+gh release create v2.1.0 release/baistudy-2.1.0-Setup.exe \
+  --title "BAIStudy 2.1.0" \
   --notes-file CHANGELOG.md
 ```
 

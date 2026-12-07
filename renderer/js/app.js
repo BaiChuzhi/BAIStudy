@@ -613,6 +613,31 @@
       }
     },
 
+    /**
+     * Refresh the mounted module's text without remounting it.
+     *
+     * A language switch used to call render(), and render() mounts: the
+     * dictation question the learner had half typed and the word the player
+     * was on both went away, and a session in progress was saved again. A
+     * module that can redraw its own text in place says so with relabel();
+     * every other module still gets the full remount, so no page is ever left
+     * half translated.
+     */
+    relabel() {
+      const el = document.getElementById('view');
+      const mod = window.Luma.get(state.route) || window.Luma.get('home');
+      if (mod && typeof mod.relabel === 'function') {
+        try {
+          mod.relabel(el, buildCtx(state.params));
+          refreshBadges();
+          return;
+        } catch (e) {
+          console.error('[BAIStudy] relabel failed for ' + mod.id, e);
+        }
+      }
+      this.render();
+    },
+
     setLanguage(lang) {
       if (!lang || lang === window.I18N.lang) return;
       window.I18N.setLang(lang);
@@ -621,7 +646,7 @@
       syncLanguageChrome();
       renderNav();
       renderSaveBanner();
-      this.render();
+      this.relabel();
       window.UI.toast(window.t('toast.lang'));
     },
   };

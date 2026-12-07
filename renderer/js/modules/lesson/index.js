@@ -60,6 +60,8 @@
     speed: 1,
     timer: null,
     checkpoint: null,
+    /** The checkpoint ids this visit has already answered. */
+    answered: new Set(),
   };
 
   let root = null;
@@ -1099,19 +1101,38 @@
       return;
     }
     st.step = next;
-    const cp = (l.checkpoints || []).find((c) => c.at === st.step);
-    if (cp) {
-      st.checkpoint = {
-        q: cp.q,
-        choices: window.Quiz.shuffle(cp.choices.slice()),
-        answer: cp.answer,
-        picked: '',
-      };
-      st.playing = false;
-      clearTimer();
-    }
+    enterCheckpoint(l);
     paint();
     if (!st.checkpoint) schedule();
+  }
+
+  /**
+   * Fire the checkpoint that belongs to the current step, once.
+   *
+   * `advance()` used to be the only place that looked a checkpoint up, so a
+   * question on the first step — or on a step the learner jumps to — was never
+   * asked. Imported courses put their questions wherever the author wrote
+   * them, so landing on a step has to ask as well. An answered question is not
+   * asked again, and a checkpoint without choices is left alone instead of
+   * breaking the player.
+   */
+  function enterCheckpoint(l) {
+    if (st.checkpoint || !l) return;
+    const cp = (l.checkpoints || []).find((c) => c.at === st.step);
+    if (!cp || !Array.isArray(cp.choices) || !cp.choices.length) return;
+    // A checkpoint written by hand may carry no id; its step is then the
+    // identity, so two questions in one lesson are still two questions.
+    const id = cp.id || `at-${cp.at}`;
+    if (st.answered.has(id)) return;
+    st.checkpoint = {
+      id,
+      q: cp.q,
+      choices: window.Quiz.shuffle(cp.choices.slice()),
+      answer: cp.answer,
+      picked: '',
+    };
+    st.playing = false;
+    clearTimer();
   }
 
   function jump(index) {
@@ -1120,6 +1141,7 @@
     const steps = stepsOf(l);
     st.step = Math.max(0, Math.min(steps.length - 1, index));
     st.checkpoint = null;
+    enterCheckpoint(l);
     paint();
   }
 
@@ -1165,6 +1187,8 @@
     if (!course) return;
     st.lessonId = course.lessons[0].id;
     st.step = 0;
+    st.checkpoint = null;
+    st.answered = new Set();
     st.currentId = '';
     paint();
     window.UI.toast(t('lesson.demoBuilt'));
@@ -1254,9 +1278,11 @@
         st.lessonId = button.dataset.lesson;
         st.step = 0;
         st.checkpoint = null;
+        st.answered = new Set();
         st.playing = false;
         st.currentId = '';
         clearTimer();
+        enterCheckpoint(lesson());
         paint();
       };
     });
@@ -1319,6 +1345,7 @@
     const cont = el.querySelector('#lesson-cp-continue');
     if (cont) {
       cont.onclick = () => {
+        if (st.checkpoint) st.answered.add(st.checkpoint.id);
         st.checkpoint = null;
         st.playing = true;
         paint();

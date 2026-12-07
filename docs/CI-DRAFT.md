@@ -209,7 +209,7 @@ if ($electron -notmatch '^33\.4\.11$') { throw "electron version drifted: $elect
 ```yaml
 - uses: actions/setup-node@v4
   with:
-    node-version: '22'
+    node-version: '22.22.1'
     cache: 'npm'
 
 - name: Cache the Electron binary
@@ -251,7 +251,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.22.1'
           cache: 'npm'
 
       - name: Remove ELECTRON_RUN_AS_NODE from the environment

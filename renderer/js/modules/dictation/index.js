@@ -618,6 +618,18 @@
     },
 
     /**
+     * Redraw the page in the new language, keeping the run exactly as it is.
+     *
+     * The question number, the score and whatever is half typed all live in
+     * `st`, and the voice state is repainted rather than restarted — so a
+     * language switch neither reopens a scored question nor speaks again.
+     */
+    relabel() {
+      render();
+      if (st.phase === 'run') setVoice(st.voice);
+    },
+
+    /**
      * Test hook: the word being played is deliberately never rendered, so an
      * automated check has no other way to type a correct answer.
      */

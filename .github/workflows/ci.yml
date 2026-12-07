@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.22.1'
       - name: 导出常规套件名
         id: list
         shell: pwsh
@@ -54,9 +54,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          # The unit tests use node:test's own glob support, which needs
-          # Node >= 22.6.
-          node-version: '22'
+          # The declared floor, not "latest 22": `engines.node` says
+          # >= 22.22.1 (lint-staged needs it), so this job proves the floor
+          # works instead of proving a newer version does.
+          node-version: '22.22.1'
 
       - name: Install dependencies
         run: npm ci
@@ -74,6 +75,20 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: 提交钩子在最低版本上可用
+        # engines 声明的下限就是本作业用的版本。钩子必须在这里真的跑一次，
+        # 否则「最低版本可用」只是文档里的一句话。
+        shell: pwsh
+        run: |
+          git config user.email ci@example.com
+          git config user.name CI
+          Add-Content -Path renderer/js/core/kernel.js -Value "// ci hook probe"
+          git add renderer/js/core/kernel.js
+          npx lint-staged
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git checkout -- renderer/js/core/kernel.js
+          git reset -q
 
       - name: Unit tests
         run: npm run test:unit
@@ -105,7 +120,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.22.1'
 
       - name: Install dependencies
         run: npm ci
@@ -151,7 +166,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.22.1'
       - name: 安装依赖
         run: npm ci
       - name: 获取打包用的 ffmpeg

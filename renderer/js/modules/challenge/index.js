@@ -341,6 +341,7 @@
     st.phase = 'done';
 
     const total = st.index;
+    const full = st.queue.length;
     const accuracy = total ? Math.round((st.correct / total) * 100) : 0;
 
     // badges are derived from the run history, so "new" means "was not earned
@@ -349,7 +350,10 @@
       .badges()
       .filter((b) => b.earned)
       .map((b) => b.id);
-    window.Programs.challenge.record({ score: st.score, correct: st.correct, total });
+    // `full` is the number of questions this run actually dealt: leaving early
+    // or running out of time settles a shorter run, and an accuracy badge must
+    // not be read off a 1/1.
+    window.Programs.challenge.record({ score: st.score, correct: st.correct, total, full });
     const after = window.Programs.challenge
       .badges()
       .filter((b) => b.earned)

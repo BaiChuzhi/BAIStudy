@@ -268,3 +268,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The journal's save state. "Not saved" is a button in everything but name:
+   the user has to be able to retry without retyping the paragraph. */
+#note-state.is-failed {
+  color: var(--bad-ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

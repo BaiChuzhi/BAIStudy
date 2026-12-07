@@ -23,6 +23,17 @@ contextBridge.exposeInMainWorld('luma', {
     path: () => ipcRenderer.invoke('store:path'),
 
     /**
+     * Write the save now and wait for the answer, for the moment a window is
+     * closing.
+     *
+     * `invoke` is a promise: a window that goes away while the write is still
+     * in flight can lose the last keystrokes. This channel blocks until the
+     * main process has written the file, so the renderer only leaves after the
+     * bytes are on disk. It writes through the same `writeStore` as `save`.
+     */
+    flush: (data) => ipcRenderer.sendSync('store:flush', data),
+
+    /**
      * The files a user could put back: the live save, the three-generation
      * backup ring and the damage archives, newest first.
      *

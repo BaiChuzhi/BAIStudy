@@ -529,3 +529,105 @@ test('store.uid: ids are unique strings', () => {
     assert.ok(id.length > 0, 'store.uid should return a non-empty string');
   }
 });
+
+/* ----------------------------- focus total ----------------------------- */
+
+test('store.focusMinutesTotal: the lifetime total survives the 300-session detail cap', async () => {
+  const { ctx } = await load(null);
+  const S = ctx.window.Store;
+
+  for (let i = 0; i < 301; i += 1) S.logFocus(5, '', true);
+
+  assert.strictEqual(S.data.sessions.length, 300, 'the detail list stays capped at 300 entries');
+  assert.strictEqual(
+    S.focusMinutesTotal(),
+    1505,
+    'the lifetime total must still count the session the detail list dropped',
+  );
+});
+
+test('store.focusMinutesTotal: a reloaded save keeps the total the detail list cannot prove', async () => {
+  const { ctx } = await load({
+    version: 4,
+    daily: { '2023-11-14': { focusMin: 1505, reviewed: 0, sessions: 301 } },
+    sessions: Array.from({ length: 300 }, (_, i) => ({
+      id: `s${i}`,
+      minutes: 5,
+      note: '',
+      completed: true,
+      startedAt: T0,
+      endedAt: T0,
+    })),
+  });
+
+  assert.strictEqual(
+    ctx.window.Store.focusMinutesTotal(),
+    1505,
+    'restarting must not shrink the total to what the truncated detail list holds',
+  );
+});
+
+test('store.focusMinutesTotal: an old save without daily focus minutes falls back to the detail list', async () => {
+  const { ctx } = await load({
+    version: 4,
+    daily: { '2023-11-14': { reviewed: 3, sessions: 2 } },
+    sessions: [
+      { id: 'a', minutes: 25 },
+      { id: 'b', minutes: 40 },
+    ],
+  });
+
+  assert.strictEqual(
+    ctx.window.Store.focusMinutesTotal(),
+    65,
+    'a save that never recorded daily focus minutes must not read as zero',
+  );
+});
+
+/* ------------------------------ flushSync ------------------------------ */
+
+test('store.flushSync: the blocking channel writes the save and reports success', async () => {
+  const { ctx } = await load(null);
+  const S = ctx.window.Store;
+  const seen = [];
+  ctx.window.luma.store.flush = (data) => {
+    seen.push(data);
+    return { ok: true };
+  };
+
+  assert.strictEqual(S.flushSync(), true, 'a confirmed write reports success');
+  assert.strictEqual(seen.length, 1, 'the whole save goes through the blocking channel');
+  assert.strictEqual(S.saveState, 'ok', 'the save state follows the write');
+});
+
+test('store.flushSync: a refused write reports failure instead of claiming success', async () => {
+  const { ctx } = await load(null);
+  const S = ctx.window.Store;
+  ctx.window.luma.store.flush = () => ({ ok: false, error: 'disk full' });
+
+  assert.strictEqual(S.flushSync(), false, 'a refused write must not read as saved');
+  assert.strictEqual(S.saveState, 'error', 'the save state records the failure');
+});
+
+test('store.flushSync: without a blocking channel the result stays unconfirmed', async () => {
+  const { ctx } = await load(null);
+
+  assert.strictEqual(
+    ctx.window.Store.flushSync(),
+    false,
+    'a write that cannot be waited for must not claim success',
+  );
+});
+
+test('store.flushSync: a protected save writes nothing, even on the close path', async () => {
+  const { ctx } = await load({ status: 'corrupt', data: null, error: 'damaged' });
+  const S = ctx.window.Store;
+  let calls = 0;
+  ctx.window.luma.store.flush = () => {
+    calls += 1;
+    return { ok: true };
+  };
+
+  assert.strictEqual(S.flushSync(), false, 'the close path must not bypass the write block');
+  assert.strictEqual(calls, 0, 'nothing may reach the disk while writing is blocked');
+});
