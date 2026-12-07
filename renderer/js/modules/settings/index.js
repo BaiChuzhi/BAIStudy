@@ -555,6 +555,10 @@
             : b.kind === 'corrupt'
               ? t('store.backups.kindCorrupt')
               : t('store.backups.kindBackup', { n: b.index });
+        // "Cannot be parsed" and "belongs to a newer build" are different
+        // problems with different answers, so the row says which one it is.
+        const incompatible = b.code === 'FUTURE_SCHEMA';
+        const label = b.valid ? kind : incompatible ? t('store.backups.incompatible') : kind;
         const pill = b.kind === 'corrupt' ? 'is-danger' : b.valid ? 'is-live' : 'is-warn';
         // The live save is not a candidate — restoring it would be a no-op.
         // A save from a newer build is deliberately left alone: putting an
@@ -564,6 +568,7 @@
           size: fmtBytes(b.size),
           time: window.UI.fmtTime(b.mtime),
         });
+        const blockedNote = b.valid ? '' : ` · ${t('store.backups.unusable')}`;
         const restoreBtn = canRestore
           ? `<button class="btn btn--soft btn--sm" data-restore="${i}">${icon('refresh', 14)} ${t('store.backups.restore')}</button>`
           : '';
@@ -572,9 +577,9 @@
               <div class="backup-row__text">
                 <div class="backup-row__name">
                   <span class="backup-row__file" title="${window.Luma.esc(b.path)}">${window.Luma.esc(fileName(b.path))}</span>
-                  <span class="pill ${pill}">${window.Luma.esc(kind)}</span>
+                  <span class="pill ${pill}">${window.Luma.esc(label)}</span>
                 </div>
-                <div class="backup-row__meta">${window.Luma.esc(meta)}</div>
+                <div class="backup-row__meta">${window.Luma.esc(meta + blockedNote)}</div>
               </div>
               ${restoreBtn}
             </div>`;

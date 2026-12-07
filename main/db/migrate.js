@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const mysql = require('mysql2/promise');
 const { DbError, normalize } = require('./errors');
 const config = require('./config');
+const { tlsOptions } = require('./tls');
 
 const DIR = path.join(__dirname, 'migrations');
 const TABLE = 'bai_schema_migrations';
@@ -57,7 +58,10 @@ async function connectForMigration(c) {
     charset: 'utf8mb4',
     multipleStatements: true,
   };
-  return mysql.createConnection(base);
+  // Same TLS policy as the pool and the probe — a migration that ran in
+  // plaintext while the app insisted on TLS would be a hole in exactly the
+  // path that creates the schema.
+  return mysql.createConnection(Object.assign(base, tlsOptions(c)));
 }
 
 async function ensureDatabase(conn, name) {

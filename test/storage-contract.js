@@ -89,6 +89,35 @@ const freshProfile = () => {
 };
 const handlers = {};
 
+/**
+ * The caller identity the IPC layer checks.
+ *
+ * main.js refuses any channel that does not come from the app's own top-level
+ * page, so a scenario that drives a handler directly has to say who is
+ * calling. `trusted` is what the real renderer looks like; the other builders
+ * below are the shapes the check exists to reject.
+ */
+const senderStub = { id: 'renderer' };
+const fakeWindow = { webContents: senderStub, isDestroyed: () => false };
+const appEntry = require('url').pathToFileURL(path.join(ROOT, 'renderer', 'index.html')).href;
+
+const trusted = () => ({
+  sender: senderStub,
+  senderFrame: { parent: null, url: appEntry },
+});
+const fromIframe = () => ({
+  sender: senderStub,
+  senderFrame: { parent: { url: appEntry }, url: appEntry },
+});
+const fromOtherPage = () => ({
+  sender: senderStub,
+  senderFrame: { parent: null, url: 'https://example.com/evil.html' },
+});
+const fromOtherWindow = () => ({
+  sender: { id: 'other' },
+  senderFrame: { parent: null, url: appEntry },
+});
+
 const fakeElectron = {
   app: {
     getPath: (n) => (n === 'userData' ? userDir : os.tmpdir()),
@@ -100,7 +129,7 @@ const fakeElectron = {
   },
   BrowserWindow: class {
     static getAllWindows() {
-      return [];
+      return [fakeWindow];
     }
   },
   Menu: { setApplicationMenu: () => {} },
@@ -158,8 +187,8 @@ Module._load = function (request, parent) {
 
 require(path.join(ROOT, 'main.js'));
 
-const mLoad = () => handlers['store:load']();
-const mSave = (payload) => handlers['store:save'](null, payload);
+const mLoad = () => handlers['store:load'](trusted());
+const mSave = (payload) => handlers['store:save'](trusted(), payload);
 
 const readIfExists = (p) => {
   try {
@@ -262,6 +291,266 @@ section('T8 — a damaged backup is skipped and the next usable one is taken');
   );
 }
 
+section('T8 — a parseable backup with the wrong shape is skipped, not restored');
+{
+  // "It parses" is not "this build can load it". A backup whose `decks` is a
+  // string is valid JSON and still unusable: restoring it over an older
+  // healthy generation would trade the user's progress for a save the
+  // renderer refuses.
+  freshProfile();
+  fs.writeFileSync(dataFile, JSON.stringify({ version: 2, decks: [], tag: 'gen0' }), 'utf8');
+  mSave({ version: 2, decks: [], tag: 'gen1' });
+  mSave({ version: 2, decks: [], tag: 'gen2' });
+  mSave({ version: 2, decks: [], tag: 'gen3' });
+  fs.writeFileSync(
+    path.join(userDir, 'luma-data.1.json'),
+    JSON.stringify({ version: 2, decks: 'oops', tag: 'bad-shape' }),
+    'utf8',
+  );
+  fs.writeFileSync(dataFile, '{"broken primary":', 'utf8');
+
+  const r = mLoad();
+  check('a wrongly shaped backup is skipped, an older one is used', r.status === 'ok', r.status);
+  check(
+    'the restore did not come from the wrongly shaped backup',
+    !!r.recoveredFrom && !/luma-data\.1\.json$/.test(r.recoveredFrom),
+    r.recoveredFrom,
+  );
+  const restored = JSON.parse(readIfExists(dataFile));
+  check(
+    'the restored save is not the wrongly shaped one',
+    restored && restored.tag !== 'bad-shape',
+    'tag=' + (restored && restored.tag),
+  );
+}
+
+section('T8 — a backup from a newer build is never restored over the primary');
+{
+  freshProfile();
+  fs.writeFileSync(dataFile, JSON.stringify({ version: 2, decks: [], tag: 'gen0' }), 'utf8');
+  mSave({ version: 2, decks: [], tag: 'gen1' });
+  mSave({ version: 2, decks: [], tag: 'gen2' });
+  fs.writeFileSync(
+    path.join(userDir, 'luma-data.1.json'),
+    JSON.stringify({ version: 99, decks: [], tag: 'future' }),
+    'utf8',
+  );
+  fs.writeFileSync(dataFile, '{"broken primary":', 'utf8');
+
+  const r = mLoad();
+  check('a future backup is skipped', r.status === 'ok', r.status);
+  check(
+    'the restore did not come from the future backup',
+    !!r.recoveredFrom && !/luma-data\.1\.json$/.test(r.recoveredFrom),
+    r.recoveredFrom,
+  );
+  const restored = JSON.parse(readIfExists(dataFile));
+  check(
+    'the primary does not hold the future save',
+    restored && restored.tag !== 'future',
+    'tag=' + (restored && restored.tag),
+  );
+
+  // The list has to say WHY a candidate cannot be used: "incompatible" and
+  // "damaged" are different problems with different answers.
+  const listed = handlers['store:backups'](trusted()).find((b) =>
+    /luma-data\.1\.json$/.test(b.path),
+  );
+  check(
+    'the future backup is listed as unusable',
+    listed && listed.valid === false,
+    'listed=' + !!listed,
+  );
+  check(
+    'the future backup is labelled incompatible, not merely invalid',
+    listed && listed.code === 'FUTURE_SCHEMA',
+    listed && listed.code,
+  );
+  check(
+    'the healthy backup is still listed as usable',
+    handlers['store:backups'](trusted()).some((b) => b.kind === 'backup' && b.valid === true),
+  );
+}
+
+section('T1 — a deleted primary is recovered from the ring, not treated as a first run');
+{
+  // "The file is gone" and "this user is new" are different events. Reporting
+  // the first as the second makes the renderer seed a fresh save, and the
+  // next write rotates the real progress out of the ring.
+  freshProfile();
+  fs.writeFileSync(
+    dataFile,
+    JSON.stringify({ version: 2, decks: [{ id: 'keep-me' }], tag: 'gen0' }),
+    'utf8',
+  );
+  mSave({ version: 2, decks: [{ id: 'keep-me' }], tag: 'gen1' });
+  mSave({ version: 2, decks: [{ id: 'keep-me' }], tag: 'gen2' });
+  fs.unlinkSync(dataFile);
+
+  const r = mLoad();
+  check('deleted primary + healthy backup -> status ok', r.status === 'ok', r.status);
+  check('deleted primary -> recoveredFrom is set', !!r.recoveredFrom, r.recoveredFrom);
+  check(
+    'deleted primary -> the progress is back on disk',
+    (readIfExists(dataFile) || '').indexOf('keep-me') >= 0,
+  );
+  check(
+    'deleted primary -> the backup it came from is still there',
+    !!r.recoveredFrom && fs.existsSync(r.recoveredFrom),
+    r.recoveredFrom,
+  );
+}
+
+section('T1 — unusable backup material is not enough to look like a first run with progress');
+{
+  freshProfile();
+  fs.writeFileSync(path.join(userDir, 'luma-data.1.json'), '{"broken":', 'utf8');
+  fs.writeFileSync(
+    path.join(userDir, 'luma-data.2.json'),
+    JSON.stringify({ version: 2, decks: 'oops' }),
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(userDir, 'luma-data.3.json'),
+    JSON.stringify({ version: 99, decks: [] }),
+    'utf8',
+  );
+
+  const r = mLoad();
+  check('only unusable backups -> status missing', r.status === 'missing', r.status);
+  check('only unusable backups -> no primary is invented', !fs.existsSync(dataFile));
+  check(
+    'only unusable backups -> nothing claims to have been recovered',
+    !r.recoveredFrom,
+    r.recoveredFrom,
+  );
+}
+
+section('T1 — with no save material at all it is still a first run');
+{
+  freshProfile();
+  const r = mLoad();
+  check('no primary and no backup -> status missing', r.status === 'missing', r.status);
+  check('no primary and no backup -> no error', !r.error);
+}
+
+section('T35 — only the app window may touch the save or the database');
+{
+  // The preload bridge decides what a caller MAY do; these checks are about
+  // WHO is calling. An iframe, a navigated page and a second window all reach
+  // the same ipcRenderer with the same privileges as the app itself.
+  freshProfile();
+  fs.writeFileSync(
+    dataFile,
+    JSON.stringify({ version: 2, decks: [{ id: 'keep' }], tag: 'gen0' }),
+    'utf8',
+  );
+  mSave({ version: 2, decks: [{ id: 'keep' }], tag: 'gen1' });
+  const before = readIfExists(dataFile);
+  const filesBefore = listFiles().sort().join(',');
+
+  const refused = (fn) => {
+    try {
+      fn();
+      return null;
+    } catch (err) {
+      return err;
+    }
+  };
+
+  for (const [label, event] of [
+    ['an iframe', fromIframe()],
+    ['a navigated page', fromOtherPage()],
+    ['another window', fromOtherWindow()],
+    ['no sender at all', undefined],
+  ]) {
+    const err = refused(() =>
+      handlers['store:save'](event, { version: 2, decks: [], tag: 'evil' }),
+    );
+    check(`${label} cannot save`, !!err && err.code === 'UNTRUSTED_SENDER', err && err.code);
+
+    const loadErr = refused(() => handlers['store:load'](event));
+    check(
+      `${label} cannot read the save`,
+      !!loadErr && loadErr.code === 'UNTRUSTED_SENDER',
+      loadErr && loadErr.code,
+    );
+
+    const restoreErr = refused(() =>
+      handlers['store:restore'](event, path.join(userDir, 'luma-data.1.json')),
+    );
+    check(
+      `${label} cannot restore`,
+      !!restoreErr && restoreErr.code === 'UNTRUSTED_SENDER',
+      restoreErr && restoreErr.code,
+    );
+
+    const resetErr = refused(() => handlers['store:reset'](event, { version: 2, decks: [] }));
+    check(
+      `${label} cannot reset`,
+      !!resetErr && resetErr.code === 'UNTRUSTED_SENDER',
+      resetErr && resetErr.code,
+    );
+  }
+
+  check(
+    'a refused save leaves the primary byte-for-byte unchanged',
+    readIfExists(dataFile) === before,
+  );
+  check(
+    'a refused call creates no file at all',
+    listFiles().sort().join(',') === filesBefore,
+    listFiles().sort().join(','),
+  );
+
+  // The database channels go through the same wrapper, so a refused call must
+  // come back as the channel's own error shape rather than a driver message.
+  const dbRefused = refused(() => handlers['db:status'](fromIframe()));
+  check(
+    'an iframe cannot reach the database',
+    !!dbRefused && dbRefused.code === 'UNTRUSTED_SENDER',
+    dbRefused && dbRefused.code,
+  );
+
+  // And the app itself is still allowed to work.
+  const okSave = handlers['store:save'](trusted(), {
+    version: 2,
+    decks: [{ id: 'keep' }],
+    tag: 'gen2',
+  });
+  check('the app window can still save', okSave && okSave.ok === true, JSON.stringify(okSave));
+  check('the app window can still read', handlers['store:load'](trusted()).status === 'ok');
+}
+
+section('T35 — a refused sync call answers instead of writing');
+{
+  // store:flush is the blocking channel used when the window closes. A refusal
+  // there cannot throw — the renderer is waiting for a value — so it has to
+  // come back as a failed write.
+  freshProfile();
+  const events = [];
+  const fakeIpcOn = (channel, fn) => events.push({ channel, fn });
+  const refusal = fakeIpcOn; // the double below drives the registered handler
+
+  // Re-register is not possible here (main.js already registered), so the
+  // behaviour is asserted through the exported checker instead.
+  const { ipc } = require(path.join(ROOT, 'main.js'));
+  check('an iframe is not a trusted sender', ipc.trustedSender(fromIframe()) === false);
+  check('a navigated page is not a trusted sender', ipc.trustedSender(fromOtherPage()) === false);
+  check('another window is not a trusted sender', ipc.trustedSender(fromOtherWindow()) === false);
+  check('no sender is not a trusted sender', ipc.trustedSender(undefined) === false);
+  check('the app window is a trusted sender', ipc.trustedSender(trusted()) === true);
+  check(
+    'the app entry is recognised with a hash route',
+    ipc.isAppEntry(appEntry + '#/dictation') === true,
+  );
+  check(
+    'a file URL from somewhere else is not the app entry',
+    ipc.isAppEntry('file:///C:/Windows/System32/evil.html') === false,
+  );
+  void refusal;
+}
+
 section('T10 — a damaged file is archived once, never overwritten');
 const corruptArchives = () => listFiles().filter((f) => /^luma-data\.corrupt/.test(f));
 fs.writeFileSync(dataFile, '{"broken-A":', 'utf8');
@@ -335,8 +624,8 @@ section('02 — 读不到的现有主档不是缺档，自动恢复、保存、�
   );
   for (const attempt of [
     mSave({ version: 2 }),
-    handlers['store:reset'](null, { version: 2 }),
-    handlers['store:restore'](null, backup),
+    handlers['store:reset'](trusted(), { version: 2 }),
+    handlers['store:restore'](trusted(), backup),
   ]) {
     check('不能保全原件时拒绝替换', attempt.ok === false && attempt.code === 'ARCHIVE_FAILED');
   }
@@ -356,7 +645,7 @@ section('T18 — store:restore refuses a path outside the profile');
   const outside = path.join(os.tmpdir(), 'luma-not-ours-' + Date.now() + '.json');
   fs.writeFileSync(outside, JSON.stringify({ version: 2, decks: [], tag: 'hostile' }), 'utf8');
   const before = readIfExists(dataFile);
-  const r = handlers['store:restore'](null, outside);
+  const r = handlers['store:restore'](trusted(), outside);
   check('a path outside the profile is refused', r && r.ok === false, JSON.stringify(r));
   check('the primary is untouched by the refused restore', readIfExists(dataFile) === before);
   check(
@@ -520,7 +809,12 @@ check(
   // discovered by a user.
   const mainSrc = fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8');
   const preloadSrc = fs.readFileSync(path.join(ROOT, 'preload.js'), 'utf8');
-  const channels = [...mainSrc.matchAll(/ipcMain\.handle\('(store:[a-z-]+)'/g)].map((m) => m[1]);
+  // Channels are registered through the caller-checked wrappers, so the scan
+  // has to know those names too — otherwise it silently finds nothing and the
+  // "dead code" check below passes by accident.
+  const channels = [
+    ...mainSrc.matchAll(/(?:ipcMain\.handle|secureHandle|secureOn)\('(store:[a-z-]+)'/g),
+  ].map((m) => m[1]);
   for (const ch of channels) {
     check(
       'the preload bridge exposes ' + ch,
@@ -564,14 +858,14 @@ function storeRealm(loaded, opts) {
   // replace a damaged primary, so the realm has to mirror it.
   ctx.window.luma.store.reset = async (d) => {
     sent.push(d);
-    if (options.realMain) return handlers['store:reset'](null, d);
+    if (options.realMain) return handlers['store:reset'](trusted(), d);
     return { ok: true, path: 'x' };
   };
   ctx.window.luma.store.save = async (d) => {
     sent.push(d);
     // realMain: let the actual main-process handler decide, so a refusal
     // (WRITE_BLOCKED over a damaged primary) is reproduced here too.
-    if (options.realMain) return handlers['store:save'](null, d);
+    if (options.realMain) return handlers['store:save'](trusted(), d);
     return ctx.__saveResult || { ok: true, path: 'x' };
   };
   return { ctx, sent, toasts };
@@ -1023,13 +1317,13 @@ function storeRealm(loaded, opts) {
 
     // build a backup generation, then damage the primary so it is restorable
     mSave({ version: 2, decks: [{ id: 'older' }], profile: { name: 'older' } });
-    const backups = handlers['store:backups']();
+    const backups = handlers['store:backups'](trusted());
     const candidate = (backups || []).find(
       (b) => b && b.path && /luma-data\.\d+\.json$/.test(b.path),
     );
     check('A11: there is a backup to restore from', !!candidate, JSON.stringify(backups));
 
-    const restored = handlers['store:restore'](null, candidate.path);
+    const restored = handlers['store:restore'](trusted(), candidate.path);
     check('A11: the restore succeeds', restored && restored.ok === true, JSON.stringify(restored));
 
     const stillThere = listFiles().filter(

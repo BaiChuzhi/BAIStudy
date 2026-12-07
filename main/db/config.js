@@ -20,6 +20,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { app, safeStorage } = require('electron');
 const { DbError } = require('./errors');
+const { normalizeMode } = require('./tls');
 
 const FILE = 'db-config.json';
 
@@ -29,6 +30,8 @@ const DEFAULTS = {
   user: 'bai',
   database: 'bai_study',
   autoSync: false,
+  // Encrypted and verified unless the user says otherwise; see db/tls.js.
+  tls: 'required',
   deviceId: '',
   lastSyncAt: null,
   lastStatus: 'idle', // idle | ok | failed
@@ -110,6 +113,7 @@ function read() {
     user: base.user,
     database: base.database,
     password,
+    tls: normalizeMode(env.BAI_DB_TLS || base.tls),
     autoSync: Boolean(base.autoSync),
     deviceId: base.deviceId || '',
     lastSyncAt: base.lastSyncAt || null,
@@ -130,6 +134,7 @@ function readPublic() {
     port: c.port,
     user: c.user,
     database: c.database,
+    tls: c.tls,
     autoSync: c.autoSync,
     configured: c.configured,
     hasPassword: c.hasPassword,
@@ -154,6 +159,9 @@ function save(patch) {
       if (patch[key] !== undefined) next[key] = patch[key];
     }
     if (patch.autoSync !== undefined) next.autoSync = Boolean(patch.autoSync);
+    // Only the two known modes are stored; anything else keeps the default,
+    // so a malformed value can never silently turn encryption off.
+    if (patch.tls !== undefined) next.tls = normalizeMode(patch.tls);
     if (patch.lastSyncAt !== undefined) next.lastSyncAt = patch.lastSyncAt;
     if (patch.lastStatus !== undefined) next.lastStatus = patch.lastStatus;
     if (patch.lastError !== undefined) next.lastError = patch.lastError;

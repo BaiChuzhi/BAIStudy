@@ -14,6 +14,17 @@ const vm = require('node:vm');
 const schema = require('../../renderer/js/domain/store-schema');
 
 const ROOT = path.resolve(__dirname, '../..');
+
+/** The caller identity main.js accepts: this app's own top-level page. */
+const sender = { id: 'renderer' };
+const fakeWindow = { webContents: sender, isDestroyed: () => false };
+const trustedEvent = {
+  sender,
+  senderFrame: {
+    parent: null,
+    url: require('url').pathToFileURL(path.join(ROOT, 'renderer', 'index.html')).href,
+  },
+};
 const data = (tag) => ({ version: schema.CURRENT_VERSION, decks: [], tag });
 const connected = { ok: true, configured: true, autoSync: true };
 
@@ -58,6 +69,13 @@ function isolatedMain(t) {
       whenReady: () => new Promise(() => {}),
       on() {},
     },
+    // main.js checks WHO is calling before it touches the save or the
+    // database, so the harness has to present a real window and a real frame.
+    BrowserWindow: class {
+      static getAllWindows() {
+        return [fakeWindow];
+      }
+    },
     ipcMain: { handle: (ch, fn) => handlers.set(ch, fn), on() {} },
   };
   const deps = {
@@ -67,6 +85,7 @@ function isolatedMain(t) {
     './main/video': {},
     './main/video/protocol': { registerScheme() {} },
     './renderer/js/domain/store-schema': schema,
+    url: require('url'),
   };
   const filename = path.join(ROOT, 'main.js');
   const main = new Module(filename);
@@ -77,7 +96,7 @@ function isolatedMain(t) {
     return require(name);
   };
   main._compile(fs.readFileSync(filename, 'utf8'), filename);
-  const ipc = (ch, ...args) => handlers.get(ch)(null, ...args);
+  const ipc = (ch, ...args) => handlers.get(ch)(trustedEvent, ...args);
   const file = path.join(dir, 'luma-data.json');
   return { dir, file, ipc, db, games, pushes, reads };
 }

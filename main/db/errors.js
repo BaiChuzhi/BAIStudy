@@ -13,6 +13,10 @@
  *   NO_DATABASE      the database name does not exist (ER_BAD_DB_ERROR)
  *   SCHEMA_FAILED    the migrations did not apply
  *   SYNC_FAILED      the push/pull broke; the transaction is rolled back
+ *   SNAPSHOT_INTEGRITY  a pulled snapshot does not match its recorded size or
+ *                    SHA-256, so it is refused and the local save is untouched
+ *   TLS_FAILED       the certificate is not trusted, does not cover the host,
+ *                    or the server refuses TLS; never retried in plaintext
  *   NO_CRYPTO        safeStorage is unavailable, so the password cannot be kept
  */
 
@@ -62,6 +66,22 @@ function normalize(err, fallback = 'SYNC_FAILED') {
     /^(PROTOCOL_|HANDSHAKE_)/.test(code)
   ) {
     return new DbError('UNREACHABLE', 'The MySQL server did not answer.', detail);
+  }
+  // A certificate the system does not trust, a hostname the certificate does
+  // not cover, or a server that will not do TLS at all. These must never be
+  // answered by retrying without TLS — the connection simply fails.
+  if (
+    /^ERR_TLS_/.test(code) ||
+    /SELF_SIGNED_CERT/.test(code) ||
+    /^UNABLE_TO_(VERIFY|GET)_/.test(code) ||
+    /CERT_(HAS_EXPIRED|NOT_YET_VALID)/.test(code) ||
+    /does not support secure connection/i.test(String((err && err.message) || ''))
+  ) {
+    return new DbError(
+      'TLS_FAILED',
+      'The MySQL server could not be reached over a verified TLS connection.',
+      detail,
+    );
   }
   return new DbError(fallback, err && err.message ? err.message : 'Database error.', detail);
 }

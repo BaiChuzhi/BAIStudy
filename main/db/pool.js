@@ -17,26 +17,34 @@
 const mysql = require('mysql2/promise');
 const { DbError, normalize } = require('./errors');
 const config = require('./config');
+const { tlsOptions, normalizeMode } = require('./tls');
 
 const LIMIT = 4;
 
 let pool = null;
 let signature = '';
 
-const sigOf = (c) => [c.host, c.port, c.user, c.password, c.database].join('\u0000');
+// The TLS mode is part of the identity: switching it has to rebuild the pool,
+// otherwise the old connections keep running under the old policy.
+const sigOf = (c) =>
+  [c.host, c.port, c.user, c.password, c.database, normalizeMode(c.tls)].join('\u0000');
 
 function baseOptions(c) {
-  return {
-    host: c.host,
-    port: c.port,
-    user: c.user,
-    password: c.password,
-    connectTimeout: 5000,
-    charset: 'utf8mb4',
-    timezone: 'local',
-    decimalNumbers: true,
-    supportBigNumbers: true,
-  };
+  return Object.assign(
+    {
+      host: c.host,
+      port: c.port,
+      user: c.user,
+      password: c.password,
+      connectTimeout: 5000,
+      charset: 'utf8mb4',
+      timezone: 'local',
+      decimalNumbers: true,
+      supportBigNumbers: true,
+    },
+    // Every path that connects goes through here, so there is one TLS policy.
+    tlsOptions(c),
+  );
 }
 
 /**

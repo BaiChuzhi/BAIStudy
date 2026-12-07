@@ -46,6 +46,8 @@
     NO_DATABASE: 'db.err.noDatabase',
     SCHEMA_FAILED: 'db.err.schema',
     SYNC_FAILED: 'db.err.sync',
+    SNAPSHOT_INTEGRITY: 'db.err.integrity',
+    TLS_FAILED: 'db.err.tls',
     NO_CRYPTO: 'db.err.crypto',
     IPC_FAILED: 'db.err.ipc',
     WRITE_BLOCKED: 'db.pushPaused',
@@ -88,6 +90,7 @@
   }
 
   function formHtml(s) {
+    const tlsMode = s.tls === 'disabled' ? 'disabled' : 'required';
     return `
       <div class="db-form" ${state.formOpen ? '' : 'hidden'}>
         <div class="db-form__grid">
@@ -100,6 +103,16 @@
             placeholder: s.hasPassword ? window.t('db.passwordKept') : '',
           })}
           ${field('db-database', window.t('db.database'), s.database, { placeholder: 'bai_study' })}
+          <label class="db-field">
+            <span class="db-field__label">${esc(window.t('db.tls'))}</span>
+            <select class="input" id="db-tls">
+              <option value="required" ${tlsMode === 'required' ? 'selected' : ''}>${esc(window.t('db.tlsRequired'))}</option>
+              <option value="disabled" ${tlsMode === 'disabled' ? 'selected' : ''}>${esc(window.t('db.tlsDisabled'))}</option>
+            </select>
+          </label>
+        </div>
+        <div class="set-row__hint" id="db-tls-warning" ${tlsMode === 'disabled' ? '' : 'hidden'}>
+          ${esc(window.t('db.tlsPlaintextWarning'))}
         </div>
         <div class="db-form__actions">
           <button class="btn btn--soft btn--sm" data-db="test">${window.t('db.test')}</button>
@@ -199,6 +212,7 @@
       user: val('db-user').trim(),
       password: val('db-password'),
       database: val('db-database').trim(),
+      tls: val('db-tls') === 'disabled' ? 'disabled' : 'required',
     };
   }
 
@@ -258,11 +272,18 @@
       return;
     }
 
+    // Choosing plaintext has to say so before anything is saved: the warning
+    // is the only thing standing between a mis-click and a silent downgrade.
+    card.addEventListener('change', (e) => {
+      if (!e.target || e.target.id !== 'db-tls') return;
+      const warn = card.querySelector('#db-tls-warning');
+      if (warn) warn.hidden = e.target.value !== 'disabled';
+    });
+
     card.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-db]');
       if (!btn || btn.disabled || state.busy) return;
       const act = btn.dataset.db;
-
       if (act === 'toggle-form') {
         state.formOpen = !state.formOpen;
         state.armed = false;
