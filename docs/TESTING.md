@@ -19,7 +19,7 @@ does.
 | **Visual rules** (`test/guard-visual-rules.js`) | the project rules: no emoji as UI icons (P0), no purple→pink gradient (P1), no AI template copy (P1) | `npm run test:guard` | Structural. Every match is reported with file and line; the gate exits 1 on any new violation. |
 | **End-to-end** (`test/e2e-*.js`, `test/smoke.js`) | the real app: main process, IPC, the renderer, the focus lock, the wallpaper layers, the save layer | `npm run test:e2e` | Behavioural. Assertions check observable state (a timer value, a computed style, a golden score band), never "the element exists". |
 | **Visual smoke** (`test/smoke.js`) | every view renders and the console stays clean | `npm run test:ui` | Weak by design — it collects console errors and writes screenshots. It asserts nothing about pixels. See §5. |
-| **Storage contract** (`test/storage-contract.js`) | the ADR-001 storage contract, driven against the real `main.js` and the real `store.js` with the electron module stubbed | `npm run test:contract` | Executable contract: every invariant in the ADR is a named assertion. **Green and blocking**; acceptance lines for work still in flight are reported as `PENDING`, never skipped silently. |
+| **Storage contract** (`test/storage-contract.js`) | the storage contract exercised against the real `main.js` and `store.js` with the electron module stubbed | `npm run test:contract` | Named executable assertions; current source reports 173 passing, 0 failing, 0 pending when run on this branch. Re-run for a fresh result. |
 | **ADR scenarios** (`test/unit/store-adr.test.js`) | the ADR-001 scenarios that belong to the renderer: the migration chain, the shape rules, the protected states, the browser path | `npm run test:unit` | Named after their ADR number (`T20`, `T22`, `T29`, `T30`, `T34`–`T38`) so a gap traces back to the specification. |
 | **i18n parity** (`test/unit/i18n-parity.test.js`) | the English and Chinese dictionaries | `npm run test:unit` | The two key sets must be identical and no value may be empty; the counts are printed on every run. |
 | **The gates themselves** (`test/unit/guard-visual-rules.test.js`, `test/unit/isolation-contract.test.js`) | the visual-rules gate and the isolation contract | `npm run test:unit` | A gate that cannot fail is not a gate: both are exercised against fixtures that must be rejected. |
@@ -30,9 +30,16 @@ does.
 
 | Script | Suite | What it proves |
 |---|---|---|
-| `npm run test:ui` | visual smoke | 45 views render; zero console errors |
-| `npm run test:modules` | kernel / nav / hub / micro / companion | the 24-module registry, 9 nav entries, 27 hub cards, the micro session, the companion plan, the language switch |
-| `npm run test:programs` | the nine phase-2 programs | bootcamp, challenge, credential, project, skill, flipped, blended, competency, scenario end to end |
+| `npm run test:ui` | visual smoke | views render and console errors are collected; use the current run output for the view count |
+| `npm run test:modules` | kernel / nav / hub / lobby / profile / pet / micro / companion | registry and navigation behavior, current Hub cards, micro session, companion plan, language switch; compare exact IDs with `window.Luma.list()` because the historical expected-ID list may lag |
+| `npm run test:micro-targets` | targeted micro learning | exact-card sessions, bounded pools and round review |
+| `npm run test:programs` | programs state domain and related modules | bootcamp, challenge, credential, project, skill, flipped, blended, competency, scenario, and media-related flows |
+| `npm run test:media` | real audio player | per-card progress, checkpoints, resume and storage |
+| `npm run test:learning-plan` | learning-plan compatibility | historic plan state and current schedule behavior |
+| `npm run test:home-study` | home-to-study entry | due-card and new-card navigation |
+| `npm run test:journal-save` | journal durability | write result and close-window flush |
+| `npm run test:lang-switch` | language switching | dictation and media session state survives relabel |
+| `npm run test:course-import` | imported course checkpoints | question ownership and checkpoint trigger positions |
 | `npm run test:studio` | personalisation | theme, wallpaper, accent, density, the five new learning modes |
 | `npm run test:modes` | the five learning modes | the newer study surfaces |
 | `npm run test:game` | the word garden | 18 levels, the golden score band `[1070, 1100]`, the counters |
