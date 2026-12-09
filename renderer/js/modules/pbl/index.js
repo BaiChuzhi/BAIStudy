@@ -36,6 +36,7 @@
             <h1>${t('pbl.title')}</h1>
             <div class="sub">${t('pbl.subtitle')}</div>
           </div>
+          <button class="btn btn--soft" id="pbl-template">${t('pbl.caseTitle')}</button>
           <button class="btn btn--primary" id="pbl-new">${icon('plus', 15)} ${t('pbl.newProject')}</button>
         </div>
 
@@ -73,6 +74,16 @@
         }
       </section>`;
 
+    el.querySelector('#pbl-template').onclick = () => {
+      const project = window.Programs.projects.add({
+        title: t('pbl.caseTitle'), brief: t('pbl.caseBrief'),
+        tasks: ['diagnose', 'repair', 'check'].map((key) => ({
+          title: t('pbl.' + key), requirement: t('pbl.' + key + 'Rule'),
+        })),
+      });
+      st.selected = project.id;
+      render(el);
+    };
     const openCreate = () => createModal(el);
     const btn = el.querySelector('#pbl-new');
     if (btn) btn.onclick = openCreate;
@@ -176,7 +187,8 @@
                   .map(
                     (m) => `
                   <li class="pbl-ms__row ${m.done ? 'is-done' : ''}">
-                    <button class="goal-check ${m.done ? 'is-done' : ''}" data-toggle="${m.id}">${icon('check', 12)}</button>
+                    <button class="goal-check ${m.done ? 'is-done' : ''}" data-toggle="${esc(m.id)}" aria-label="${t('pbl.reviewSelf')}" ${m.requirement && !m.verification ? 'disabled' : ''}>${icon('check', 12)}</button>
+                    ${m.requirement ? `<button class="chip" data-delivery="${esc(m.id)}">${t(m.done ? 'pbl.accepted' : m.verification ? 'pbl.submitted' : 'pbl.deliver')}</button>` : ''}
                     <span class="pbl-ms__title">${esc(m.title)}</span>
                     ${m.deckId ? `<button class="chip" data-review="${m.deckId}">${icon('book', 12)} ${esc(deckLabel(m.deckId))}</button>` : ''}
                     <button class="icon-btn" data-drop="${m.id}">${icon('close', 13)}</button>
@@ -187,6 +199,7 @@
                 : `<div class="empty-state" style="padding:22px 8px"><p>${t('pbl.noMilestones')}</p></div>`
             }
 
+            <label class="field">${t('pbl.rule')}<input class="input" id="pbl-rule" maxlength="400" /></label>
             <div class="pbl-add">
               <input class="input" id="pbl-ms-title" maxlength="70" placeholder="${t('pbl.milestonePlaceholder')}" />
               <select class="input pbl-add__deck" id="pbl-ms-deck">
@@ -233,6 +246,27 @@
       );
     };
 
+    el.querySelectorAll('[data-delivery]').forEach((b) => {
+      b.onclick = () => {
+        const m = project.milestones.find((item) => item.id === b.dataset.delivery);
+        window.UI.modal({
+          title: m.title,
+          body: `<p>${esc(m.requirement)}</p>
+            <label class="field">${t('pbl.evidence')}<textarea class="textarea" id="pbl-evidence" maxlength="1600">${esc(m.evidence || '')}</textarea></label>
+            <label class="field">${t('pbl.verification')}<textarea class="textarea" id="pbl-verification" maxlength="1600">${esc(m.verification || '')}</textarea></label>`,
+          actions: [{ id: 'cancel', label: t('common.cancel'), variant: 'ghost' }, {
+            id: 'submit', label: t('pbl.submit'), variant: 'primary',
+            onClick: (_close, host) => {
+              if (!window.Programs.projects.submit(project.id, m.id,
+                host.querySelector('#pbl-evidence').value, host.querySelector('#pbl-verification').value)) {
+                window.UI.toast(t('pbl.required')); return true;
+              }
+              render(el);
+            },
+          }],
+        });
+      };
+    });
     el.querySelectorAll('[data-toggle]').forEach((b) => {
       b.onclick = () => {
         window.Programs.projects.toggleMilestone(project.id, b.dataset.toggle);
@@ -256,6 +290,7 @@
       window.Programs.projects.addMilestone(project.id, {
         title: v,
         deckId: el.querySelector('#pbl-ms-deck').value,
+        requirement: el.querySelector('#pbl-rule').value,
       });
       render(el);
     };

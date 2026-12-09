@@ -372,6 +372,15 @@ app.whenReady().then(async () => {
       await read(`!!document.querySelector('.pbl-ms__row.is-done')`),
     );
     await shot('p2-10-pbl-detail');
+    await click('#pbl-back');
+    await click('#pbl-template');
+    check('template has three evidence-based milestones', await read(`document.querySelectorAll('[data-delivery]').length === 3 && document.querySelector('[data-toggle]').disabled`));
+    await click('[data-delivery]');
+    await act(`document.querySelector('#pbl-evidence').value = '11 items: the last item is missing';
+      document.querySelector('#pbl-verification').value = 'Expected 2 pages, observed 1';
+      document.querySelector('[data-act="submit"]').click();`);
+    await click('[data-toggle]');
+    check('submitted evidence can be self-reviewed', await read(`document.querySelectorAll('.pbl-ms__row.is-done').length === 1`));
 
     /* ---------------------------- 8. competency ---------------------------- */
 
