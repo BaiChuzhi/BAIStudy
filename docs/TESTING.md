@@ -43,6 +43,7 @@ does.
 | `npm run test:studio` | personalisation | theme, wallpaper, accent, density, the five new learning modes |
 | `npm run test:modes` | the five learning modes | the newer study surfaces |
 | `npm run test:game` | the word garden | 18 levels, the golden score band `[1070, 1100]`, the counters |
+| `node test/run-suite.js --only signal-compare` | Signal Maze baseline comparison | a kept baseline is a snapshot, a changed build differs with a shaped marker, an input change drops it, and comparing writes no progress |
 | `npm run test:storage` | save safety | a save survives a restart; a damaged file is kept and restored from backup; v1→v2 migration; idempotence; a failed write is reported |
 | `npm run test:banner` | the storage warning banner | the banner appears for a damaged save, outlives the toast, cannot be dismissed by accident, carries an SVG (no emoji), and is translated |
 | `npm run test:features` | wallpaper / media probe / free duration | the custom wallpaper reaches the shell, lock and welcome layers; the 7-minute duration reaches the main-process timer |
