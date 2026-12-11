@@ -1062,3 +1062,144 @@
   width: 11px;
   height: 11px;
 }
+
+/* ---- baseline comparison ----------------------------------------------- */
+
+.sg-cmp__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sg-cmp__btns {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sg-cmp__btns .sg-link {
+  margin-top: 0;
+}
+
+.sg-cmp__btns .sg-link[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sg-cmp__body {
+  margin-top: 6px;
+  outline: none;
+}
+
+.sg-cmp__body:focus-visible {
+  box-shadow: 0 0 0 2px var(--sage);
+  border-radius: 8px;
+}
+
+.sg-cmp__hint,
+.sg-cmp__stale {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.sg-cmp__stale {
+  color: var(--ink-2);
+}
+
+.sg-cmp__head {
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.sg-cmp__head.is-diff {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sg-cmp__svg {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* The baseline is drawn in a neutral slate so the amber "current" line keeps
+   its meaning; a difference is marked by a band *and* a triangle, never by
+   colour alone. */
+.sg-wave__line.is-base {
+  stroke: #7b8a99;
+  stroke-width: 2;
+}
+
+.sg-cmp__diff {
+  fill: rgba(198, 84, 66, 0.14);
+}
+
+.sg-cmp__mark {
+  fill: #c65442;
+}
+
+.sg-cmp__cursor {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.sg-cmp__hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.sg-cmp__hit:hover {
+  fill: rgba(111, 147, 184, 0.12);
+}
+
+.sg-cmp__detail {
+  margin-top: 4px;
+}
+
+.sg-cmp__detail p {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.sg-cmp__detail .sg-cmp__tick {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sg-cmp__note {
+  display: block;
+  margin-top: 6px;
+}
+
+.sg-cmp__note span {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.sg-cmp__note .textarea {
+  width: 100%;
+  min-height: 46px;
+  font-size: 10.5px;
+}
+
+[data-theme='dark'] .sg-wave__line.is-base {
+  stroke: #9fb0c2;
+}
+
+[data-theme='dark'] .sg-cmp__diff {
+  fill: rgba(224, 120, 100, 0.18);
+}
+
+[data-theme='dark'] .sg-cmp__mark {
+  fill: #e07a64;
+}

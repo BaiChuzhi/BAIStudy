@@ -50,6 +50,11 @@ const SUITES = [
   },
   { name: 'game', file: 'test/e2e-game.js', label: 'the word garden' },
   {
+    name: 'signal-compare',
+    file: 'test/e2e-signal-compare.js',
+    label: '信号迷宫基线对照：快照、差异、失效与零进度写入',
+  },
+  {
     name: 'storage',
     file: 'test/e2e-storage.js',
     label: 'save safety: restart, damage, backup, migration',
