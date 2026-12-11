@@ -154,6 +154,7 @@ npm run test:e2e    # 只跑真 Electron；运行器从 test/e2e-*.js 自动发�
 | [docs/TESTING.md](docs/TESTING.md) | 五个门禁、套件隔离、怎么加一条断言 |
 | [docs/BRAND.md](docs/BRAND.md) | 命名、颜色、字体与图标规则 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 打包、安装包、MySQL 部署 |
+| [docs/OPEN-SOURCE-ROADMAP.md](docs/OPEN-SOURCE-ROADMAP.md) | 三个候选模块、实际实现计划、实用性验证与开源增长路径 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 提交前要跑的检查与约定 |
 | [CHANGELOG.md](CHANGELOG.md) | 每一轮做了什么、踩了什么坑 |
 
