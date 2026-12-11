@@ -16,6 +16,8 @@ on:
 # rather than left to chance.
 env:
   ELECTRON_RUN_AS_NODE: ''
+  BAI_FFMPEG_URL: https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip
+  BAI_FFMPEG_SHA256: b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

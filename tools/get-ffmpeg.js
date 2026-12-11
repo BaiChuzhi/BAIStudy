@@ -123,6 +123,13 @@ async function main() {
   const zip = path.join(tmpDir, 'ffmpeg.zip');
   console.log('ffmpeg: downloading ' + URL);
   await download(zip);
+  if (process.env.BAI_FFMPEG_SHA256) {
+    const hash = require('node:crypto').createHash('sha256');
+    for await (const chunk of fs.createReadStream(zip)) hash.update(chunk);
+    if (hash.digest('hex') !== process.env.BAI_FFMPEG_SHA256) {
+      throw new Error('archive SHA-256 mismatch');
+    }
+  }
   console.log('ffmpeg: extracting');
   extract(zip, tmpDir);
 
