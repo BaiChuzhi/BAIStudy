@@ -16,6 +16,7 @@ const { app, BrowserWindow, Menu, ipcMain, globalShortcut, shell, dialog } = req
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 // MySQL mirror (main/db). Optional by design: nothing in the renderer's read
 // path touches it, so an unreachable server only changes a status line.
@@ -495,6 +496,40 @@ function snapshotStillBlocked(file, current) {
 }
 
 /**
+ * Can this build load the save in `res`?
+ *
+ * Parsing is not enough. `{"version":1,"decks":"oops"}` is valid JSON and
+ * still cannot be loaded: restoring it over an older healthy backup would
+ * trade the user's progress for a save the renderer refuses. Damage and
+ * incompatibility are kept apart on purpose — a save from a newer build is
+ * left exactly where it is (that user needs a newer app, not a different
+ * file), while damage means "try the next backup".
+ *
+ * The version field itself is deliberately not judged: the renderer's
+ * migration chain reads a missing or unreadable version as v1, so refusing it
+ * here would throw away saves this app can still open.
+ *
+ * @param {{ok:boolean,data:object|null,code?:string,error?:string}} res
+ * @returns {{usable:boolean, code:string, reason:string}}
+ */
+function judgeSave(res) {
+  if (res && res.code === 'FUTURE_SCHEMA') {
+    return { usable: false, code: 'FUTURE_SCHEMA', reason: FUTURE_SCHEMA.error };
+  }
+  if (!res || !res.ok || !res.data) {
+    return {
+      usable: false,
+      code: (res && res.code) || 'EUNREADABLE',
+      reason: (res && res.error) || 'the file could not be read as a save',
+    };
+  }
+  if (!mirrorShapeOk(res.data)) {
+    return { usable: false, code: 'ESHAPE', reason: 'the save has the wrong shape' };
+  }
+  return { usable: true, code: '', reason: '' };
+}
+
+/**
  * The live file is damaged: keep its bytes, then try the backups from the
  * newest to the oldest and put the first usable one back in place.
  */
@@ -513,7 +548,9 @@ function recoverStore(broken) {
   for (let n = 1; n <= BACKUP_COUNT; n += 1) {
     const backup = backupFile(n);
     const candidate = readJsonFile(backup);
-    if (!candidate.ok) continue;
+    // A backup this build cannot load is skipped, not restored: the next
+    // generation may still be healthy, and that is the user's progress.
+    if (!judgeSave(candidate).usable) continue;
     const restored = writeAtomic(dataFile(), candidate.raw);
     if (!restored.ok) break;
     return {
@@ -533,6 +570,39 @@ function recoverStore(broken) {
     recoveredFrom: '',
     corruptPath,
   };
+}
+
+/**
+ * The primary file is gone. If the backup ring still holds a save this build
+ * can load, put the newest one back instead of reporting a first run.
+ *
+ * "The file disappeared" and "this user is new" are different events, and
+ * treating them the same is how a deleted save turns into an empty one: the
+ * renderer seeds a fresh save and the next write rotates the real progress
+ * out of the ring. Nothing is archived or overwritten here — the primary does
+ * not exist, so every backup is the only copy of its generation and stays
+ * untouched.
+ *
+ * @returns {object|null} a readStore-shaped result, or null when there is no
+ *   usable save material at all (a genuine first run)
+ */
+function recoverMissingPrimary() {
+  for (let n = 1; n <= BACKUP_COUNT; n += 1) {
+    const backup = backupFile(n);
+    const candidate = readJsonFile(backup);
+    if (!judgeSave(candidate).usable) continue;
+    const written = writeAtomic(dataFile(), candidate.raw);
+    if (!written.ok) break;
+    return {
+      status: 'ok',
+      data: candidate.data,
+      error: '',
+      path: dataFile(),
+      recoveredFrom: backup,
+      corruptPath: '',
+    };
+  }
+  return null;
 }
 
 /**
@@ -574,7 +644,10 @@ function readStore() {
     };
   }
   if (res.code === 'ENOENT') {
-    // first run, not damage: the renderer may use the factory seed
+    // Not automatically a first run: the ring may still hold this user's
+    // progress, and a fresh seed would rotate it out on the next write.
+    const restored = recoverMissingPrimary();
+    if (restored) return restored;
     damagedPrimary = '';
     return {
       status: 'missing',
@@ -759,13 +832,18 @@ function listRecoverable() {
     try {
       const st = fs.statSync(file);
       if (!st.isFile()) return;
+      const judged = judgeSave(readJsonFile(file));
       out.push({
         path: file,
         kind,
         index,
         size: st.size,
         mtime: st.mtimeMs,
-        valid: readJsonFile(file).ok,
+        valid: judged.usable,
+        // Why it is not usable, so the page can say "incompatible" for a save
+        // from a newer build and "damaged" for one that merely fails to parse.
+        code: judged.code,
+        reason: judged.reason,
       });
     } catch (_) {
       /* gone between the scan and the stat */
@@ -1035,6 +1113,90 @@ const focus = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Who is calling                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The preload bridge says what a caller MAY do. It cannot say WHO is calling:
+ * the bridge is injected into every frame of the window, so an iframe, a page
+ * the window was navigated to, or a second window would all reach the same
+ * `ipcRenderer.invoke` with the same privileges as the app itself.
+ *
+ * Every sensitive channel therefore checks the caller as well:
+ *   - the frame must be a top-level document (an iframe is never the app),
+ *   - its URL must be this app's own entry file (a navigated page is not it),
+ *   - its webContents must belong to one of this app's windows.
+ *
+ * A refusal throws instead of returning an object. That matters: `Store.load`
+ * treats an object without a `status` field as a save from an older main
+ * process and would load the refusal as if it were the user's data.
+ */
+const APP_ENTRY = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
+
+/** Is this URL this app's own page? Compared on the path, ignoring # and ?. */
+function isAppEntry(url) {
+  try {
+    const got = new URL(String(url || ''));
+    if (got.protocol !== 'file:') return false;
+    const want = new URL(APP_ENTRY);
+    // Windows paths differ in case and percent-encoding between the two.
+    return (
+      decodeURIComponent(got.pathname).toLowerCase() ===
+      decodeURIComponent(want.pathname).toLowerCase()
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+/** @returns {boolean} true only for the app's own top-level page. */
+function trustedSender(event) {
+  const sender = event && event.sender;
+  const frame = event && event.senderFrame;
+  if (!sender || !frame) return false;
+  if (frame.parent) return false; // an embedded frame is not the app
+  if (!isAppEntry(frame.url)) return false; // nor is a navigated page
+  return BrowserWindow.getAllWindows().some((w) => w && w.webContents === sender);
+}
+
+/** A short description of a refused caller, for the log line only. */
+function describeSender(event) {
+  const frame = event && event.senderFrame;
+  const url = frame && frame.url ? String(frame.url) : '(no frame)';
+  return `${frame && frame.parent ? 'subframe' : 'frame'} ${url}`;
+}
+
+/** @returns {Error|null} the refusal, or null when the caller is the app. */
+function refusalFor(event, channel) {
+  if (trustedSender(event)) return null;
+  console.warn(`[ipc] refused ${channel} from ${describeSender(event)}`);
+  const err = new Error('This call did not come from the app window.');
+  err.code = 'UNTRUSTED_SENDER';
+  return err;
+}
+
+/** ipcMain.handle with the caller check in front of it. */
+function secureHandle(channel, fn) {
+  ipcMain.handle(channel, (event, ...args) => {
+    const refusal = refusalFor(event, channel);
+    if (refusal) throw refusal;
+    return fn(event, ...args);
+  });
+}
+
+/** ipcMain.on with the caller check; a refusal answers the sync call. */
+function secureOn(channel, fn) {
+  ipcMain.on(channel, (event, ...args) => {
+    const refusal = refusalFor(event, channel);
+    if (refusal) {
+      event.returnValue = { ok: false, code: refusal.code, error: refusal.message };
+      return;
+    }
+    event.returnValue = fn(event, ...args);
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* IPC                                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -1046,43 +1208,41 @@ const focus = {
  * A save that fails always comes back as { ok: false, error } — the
  * renderer checks it and tells the user, instead of dropping it.
  */
-ipcMain.handle('store:load', () => {
+secureHandle('store:load', () => {
   // 重读或迁移可能失败；上一轮读取的镜像许可不能跨过这条边界。
   mirrorCommit = null;
   return readStore();
 });
-ipcMain.handle('store:save', (_e, data) => writeStore(data));
+secureHandle('store:save', (_e, data) => writeStore(data));
 /**
  * The blocking twin of store:save, used only when the window is closing and
  * the renderer cannot wait for a promise. Same writer, same refusals.
  */
-ipcMain.on('store:flush', (e, data) => {
-  e.returnValue = writeStore(data);
-});
-ipcMain.handle('store:path', () => dataFile());
+secureOn('store:flush', (e, data) => writeStore(data));
+secureHandle('store:path', () => dataFile());
 /** The candidates a user could restore from (read only). */
-ipcMain.handle('store:backups', () => listRecoverable());
+secureHandle('store:backups', () => listRecoverable());
 /** Put one of those candidates back — path checked against userData. */
-ipcMain.handle('store:restore', (_e, p) => restoreFrom(p));
+secureHandle('store:restore', (_e, p) => restoreFrom(p));
 /**
  * The explicit "start over": the user has seen the damage and chose to
  * write a fresh save over it. The bytes were archived already, so nothing
  * is lost — but this is the only path that may replace a damaged primary.
  */
-ipcMain.handle('store:reset', (_e, data) => writeStore(data, { force: true }));
-ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform }));
+secureHandle('store:reset', (_e, data) => writeStore(data, { force: true }));
+secureHandle('app:info', () => ({ version: app.getVersion(), platform: process.platform }));
 
-ipcMain.on('win:minimize', () => {
+secureOn('win:minimize', () => {
   if (win && !win.isDestroyed()) win.minimize();
 });
-ipcMain.on('win:maximize', () => {
+secureOn('win:maximize', () => {
   if (!win || win.isDestroyed()) return;
   win.isMaximized() ? win.unmaximize() : win.maximize();
 });
-ipcMain.on('win:close', () => {
+secureOn('win:close', () => {
   if (win && !win.isDestroyed()) win.close();
 });
-ipcMain.handle('win:is-maximized', () => Boolean(win && !win.isDestroyed() && win.isMaximized()));
+secureHandle('win:is-maximized', () => Boolean(win && !win.isDestroyed() && win.isMaximized()));
 
 /**
  * The window icon follows the app theme.
@@ -1093,7 +1253,7 @@ ipcMain.handle('win:is-maximized', () => Boolean(win && !win.isDestroyed() && wi
  * renderer sends the resolved theme here after every `Prefs.apply()`; both
  * files ship with the app, so this is a path swap, not an encode.
  */
-ipcMain.on('win:icon', (_e, dark) => {
+secureOn('win:icon', (_e, dark) => {
   if (!win || win.isDestroyed()) return;
   try {
     win.setIcon(path.join(__dirname, 'assets', 'img', dark ? 'icon-night.ico' : 'icon.ico'));
@@ -1103,30 +1263,30 @@ ipcMain.on('win:icon', (_e, dark) => {
   }
 });
 
-ipcMain.handle('focus:start', (_e, payload) =>
+secureHandle('focus:start', (_e, payload) =>
   focus.start(
     payload && payload.minutes,
     payload && payload.blockedApps,
     payload && payload.options,
   ),
 );
-ipcMain.handle('focus:give-up', () => {
+secureHandle('focus:give-up', () => {
   focus.abort();
   return { ok: true };
 });
-ipcMain.handle('focus:state', () => ({
+secureHandle('focus:state', () => ({
   active: focus.active,
   endsAt: focus.endsAt,
   total: focus.totalMs,
 }));
-ipcMain.handle('media:probe', () => media.pauseOther());
+secureHandle('media:probe', () => media.pauseOther());
 
 /**
  * Save a renderer-generated PNG (certificates) next to the user's pictures.
  * The payload is a data URL; we validate the prefix so this handler can never
  * be used to write arbitrary bytes.
  */
-ipcMain.handle('file:save-png', async (_e, payload) => {
+secureHandle('file:save-png', async (_e, payload) => {
   const dataUrl = payload && payload.dataUrl;
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
     return { ok: false, error: 'bad payload' };
@@ -1153,7 +1313,7 @@ ipcMain.handle('file:save-png', async (_e, payload) => {
  * UTF-8; the payload is validated so this handler cannot be used to write
  * arbitrary binary data.
  */
-ipcMain.handle('file:save-text', async (_e, payload) => {
+secureHandle('file:save-text', async (_e, payload) => {
   const name = String((payload && payload.name) || 'luma-export');
   const content = String((payload && payload.content) || '');
   if (!content.length) return { ok: false, error: 'empty content' };
@@ -1177,7 +1337,7 @@ ipcMain.handle('file:save-text', async (_e, payload) => {
   }
 });
 
-ipcMain.handle('shell:open-external', (_e, url) => {
+secureHandle('shell:open-external', (_e, url) => {
   if (/^https?:\/\//i.test(String(url))) shell.openExternal(url);
 });
 
@@ -1198,7 +1358,7 @@ function isShowablePath(p) {
   return /^luma-data\.\d+\.json$/.test(base) || /^luma-data\.corrupt-[0-9a-f]{8}\.json$/.test(base);
 }
 
-ipcMain.handle('shell:show-item', (_e, p) => {
+secureHandle('shell:show-item', (_e, p) => {
   if (!isShowablePath(p)) return { ok: false, error: 'not showable', code: 'INVALID_PATH' };
   shell.showItemInFolder(String(p));
   return { ok: true, path: String(p) };
@@ -1216,7 +1376,7 @@ ipcMain.handle('shell:show-item', (_e, p) => {
  * into a sentence in the user's language.
  */
 function dbChannel(channel, fn) {
-  ipcMain.handle(channel, async (_e, ...args) => {
+  secureHandle(channel, async (_e, ...args) => {
     try {
       return await fn(...args);
     } catch (err) {
@@ -1309,7 +1469,7 @@ dbChannel('games:recent', (limit) => dbGames.recent(limit));
  * each into a sentence with a next step (fetch ffmpeg, wait, trim…).
  */
 function videoChannel(channel, fn) {
-  ipcMain.handle(channel, async (_e, ...args) => {
+  secureHandle(channel, async (_e, ...args) => {
     try {
       return await fn(...args);
     } catch (err) {
@@ -1408,6 +1568,8 @@ module.exports = {
     MAX_STORE_BYTES,
     BACKUP_COUNT,
   },
+  /** The caller check, so the contract can assert the refusal itself. */
+  ipc: { trustedSender, isAppEntry, APP_ENTRY },
   /** The MySQL façade, so test/e2e-db.js can drive it without a window. */
   db,
   /** The video façade, so the video e2e can render without a window. */

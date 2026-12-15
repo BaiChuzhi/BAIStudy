@@ -76,6 +76,10 @@ async function test(patch) {
     port: Number((patch && patch.port) || base.port),
     user: (patch && patch.user) || base.user,
     database: (patch && patch.database) || base.database,
+    // The candidate has to carry the TLS mode too: testing a form that
+    // selected a mode and then connecting under a different one would make
+    // "Test connection" answer for a connection the app never opens.
+    tls: (patch && patch.tls) || base.tls,
     password:
       typeof (patch && patch.password) === 'string' && patch.password
         ? patch.password

@@ -326,7 +326,7 @@ async function pull() {
   const device = config.deviceId();
   const started = Date.now();
   const rows = await pool.query(
-    `SELECT id, schema_version, checksum, payload, created_at
+    `SELECT id, schema_version, checksum, payload_size, payload, created_at
        FROM bai_snapshots WHERE device_id = ? ORDER BY created_at DESC LIMIT 1`,
     [device],
     'SYNC_FAILED',
@@ -335,9 +335,51 @@ async function pull() {
     throw new DbError('SYNC_FAILED', 'This device has no snapshot in the database yet.');
   }
   const row = rows[0];
+  // The push recorded what it wrote — a SHA-256 and a byte count. Reading
+  // only parsed the JSON, so a truncated column, a hand-edited row or a
+  // charset round-trip that changed a byte still looked like a healthy
+  // snapshot and would have replaced the local save with it. The bytes are
+  // checked against that record first: an integrity failure must leave the
+  // local save exactly as it is, which it does because nothing is written
+  // until a verified payload is handed back.
+  const bytes = Buffer.isBuffer(row.payload)
+    ? row.payload
+    : Buffer.from(String(row.payload), 'utf8');
+  const expectedSize = Number(row.payload_size) || 0;
+  const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+  const integrity = (detail) => {
+    const e = new DbError(
+      'SNAPSHOT_INTEGRITY',
+      'The stored snapshot does not match what was saved. The local save was left unchanged.',
+      detail,
+    );
+    // A refused restore is worth seeing in the audit trail, exactly like a
+    // failed push — and it must never mask the refusal itself.
+    pool
+      .query(
+        `INSERT INTO bai_sync_runs
+           (device_id, direction, status, schema_version, bytes, duration_ms, error, created_at)
+         VALUES (?, 'pull', 'failed', ?, ?, ?, ?, NOW(3))`,
+        [
+          device,
+          Number(row.schema_version) || 0,
+          bytes.length,
+          Date.now() - started,
+          String(`${e.code}: ${e.message}`).slice(0, 500),
+        ],
+      )
+      .catch(() => {});
+    return e;
+  };
+  if (expectedSize && bytes.length !== expectedSize) {
+    throw integrity(`payload_size ${bytes.length} != recorded ${expectedSize}`);
+  }
+  if (row.checksum && digest !== row.checksum) {
+    throw integrity(`sha256 ${digest} != recorded ${row.checksum}`);
+  }
   let data;
   try {
-    data = JSON.parse(row.payload);
+    data = JSON.parse(bytes.toString('utf8'));
   } catch (err) {
     throw new DbError('SYNC_FAILED', 'The stored snapshot is not valid JSON.');
   }
@@ -345,12 +387,7 @@ async function pull() {
     .query(
       `INSERT INTO bai_sync_runs (device_id, direction, status, schema_version, bytes, duration_ms, created_at)
        VALUES (?, 'pull', 'ok', ?, ?, ?, NOW(3))`,
-      [
-        device,
-        Number(row.schema_version) || 0,
-        Buffer.byteLength(row.payload),
-        Date.now() - started,
-      ],
+      [device, Number(row.schema_version) || 0, bytes.length, Date.now() - started],
     )
     .catch(() => {});
   return {

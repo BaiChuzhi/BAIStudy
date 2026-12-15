@@ -748,6 +748,11 @@
       'db.password': 'Password',
       'db.passwordKept': 'Stored — leave blank to keep',
       'db.database': 'Database',
+      'db.tls': 'Connection security',
+      'db.tlsRequired': 'TLS with a trusted certificate (recommended)',
+      'db.tlsDisabled': 'Plaintext — no encryption (not recommended)',
+      'db.tlsPlaintextWarning':
+        'The password and your save will travel unencrypted. Use this only for a server you control on this machine.',
       'db.test': 'Test connection',
       'db.save': 'Save & create tables',
       'db.cancel': 'Cancel',
@@ -782,6 +787,10 @@
       'db.err.noDatabase': 'That database does not exist.',
       'db.err.schema': 'The tables could not be created.',
       'db.err.sync': 'The sync did not finish, so nothing was written.',
+      'db.err.tls':
+        'The server could not be reached over a verified TLS connection. Check the certificate, or the host name it was issued for — the connection is never retried without TLS.',
+      'db.err.integrity':
+        'The snapshot in the database does not match what was saved, so it was not used. Your local save is unchanged.',
       'db.err.crypto': 'This system cannot encrypt the password, so it was not saved.',
       'db.err.ipc': 'The desktop process did not answer.',
       'db.err.unknown': 'Something went wrong talking to the database.',
@@ -888,6 +897,8 @@
       'store.backups.kindPrimary': 'Current save',
       'store.backups.kindBackup': 'Backup {n}',
       'store.backups.kindCorrupt': 'Damaged copy',
+      'store.backups.incompatible': 'Incompatible — newer version',
+      'store.backups.unusable': 'not usable by this version',
       'store.backups.meta': '{size} · {time}',
       'store.backups.restoreConfirm': 'Restore this backup?',
       'store.backups.restoreBody':
@@ -2493,6 +2504,11 @@
       'db.password': '密码',
       'db.passwordKept': '已保存，留空则不修改',
       'db.database': '数据库',
+      'db.tls': '连接安全',
+      'db.tlsRequired': 'TLS 并校验受信证书（推荐）',
+      'db.tlsDisabled': '明文 —— 不加密（不推荐）',
+      'db.tlsPlaintextWarning':
+        '密码和存档将以明文传输。仅在你完全掌控的本机服务器上使用。',
       'db.test': '测试连接',
       'db.save': '保存并建表',
       'db.cancel': '取消',
@@ -2525,6 +2541,9 @@
       'db.err.noDatabase': '这个数据库不存在。',
       'db.err.schema': '数据表创建失败。',
       'db.err.sync': '同步没有完成，没有写入任何数据。',
+      'db.err.tls':
+        '无法通过已校验的 TLS 连接连上服务器。请检查证书，以及证书签发的主机名 —— 连接不会回退为明文。',
+      'db.err.integrity': '数据库里的快照与保存时的记录不符，没有使用它。本地存档保持不变。',
       'db.err.crypto': '系统无法加密密码，因此没有保存。',
       'db.err.ipc': '桌面进程没有响应。',
       'db.err.unknown': '与数据库通信时出错。',
@@ -2623,6 +2642,8 @@
       'store.backups.kindPrimary': '当前存档',
       'store.backups.kindBackup': '备份 {n}',
       'store.backups.kindCorrupt': '损坏件留档',
+      'store.backups.incompatible': '不兼容 —— 来自更新版本',
+      'store.backups.unusable': '当前版本无法使用',
       'store.backups.meta': '{size} · {time}',
       'store.backups.restoreConfirm': '恢复这份备份？',
       'store.backups.restoreBody':
