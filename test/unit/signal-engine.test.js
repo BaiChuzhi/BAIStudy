@@ -196,3 +196,89 @@ test('compare finds the first diverging tick', () => {
   assert.deepEqual(E.compare([0, 1, 0], [0, 1, 1]), { tick: 2, actual: 0, expected: 1 });
   assert.equal(E.compare([0, 1], [0, 1]), null);
 });
+
+/* ----------------------------- diffOutputs ----------------------------- */
+
+test('diffOutputs: two identical builds report no difference at all', () => {
+  const diff = E.diffOutputs({ out1: [0, 1, 0] }, { out1: [0, 1, 0] }, ['out1']);
+  assert.equal(diff.identical, true);
+  assert.equal(diff.first, null);
+  assert.deepEqual(diff.channels.out1, { ticks: [], first: null });
+});
+
+test('diffOutputs: the first difference at tick 0 is reported as the first one', () => {
+  const diff = E.diffOutputs({ out1: [1, 1, 1] }, { out1: [0, 1, 1] }, ['out1']);
+  assert.equal(diff.identical, false);
+  assert.deepEqual(diff.first, { key: 'out1', tick: 0, left: 1, right: 0 });
+  assert.deepEqual(diff.channels.out1.ticks, [0]);
+});
+
+test('diffOutputs: a difference only on the last tick is still found', () => {
+  const diff = E.diffOutputs({ out1: [0, 1, 0] }, { out1: [0, 1, 1] }, ['out1']);
+  assert.equal(diff.first.tick, 2);
+  assert.deepEqual(diff.channels.out1.ticks, [2]);
+});
+
+test('diffOutputs: every differing tick is listed, not just the first', () => {
+  const diff = E.diffOutputs({ out1: [0, 1, 0, 1] }, { out1: [1, 1, 1, 1] }, ['out1']);
+  assert.deepEqual(diff.channels.out1.ticks, [0, 2]);
+  assert.equal(diff.first.tick, 0);
+});
+
+test('diffOutputs: with two channels the earliest tick wins and names its channel', () => {
+  const diff = E.diffOutputs(
+    { out1: [0, 0, 0], out2: [0, 0, 0] },
+    { out1: [0, 0, 1], out2: [0, 1, 0] },
+    ['out1', 'out2'],
+  );
+  assert.deepEqual(diff.first, { key: 'out2', tick: 1, left: 0, right: 1 });
+  assert.deepEqual(diff.channels.out1.ticks, [2]);
+  assert.deepEqual(diff.channels.out2.ticks, [1]);
+});
+
+test('diffOutputs: a shorter or missing sequence reads as 0, like compare', () => {
+  const short = E.diffOutputs({ out1: [1, 1] }, { out1: [1, 1, 1] }, ['out1']);
+  assert.deepEqual(short.channels.out1.ticks, [2]);
+
+  const missing = E.diffOutputs({ out1: [0, 0] }, {}, ['out1', 'out2']);
+  assert.deepEqual(missing.channels.out2.ticks, []);
+  assert.equal(missing.identical, true);
+});
+
+test('diffOutputs: channels are taken from the given order, or from both sides', () => {
+  const union = E.diffOutputs({ out2: [1], out1: [0] }, { out2: [0], out1: [0] });
+  assert.deepEqual(Object.keys(union.channels), ['out2', 'out1']);
+  assert.equal(union.first.key, 'out2');
+
+  const appended = E.diffOutputs({ out1: [0] }, { out1: [0], out2: [1] });
+  assert.deepEqual(Object.keys(appended.channels), ['out1', 'out2']);
+
+  const explicit = E.diffOutputs({ out1: [0], out2: [1] }, { out1: [0], out2: [0] }, ['out2']);
+  assert.deepEqual(Object.keys(explicit.channels), ['out2']);
+});
+
+test('diffOutputs: a tie on the same tick goes to the earlier channel', () => {
+  const diff = E.diffOutputs(
+    { out1: [0, 0], out2: [0, 0] },
+    { out1: [0, 1], out2: [0, 1] },
+    ['out1', 'out2'],
+  );
+  assert.equal(diff.first.key, 'out1');
+  assert.equal(diff.first.tick, 1);
+});
+
+/* --------------------------- compareAllowed --------------------------- */
+
+test('compareAllowed: the visible sample and the sandbox may be compared', () => {
+  assert.equal(E.compareAllowed(false, 0), true);
+  assert.equal(E.compareAllowed(true, 0), true);
+  assert.equal(E.compareAllowed(true, 3), true);
+});
+
+test('compareAllowed: a hidden case is refused in a level', () => {
+  for (let viewCase = 1; viewCase <= 6; viewCase += 1) {
+    assert.equal(E.compareAllowed(false, viewCase), false, `case ${viewCase} must stay hidden`);
+  }
+  assert.equal(E.compareAllowed(false, undefined), false);
+  assert.equal(E.compareAllowed(false, -1), false);
+});

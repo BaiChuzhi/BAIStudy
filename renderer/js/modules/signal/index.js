@@ -51,6 +51,12 @@
     viewCase: 0,
     result: null,
     hintOpen: false,
+    // A kept baseline: a deep copy of the circuit plus the input it was kept
+    // for. It is session state on purpose — nothing here is written to Store.
+    baseline: null,
+    cmpTick: null,
+    cmpNote: '',
+    cmpStale: false,
     sandboxInputs: {
       a: L.bits('001100110011'),
       b: L.bits('010101010101'),
@@ -135,6 +141,7 @@
     st.screen = 'select';
     st.level = null;
     st.circuit = null;
+    dropBaseline(false);
     const data = progress();
 
     const chapters = L.chapters
@@ -236,6 +243,7 @@
     st.viewCase = 0;
     st.result = null;
     st.hintOpen = false;
+    dropBaseline(false);
     st.screen = 'build';
     paintBuild(el);
   }
@@ -316,6 +324,16 @@
               </div>
               <div class="sg-waves" id="sg-waves"></div>
             </div>
+            <div class="sg-card sg-cmp">
+              <div class="sg-cmp__bar">
+                <span class="sg-card__label">${t('signal.compare.title')}</span>
+                <span class="sg-cmp__btns">
+                  <button class="sg-link" data-action="keep">${t('signal.compare.keep')}</button>
+                  <button class="sg-link" data-action="drop" hidden>${t('signal.compare.drop')}</button>
+                </span>
+              </div>
+              <div class="sg-cmp__body" id="sg-compare" tabindex="0"></div>
+            </div>
             <div class="sg-result" id="sg-result" hidden></div>
             <div class="sg-actions">
               ${
@@ -375,6 +393,23 @@
     el.addEventListener(
       'click',
       (event) => {
+        const keep = event.target.closest('[data-action="keep"]');
+        if (keep) {
+          keepBaseline(el);
+          return;
+        }
+        const drop = event.target.closest('[data-action="drop"]');
+        if (drop) {
+          dropBaseline(false);
+          renderSide(el);
+          return;
+        }
+        const cmpTick = event.target.closest('[data-cmp-tick]');
+        if (cmpTick) {
+          st.cmpTick = Number(cmpTick.dataset.cmpTick);
+          renderSide(el);
+          return;
+        }
         const palette = event.target.closest('.sg-tool[data-type]');
         if (palette && !palette.disabled) {
           st.armed = st.armed === palette.dataset.type ? null : palette.dataset.type;
@@ -429,6 +464,8 @@
           const tick = Number(wave.dataset.tick);
           st.sandboxInputs[key][tick] = st.sandboxInputs[key][tick] ? 0 : 1;
           st.result = null;
+          // The input the baseline was kept for no longer exists.
+          dropBaseline(true);
           renderSide(el);
           return;
         }
@@ -559,6 +596,25 @@
             refresh(el);
           }
         }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          const tag = event.target && event.target.tagName;
+          if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+          if (!st.baseline || !compareAllowed()) return;
+          const max = st.level.ticks - 1;
+          const current = st.cmpTick == null ? 0 : st.cmpTick;
+          st.cmpTick = Math.min(max, Math.max(0, current + (event.key === 'ArrowRight' ? 1 : -1)));
+          renderSide(el);
+        }
+      },
+      signal,
+    );
+
+    // The explanation is session-only: it is kept in memory, never written out.
+    el.addEventListener(
+      'input',
+      (event) => {
+        const note = event.target.closest('[data-cmp-note]');
+        if (note) st.cmpNote = note.value.slice(0, 400);
       },
       signal,
     );
@@ -910,6 +966,162 @@
     return `<svg class="sg-wave" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
   }
 
+  /* ------------------------------ compare -------------------------------- */
+
+  function caseKey() {
+    return st.sandbox ? 'sandbox' : `case-${st.viewCase}`;
+  }
+
+  /** Only the public sample and the sandbox may be compared — never a hidden case. */
+  function compareAllowed() {
+    return E.compareAllowed(st.sandbox, st.viewCase);
+  }
+
+  function dropBaseline(stale) {
+    if (!st.baseline && !st.cmpStale) return;
+    st.baseline = null;
+    st.cmpTick = null;
+    st.cmpNote = '';
+    st.cmpStale = Boolean(stale);
+  }
+
+  function sameBits(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  function baselineMatches(testCase) {
+    const base = st.baseline;
+    return (
+      base.levelId === st.level.id &&
+      base.caseKey === caseKey() &&
+      sameBits(base.a, testCase.a) &&
+      sameBits(base.b, testCase.b)
+    );
+  }
+
+  function keepBaseline(el) {
+    if (!compareAllowed()) {
+      toast(el, t('signal.compare.notAllowed'));
+      return;
+    }
+    const testCase = currentCase();
+    if (caseResult(testCase).error) {
+      toast(el, t('signal.compare.keepError'));
+      return;
+    }
+    st.baseline = {
+      levelId: st.level.id,
+      caseKey: caseKey(),
+      circuit: E.clone(st.circuit),
+      a: testCase.a.slice(),
+      b: testCase.b.slice(),
+    };
+    st.cmpTick = null;
+    st.cmpNote = '';
+    st.cmpStale = false;
+    renderSide(el);
+  }
+
+  function outputLabel(level, key) {
+    return level.labels && level.labels[key] ? tr(level.labels[key]) : key.toUpperCase();
+  }
+
+  /** Baseline (A) against the current build (B) on the same input. */
+  function compareHtml(level, testCase, result) {
+    if (!compareAllowed()) return `<p class="sg-cmp__hint">${t('signal.compare.notAllowed')}</p>`;
+    if (!st.baseline) {
+      return st.cmpStale
+        ? `<p class="sg-cmp__stale">${t('signal.compare.stale')}</p>`
+        : `<p class="sg-cmp__hint">${t('signal.compare.empty')}</p>`;
+    }
+
+    const base = E.simulate(st.baseline.circuit, {
+      a: testCase.a,
+      b: testCase.b,
+      outputs: level.outputs,
+    });
+    if (base.error || result.error) {
+      return `<p class="sg-cmp__stale">${esc(
+        t('signal.compare.invalid', { reason: errorText(base.error || result.error) }),
+      )}</p>`;
+    }
+
+    const diff = E.diffOutputs(base.outputs, result.outputs, level.outputs);
+    const step = 16;
+    const labelW = 58;
+    const rowH = 30;
+    const width = labelW + level.ticks * step + 12;
+    const rows = [];
+    level.outputs.forEach((key) => {
+      const label = outputLabel(level, key);
+      const ticks = diff.channels[key].ticks;
+      rows.push({ label: `${label} · ${t('signal.compare.a')}`, bits: base.outputs[key], kind: 'base', ticks });
+      rows.push({ label: `${label} · ${t('signal.compare.b')}`, bits: result.outputs[key], kind: 'cur', ticks });
+    });
+    const height = rows.length * rowH + 20;
+    const sel = st.cmpTick == null ? (diff.first ? diff.first.tick : 0) : st.cmpTick;
+
+    let body = '';
+    for (let i = 0; i <= level.ticks; i += 1) {
+      if (i % 2 === 0) {
+        body += `<line class="sg-wave__grid" x1="${labelW + i * step}" y1="4" x2="${labelW + i * step}" y2="${height - 18}" />`;
+        body += `<text class="sg-wave__tick" x="${labelW + i * step + 1}" y="${height - 4}">${i}</text>`;
+      }
+    }
+    body += `<line class="sg-cmp__cursor" x1="${labelW + sel * step}" y1="2" x2="${labelW + sel * step}" y2="${height - 16}" />`;
+
+    rows.forEach((row, index) => {
+      const top = 8 + index * rowH;
+      const high = top + 6;
+      const low = top + 20;
+      body += `<text class="sg-wave__label" x="0" y="${top + 16}">${esc(row.label)}</text>`;
+      row.ticks.forEach((tick) => {
+        body += `<rect class="sg-cmp__diff" x="${labelW + tick * step}" y="${top}" width="${step}" height="${rowH - 4}" />`;
+        body += `<path class="sg-cmp__mark" d="M ${labelW + tick * step + 3} ${top + 2} l 5 0 l -2.5 5 z" />`;
+      });
+      if (row.bits) {
+        body += `<path class="sg-wave__line ${row.kind === 'base' ? 'is-base' : 'out'}" d="${stepPath(row.bits, labelW, high, low, step)}" />`;
+      }
+    });
+    for (let i = 0; i < level.ticks; i += 1) {
+      body += `<rect class="sg-cmp__hit" data-cmp-tick="${i}" x="${labelW + i * step}" y="2" width="${step}" height="${height - 18}" />`;
+    }
+
+    const inputs = level.inputs.map((key) => `${key.toUpperCase()}=${testCase[key][sel] ? 1 : 0}`).join(' ');
+    const lines = level.outputs.map((key) => {
+      const target = testCase.expected ? (testCase.expected[key] || [])[sel] : undefined;
+      return t('signal.compare.detailRow', {
+        key: outputLabel(level, key),
+        base: (base.outputs[key] || [])[sel] || 0,
+        cur: (result.outputs[key] || [])[sel] || 0,
+        target: target === undefined ? '—' : target,
+      });
+    });
+    const headline = diff.identical
+      ? t('signal.compare.same')
+      : t('signal.compare.first', {
+          key: outputLabel(level, diff.first.key),
+          tick: diff.first.tick,
+          left: diff.first.left,
+          right: diff.first.right,
+        });
+
+    return `
+      <p class="sg-cmp__head ${diff.identical ? 'is-same' : 'is-diff'}">${esc(headline)}</p>
+      <svg class="sg-wave sg-cmp__svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>
+      <div class="sg-cmp__detail">
+        <p class="sg-cmp__tick">${t('signal.compare.tick', { tick: sel })} · ${esc(inputs)}</p>
+        ${lines.map((line) => `<p>${esc(line)}</p>`).join('')}
+      </div>
+      <label class="sg-cmp__note">
+        <span>${t('signal.compare.note')}</span>
+        <textarea class="textarea" data-cmp-note maxlength="400"
+                  placeholder="${t('signal.compare.notePlaceholder')}">${esc(st.cmpNote)}</textarea>
+      </label>`;
+  }
+
   function renderSide(el) {
     const level = st.level;
     const testCase = currentCase();
@@ -932,6 +1144,15 @@
         : `<div class="sg-legend"><span><i class="is-actual"></i>${t('signal.actual')}</span><span><i class="is-target"></i>${t('signal.expect')}</span></div>`;
 
     label.innerHTML = `${legend}${wavesSvg(level, testCase, result)}`;
+
+    // A baseline is only meaningful for the input it was kept for.
+    if (st.baseline && (!compareAllowed() || !baselineMatches(testCase))) dropBaseline(true);
+    const cmpNode = $('#sg-compare', el);
+    if (cmpNode) cmpNode.innerHTML = compareHtml(level, testCase, result);
+    const keepBtn = $('[data-action="keep"]', el);
+    if (keepBtn) keepBtn.disabled = !compareAllowed();
+    const dropBtn = $('[data-action="drop"]', el);
+    if (dropBtn) dropBtn.hidden = !st.baseline;
 
     const resultNode = $('#sg-result', el);
     if (resultNode) {

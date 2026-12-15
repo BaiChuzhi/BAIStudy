@@ -311,6 +311,59 @@
     return null;
   }
 
+  /**
+   * Compare two simulation outputs channel by channel — the "what changed
+   * between my two builds" question, which `compare` cannot answer because it
+   * only reports the first divergence of one pair.
+   *
+   * A missing channel or a short sequence reads as 0, exactly like `compare`,
+   * so two results of different shapes still line up tick by tick.
+   *
+   * `first` is the earliest differing tick across every channel (ties go to the
+   * earlier channel in `keys`), because that is the moment a reader has to
+   * explain first. Without `keys` the channels are the left side's keys followed
+   * by any key that exists only on the right.
+   *
+   * @returns {{channels: Object, first: null|{key: string, tick: number, left: number, right: number}, identical: boolean}}
+   */
+  function diffOutputs(left, right, keys) {
+    const a = left || {};
+    const b = right || {};
+    const order = keys || Object.keys(a).concat(Object.keys(b).filter((k) => !(k in a)));
+    const channels = {};
+    let first = null;
+
+    for (const key of order) {
+      const seqA = Array.isArray(a[key]) ? a[key] : [];
+      const seqB = Array.isArray(b[key]) ? b[key] : [];
+      const ticks = [];
+      const length = Math.max(seqA.length, seqB.length);
+      for (let i = 0; i < length; i += 1) {
+        if ((seqA[i] || 0) !== (seqB[i] || 0)) ticks.push(i);
+      }
+      channels[key] = { ticks, first: ticks.length ? ticks[0] : null };
+      if (ticks.length && (!first || ticks[0] < first.tick)) {
+        first = {
+          key,
+          tick: ticks[0],
+          left: seqA[ticks[0]] || 0,
+          right: seqB[ticks[0]] || 0,
+        };
+      }
+    }
+
+    return { channels, first, identical: first === null };
+  }
+
+  /**
+   * Which case may be used for a baseline comparison: the visible sample
+   * (index 0) and the sandbox only. A comparison must never expose a hidden
+   * case's sequence, so anything else is refused.
+   */
+  function compareAllowed(sandbox, viewCase) {
+    return Boolean(sandbox) || viewCase === 0;
+  }
+
   return {
     TYPES,
     SOURCES,
@@ -329,5 +382,7 @@
     depth,
     starsFor,
     compare,
+    diffOutputs,
+    compareAllowed,
   };
 });
