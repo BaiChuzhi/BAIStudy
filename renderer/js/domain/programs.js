@@ -438,14 +438,16 @@
       return ensure().projects.find((p) => p.id === id) || null;
     },
 
-    add({ title, brief, deckId }) {
+    add({ title, brief, deckId, tasks = [] }) {
       const p = ensure();
       const project = {
         id: uid(),
         title: title || 'Untitled project',
         brief: brief || '',
         deckId: deckId || 'all',
-        milestones: [],
+        milestones: tasks.map(({ title: name, requirement }) => ({
+          id: uid(), title: name, requirement, deckId: '', done: false, doneAt: 0,
+        })),
         retro: '',
         createdAt: Date.now(),
       };
@@ -463,12 +465,13 @@
       }
     },
 
-    addMilestone(projectId, { title, deckId }) {
+    addMilestone(projectId, { title, deckId, requirement = '' }) {
       const project = projects.get(projectId);
       if (!project) return null;
       const m = {
         id: uid(),
         title: title || 'Milestone',
+        requirement: requirement.trim().slice(0, 400),
         deckId: deckId || '',
         done: false,
         doneAt: 0,
@@ -490,11 +493,23 @@
       const project = projects.get(projectId);
       if (!project) return null;
       const m = project.milestones.find((x) => x.id === milestoneId);
-      if (!m) return null;
+      if (!m || (m.requirement && (!m.evidence || !m.verification))) return null;
       m.done = !m.done;
       m.doneAt = m.done ? Date.now() : 0;
       save();
       return m;
+    },
+
+    submit(projectId, milestoneId, evidence, verification) {
+      const m = projects.get(projectId)?.milestones.find((item) => item.id === milestoneId);
+      const text = (value) => typeof value === 'string' ? value.trim().slice(0, 1600) : '';
+      if (!m?.requirement || !text(evidence) || !text(verification)) return false;
+      m.evidence = text(evidence);
+      m.verification = text(verification);
+      m.done = false;
+      m.doneAt = 0;
+      save();
+      return true;
     },
 
     setRetro(projectId, text) {

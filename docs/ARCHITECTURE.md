@@ -1,6 +1,6 @@
 # 架构说明 · BAIStudy
 
-> 目标：27 项学习能力共享一个内核，功能之间**不互相 import**，改一个模块不需要读别的模块。
+> 目标：27 项学习能力由当前 30 个注册模块共享一个内核；能力数与模块数是不同口径。功能模块之间**不互相 import**，改一个模块不需要读别的模块。
 
 ---
 
@@ -28,7 +28,7 @@
 ┌──────────────────────────────────────────────────────────┐
 │ shell      app.js          路由 / 侧边导航 / 主题 / 语言 / 引导 │
 ├──────────────────────────────────────────────────────────┤
-│ modules    home hub study courses micro focus …           │  26 个功能模块
+│ modules    home hub study courses micro focus …           │  30 个注册模块
 ├──────────────────────────────────────────────────────────┤
 │ catalog.js                 能力目录（纯数据，不含 UI）        │
 ├──────────────────────────────────────────────────────────┤
@@ -90,33 +90,39 @@ window.Luma.define({
 | `t` | 当前语言的文案函数 |
 | `go(route, params)` | 导航到另一个模块 |
 | `bus` | 事件总线 |
-| `programs` | 第二阶段的状态域：训练营 / 挑战 / 证书 / 项目 / 技能 / 预习包 / 混合日程 / 听力 / 情境 |
+| `programs` | 学习程序状态域：训练营 / 挑战 / 证书 / 项目 / 技能 / 预习包 / 混合日程 / 听力 / 情境 / 微学习会话 |
 | `prefs` | 外观与各模式默认值的注册表（schema 驱动，见第 6 节） |
 
 ---
 
 ## 4. 模块清单
 
-### 主界面（phase 1，进导航）
+### 侧栏模块（`surface: 'nav'`，共 11 个）
 
 | id | 分组 | 状态 | 承载能力 | 职责 |
 | --- | --- | --- | --- | --- |
 | `home` | today | live | — | 分时问候、今日数字、模块宫格、随笔与心情、周目标 |
 | `hub` | learn | live | — | 能力地图：分类 + 状态筛选、搜索、路线图弹窗 |
+| `lobby` | today | live | — | 游戏大厅：游戏库、排行榜、战绩、设置与六个学习入口 |
 | `study` | learn | live | `study` | 卡片组 CRUD、间隔重复复习 |
 | `micro` | learn | live | `micro`、`fragmented` | 3/5/10 分钟自评快刷 |
 | `courses` | learn | live | — | 内置课程库：书库网格 + 章节阅读器（内容在 `js/content/courses/`） |
 | `focus` | practice | live | — | 锁机专注（主进程权威计时） |
 | `companion` | practice | beta | `ai-companion`、`ondemand` | 规则版学伴：今日计划 + 检索 |
+| `profile` | system | live | — | 概览、六枚勋章墙、个人资料与 Studio 面板入口 |
+| `pet` | system | live | — | 学习任务、猫粮/罐头、好感与动画状态 |
 | `stats` | reflect | live | — | 专注、掌握度、战绩 |
-| `settings` | system | live | — | 语言、主题、背景、数据 |
 
-### 第二阶段项目（phase 2，`surface: 'hidden'`，从 Hub 进入）
+唯一页脚模块：`settings`（system / footer）——语言、主题、背景、存档与数据库设置。
+
+### 其余隐藏模块（`surface: 'hidden'`，共 18 个；入口包括 Hub、游戏大厅、个人页与兼容路由）
 
 | id | 分组 | 承载能力 | 职责 | 关键约束 |
 | --- | --- | --- | --- | --- |
 | `credential` | reflect | `credential` | 掌握度 ≥ 90% 签发证书；证书墙；画布导出 PNG | 掌握度只读 Store，不手动标记 |
 | `bootcamp` | practice | `bootcamp` | 7/14/30 天冲刺，每日分钟目标与打卡 | 分钟数从专注账本同步，不重复计数 |
+| `battle` | practice | `game` | 《一行之差》代码补全对战，五岛 20 关与徽章 | 题目来自 `content/code-quiz.js` |
+| `signal` | practice | `game` | 信号迷宫：拖放逻辑元件、连线、仿真与调试 | 沙盒与预置关卡共用领域仿真器 |
 | `challenge` | practice | `challenge` | 10 题 90 秒周挑战、速度奖励、徽章、周榜 | 榜单按 ISO 周自动重置，无定时任务 |
 | `blended` | learn | `blended` | 复习段与专注段交替的当日日程 | 日程只活一天；分段按真实到期量生成 |
 | `flipped` | learn | `flipped` | 预习 → 提问 → 课堂 → 收尾四步预习包 | 包内快照卡片 id，改卡组不打断 |
@@ -125,11 +131,16 @@ window.Luma.define({
 | `scenario` | practice | `scenario` | 四个情境脚本，按释义**写出**单词 | 生产型练习，与 Micro 的识别型互补 |
 | `media` | learn | `media` | 系统语音播客 + 自动翻页卡片影像 | 离线 TTS；卸载即取消朗读 |
 | `play` | practice | `game` | 词语花园 2.0（侧边栏位置让给课程后，只从游戏大厅第一张卡进入） | 关卡数据写死，卡池只读用户自己的卡片组 |
+| `studio` | system | — | 个性化面板，被 `profile` 的自定义页嵌入；保留深链接 | UI 由 `Prefs` schema 驱动 |
+| `import` | learn | `import` | 讲义 / 词表解析、预览、去重写入与反向导出 | 解析能力由 `domain/curriculum.js` 提供 |
+| `lesson` | learn | `video` | 课程与卡组的视频演示、检查点、时间轴笔记 | ffmpeg 可选；缺少时给出安装入口 |
+| `live` | learn | `ai-classroom` | 本地规则驱动课堂、白板、随堂测与纪要 | 目录状态 beta，不代表接入大模型 |
+| `dictation` | practice | `dictation` | 离线语音听写、逐字反馈与定向复习 | 语音由系统 TTS 提供 |
+| `contrast` | practice | `contrast` | 相近词配对、反馈与易混本 | 易混记录归 `curriculum` 状态域 |
 
-这十个模块不占导航位——它们共用 `practice` / `learn` / `reflect` 三个分组，
-但从 Hub 的能力卡片进入，避免侧边栏堆满。`surface: 'hidden'` 就是这条边界。
+这 18 个模块不占侧栏导航位（虽沿用注册表的 `surface: 'hidden'` 值）；它们由 Hub 能力卡、游戏大厅、个人页子面板或兼容路由进入。具体入口以各模块和 `renderer/js/catalog.js` 为准。
 
-### 个性化（`studio`，进导航）
+### 个性化面板（`studio`，`surface: 'hidden'`，由 `profile` 内嵌显示；保留 `studio` 深链接）
 
 | id | 分组 | 职责 |
 | --- | --- | --- |
@@ -237,7 +248,7 @@ MODULES.challenge = {
 微学习 / 碎片化学习（`micro`）、游戏化学习（`play`）、AI 学伴与按需学习（`companion`，beta）
 + 横切的卡片复习、专注、进度、设置、能力地图、首页。
 
-### 第二阶段（已交付，9 项）
+### `programs` 状态域承载的九项学习程序
 
 | 能力 | 模块 | 一句话实现 |
 | --- | --- | --- |
@@ -251,10 +262,9 @@ MODULES.challenge = {
 | 基于挑战的学习 | `challenge` | 每周 10 题 / 90 秒，速度奖励与徽章 |
 | 技能本位学习 | `competency` | 技能 ↔ 卡组，等级与雷达随掌握度更新 |
 
-九项共享 `domain/programs.js`（一个状态域、一套默认值与合并规则），
-因此新增一项这类"项目型"能力只需要写 UI，不需要再碰存储。
+表中九项通过同一状态域 `domain/programs.js` 管理，各自复用统一默认值、旧存档合并与保存机制；状态域还承载微学习、情境与媒体进度。新增相近能力前应先确认是否属于该状态域，不应仅因共用文件就假设只需写 UI。
 
-### 第三阶段（5 项已交付 + 4 项升级）
+### 其他已交付能力：五个独立模块与目录状态升级
 
 | 能力 | 模块 | 一句话实现 |
 | --- | --- | --- |
@@ -264,8 +274,7 @@ MODULES.challenge = {
 | 听写与跟读 | `dictation` | 只出声不显示，逐字批改，近似写法标黄 |
 | 对比辨析 | `contrast` | 近义配对板，答错给对照卡，易混对自动收录 |
 
-外加 `ai-classroom` 从 `soon` 升级为 `beta`——本地课堂（`live`）就是它的第一版实现，
-路线图里剩下的是"接入大模型主持"与"同学角色"。
+`ai-classroom` 由 `live` 承载，目录状态为 `beta`；当前实现是本地规则课堂，路线图仍列有大模型主持与同学角色。
 
 **仍为规划中（8 项）**：`immersive` VR/AR/XR · `mooc` · `inquiry` 探究式 ·
 `community` 社群驱动 · `mentor` 导师制 · `lifelong` 终身成长 · `informal` 非正式学习 ·
@@ -274,8 +283,8 @@ MODULES.challenge = {
 这些多数需要云端账号、内容市场或 WebXR，属于生态级能力。
 
 新增一个状态域 `domain/curriculum.js`：讲义解析、课程、课时、笔记、课堂记录、易混本。
-它与 `programs.js` 的区别是——`programs` 存"学习项目"（训练营、证书），
-`curriculum` 存"学习材料"（讲义、课程、课堂记录）。
+它与 `programs.js` 的区别是——`programs` 存训练营、证书、PBL、技能、学习程序等结构化进度；
+`curriculum` 存讲义、课程、课堂记录、笔记与易混本等学习材料。
 
 ## 8. 新增一个模块
 
@@ -292,14 +301,16 @@ MODULES.challenge = {
 
 ## 9. 测试矩阵
 
+> 以下描述测试主题，不固定历史断言数。当前常规 E2E 清单由 `node test/run-suite.js --list-json` 自动发现（18 个套件）；单测与存储契约的结果以实际运行输出为准。
+
 | 脚本 | 覆盖 |
 | --- | --- |
-| `test/smoke.js` | 逐页截图 + console 错误汇总（当前 0） |
-| `test/e2e-modules.js` | 内核注册表（24 模块）、导航分组、Hub 27 卡片 / 5 分类 / 状态筛选、路线图弹窗、微学习会话、学伴检索、中英切换、快速切换（32 条断言） |
-| `test/e2e-programs.js` | 第二阶段九项：证书签发与画布导出、训练营同步、挑战计分与周榜、混合日程完成、翻转四步、项目里程碑、技能晋级、情境全对、播客/影像播放（42 条断言） |
-| `test/e2e-studio.js` | 个性化：背景 / 强调色 token 与按钮重绘、圆角 / 密度 / 动效、深色推导、模式默认值落库且被模块真实读取、预设一键应用、重置、双语（27 条断言） |
-| `test/e2e-modes.js` | 第三阶段五项：讲义导入与去重、导出、演示课生成与检查点、课堂流程与随堂测、听写三档批改（对/近/错）与逐字对齐、对比配对与易混本（49 条断言） |
-| `test/e2e-game.js` | 词语花园：地图、对局、Fever、道具、结算、满分校验（36 条断言） |
+| `test/smoke.js` | 逐页截图并汇总 console 错误；是否为零以当次运行结果为准 |
+| `test/e2e-modules.js` | 内核注册、nav/Hub/大厅/个人页、微学习、学伴、语言切换；具体注册清单应与 `window.Luma.list()` 一致 |
+| `test/e2e-programs.js` | 训练营、挑战、证书、项目、技能、翻转、混合日程、情境与媒体流程 |
+| `test/e2e-studio.js` | 个性化面板：主题、背景、强调色、密度、模式默认值、预设、重置与双语 |
+| `test/e2e-modes.js` | 导入、演示课、实时课堂、听写与对比辨析 |
+| `test/e2e-game.js` | 词语花园：地图、对局、Fever、道具与结算 |
 | `test/e2e-focus.js` | 真实 kiosk 锁定、计时、关闭拦截、放弃释放 |
 | `test/e2e-features.js` | 自定义背景、媒体暂停、自由时长 |
 
@@ -312,7 +323,7 @@ MODULES.challenge = {
 
 - 专注锁机只能"尽力"拦截快捷键，Ctrl+Alt+Del 等系统级组合属于操作系统安全边界；
 - 学伴是规则版（计划 + 检索），不是大模型；真对话在 `ai-companion` 的路线图里；
-- 所有数据只在本地（`%APPDATA%/BAIStudy/luma-data.json`），社群/导师/云端学校需要账号体系；
+- 主存档保存在本机（`%APPDATA%/BAIStudy/luma-data.json`）；MySQL 是可选镜像与游戏数据服务，不提供账号体系；社群/导师/云端学校仍需账号能力；
 - 第二阶段的"项目型"状态统一挂在 `Store.data.programs` 下，删除某个模块不会污染其它模块的切片；
 - 播客依赖系统语音：没有可用语音时自动降级为卡片影像，不阻塞流程；
 - 自定义背景色推导的是色板 token；如果同时设置了自定义壁纸图片，图片会盖住底色，属预期行为；
@@ -327,6 +338,4 @@ MODULES.challenge = {
   ADR 决策与当前实现的逐条差异见 `docs/decisions/DEVIATIONS.md`；
 - **`programs.ensure()` 是"读时写"**：`programs` / `curriculum` 的 getter 会重写 `Store` 里的对象切片，
   本轮列为已知边界不重构，改法（`materialize()` / `read()` 拆分）见 `docs/decisions/ADR-004-state-domain-ensure-side-effects.md`；
-- **顶层 `Store.data.version` 是存档 schema 的唯一真相源**，迁移阶梯 `MIGRATIONS` 已实现（当前 schema = 2）；
-  但**版本高于程序能力的存档尚未被拒绝**（`future` 状态未落地，旧程序仍会改写新存档），
-  规则与待办见 `docs/decisions/ADR-001-storage-versioned-migration.md` 与 `docs/decisions/DEVIATIONS.md`。
+- **顶层 `Store.data.version` 是存档 schema 的唯一真相源**；当前 schema 为 **4**。主进程与渲染层会拒绝高于当前版本的存档并阻止写入；存档检查、备份恢复与迁移约束见 `docs/decisions/ADR-001-storage-versioned-migration.md`。历史 ADR 差异的当前状态以 `docs/decisions/DEVIATIONS.md` 后续闭合记录为准；仍未闭合的差异不能据此视为已解决。

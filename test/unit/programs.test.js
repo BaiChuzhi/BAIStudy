@@ -532,6 +532,22 @@ test('programs.ensure: an old flipped pack is repaired field by field', async ()
   assert.strictEqual(p.flipped[0].notes, '', 'a missing notes should become an empty string');
 });
 
+test('PBL: evidence precedes self-review; revisions reopen only that milestone', async () => {
+  const ctx = loadDomain(['srs.js', 'store.js', 'programs.js']);
+  await ctx.window.Store.load();
+  const api = ctx.window.Programs.projects;
+  const p = api.add({ title: 'Pages', tasks: [{ title: 'Check', requirement: 'Show the last page' }] });
+  const m = p.milestones[0];
+  assert.strictEqual(api.toggleMilestone(p.id, m.id), null);
+  assert.strictEqual(api.submit(p.id, m.id, '11 items', '  '), false);
+  assert.ok(api.submit(p.id, m.id, '11 items', '2 pages'));
+  assert.strictEqual(api.progress(p).done, 0);
+  assert.ok(api.toggleMilestone(p.id, m.id).done);
+  assert.ok(api.submit(p.id, m.id, '10 items', '1 page'));
+  assert.strictEqual(api.progress(p).done, 0);
+  assert.strictEqual(api.get(p.id).milestones[0].verification, '1 page');
+});
+
 /* --------------------------- challenge badges --------------------------- */
 
 async function challengeRealm() {

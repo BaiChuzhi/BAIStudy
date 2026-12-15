@@ -9,8 +9,8 @@
 
 **一株会发光的幼苗。简单学习，快乐学习。**
 
-27 项学习能力跑在同一个模块化内核上：12 门课 206 章、8,928 张记忆卡片、
-90 道代码题、两款自己写的游戏。全部离线，无账号。
+27 项学习能力由 30 个注册模块承载：6 门课程各有中英文版（103 个章节主题、206 个双语章节条目）、8,928 张记忆卡片、
+90 道代码题、12 个逻辑电路关卡、10 款游戏。核心学习与游戏可离线使用；MySQL 镜像为可选联网能力，无账号体系。
 
 <img alt="Electron 33" src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" />
 <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white" />
@@ -62,13 +62,13 @@
 
 | 内容 | 规模 | 数据在哪 |
 | --- | --- | --- |
-| 课程 | **12 门**（6 个主题各中英两版）· 206 章 · 约 274 学时 | `content/courses/` |
-| 记忆卡片 | **8,928 张**（四六级 / 雅思 / 托福四本词书），自带遗忘曲线调度 | `domain/srs.js` |
+| 课程 | **6 门**，每门中英各一版（12 个文件）· 103 个章节主题 / 206 个双语章节条目 · 137 学时内容（双语版本合计 274 学时） | `content/courses/` |
+| 记忆卡片 | **8,928 张**：8,900 张考试词书卡（四级 / 六级 / 雅思 / 托福）+ 28 张示例卡 | `domain/srs.js` |
 | 代码题 | **90 道**补全题，5 座岛 20 关，满分 60 星 | `content/code-quiz.js` |
 | 逻辑电路 | **12 关**四章 + 沙盒，**84 组**隐藏用例 | `content/signal-levels.js` |
 | 游戏化练习 | **10 款**：6 款可玩、1 款内测、3 款规划 | `content/games.js` |
 | 能力 | **27 项**：16 可用、3 内测、8 规划 | `catalog.js` |
-| 代码 | **30 个模块**，全部登记在同一个注册表里 | `core/kernel.js` |
+| 代码模块 | **30 个注册模块**：11 nav、18 hidden、1 footer；目录文件数不等同于注册模块数 | `core/kernel.js` + `modules/*/index.js` |
 
 ## 快速开始
 
@@ -109,7 +109,7 @@ renderer/js/modules/<name>     每个能力一个模块：自己 mount、自己 
 ```
 
 - **模块只通过 `window.Luma.define({...})` 登记**，没有中心路由文件也就没有「改了这里忘了那里」。
-- **`domain/` 不碰 DOM**，所以调度、仿真、计分都能用 `node --test` 直接跑（150 条）。
+- **`domain/` 不碰 DOM**，所以调度、仿真、计分都能用 `node --test` 直接跑；当前单测为 240 项（以代码清点时的 `npm run test:unit` 输出为准）。
 - **内容与逻辑分离**：加一关只改 `content/`，题型由 `domain/` 提供。
 - **中英双语是同一份内容的两个版本**，语言过滤在渲染前完成，不是运行时翻译。
 
@@ -119,16 +119,16 @@ renderer/js/modules/<name>     每个能力一个模块：自己 mount、自己 
 
 ```bash
 npm run test        # 门禁 + 单测 + 题库 + 关卡 + 端到端，一条命令全跑
-npm run test:e2e    # 只跑真 Electron 的十个套件
+npm run test:e2e    # 只跑真 Electron；运行器从 test/e2e-*.js 自动发现常规套件
 ```
 
 | 命令 | 覆盖什么 | 现状 |
 | --- | --- | --- |
 | `test:guard` | 视觉规则：不用 emoji 当图标、图标用量、颜色变量 | OK |
-| `test:unit` | `domain/` 的纯逻辑 | 150 条 |
+| `test:unit` | 领域逻辑、契约辅助与工具行为 | 240 项（代码清点时实跑） |
 | `test:quiz` | 题库里每段代码真跑一遍 | 74 段 Python |
 | `test:levels` | 12 关 × 参考解法 × 84 个用例，另验坏电路确实会失败 | 84/84 |
-| `test:e2e` | 真 Electron，十个套件 | 10/10 · 453 条 |
+| `test:e2e` | 真 Electron，动态发现常规套件 | 18 个套件已登记；完整套件本轮未重跑 |
 
 端到端套件会各起一个临时 profile，跑完核对共享存档没被动过；截图落在 `test/shots/`（不入库）。
 具体怎么写的见 [docs/TESTING.md](docs/TESTING.md)。
@@ -168,10 +168,10 @@ npm run test:e2e    # 只跑真 Electron 的十个套件
 
 | 区块 | 内容 | 数据来源 |
 | --- | --- | --- |
-| 问候 | 日期、称呼、一行规模（`12 门课 · 6 款游戏 · 90 道题`） | `CourseData` / `LobbyGames` / `CodeQuiz` |
+| 问候 | 日期、称呼、一行规模（`6 门课程 · 6 款可玩游戏 · 90 道代码题`） | `CourseData` / `LobbyGames` / `CodeQuiz` |
 | 四个数字 | 今日专注 / 待复习 / 连续天数 / 通关关卡（`7 / 32`） | `Store` + `battle.stars` + `signal.stars` |
 | 接下来 | 复习（到期卡片）、一行之差（第几关 + 星数）、信号迷宫（第几关 + 星数） | 各自的存档，进度条按已通关数 |
-| 这里有什么 | 课程（章数）、游戏（三款 + 封面 + 进度）、练习题（隐藏用例、卡片数）、能力（分类计数） | 同上，逐项计数 |
+| 这里有什么 | 课程（章数）、游戏（可玩清单 + 封面 + 进度）、练习题（隐藏用例、卡片数）、能力（分类计数） | 同上，逐项计数 |
 | 今天 | 随笔 + 心情 + 周目标 + 小目标清单 | `Store` |
 
 两条设计约束：
@@ -223,7 +223,7 @@ npm run test:e2e    # 只跑真 Electron 的十个套件
 
 ### 卡片库（Study）
 
-侧边栏 **学习 / Study** 内置七本词书，四本考试词表按难度层层递进：
+侧边栏 **学习 / Study** 内置七个卡组：四本考试词书 + 三个示例卡组。四本考试词书按难度层层递进：
 
 | 卡组 | 卡片数 | 内容 |
 | --- | ---: | --- |
@@ -243,7 +243,7 @@ Oxford 标记与 COCA 词频排序取核心词，并跳过最高频的约 1200 �
 避免"核心词"退化成入门词表。生成脚本对每本卡组做**累积去重**：先四级，六级优先收六级独有词、
 再用六级标签中未进四级的词补足，雅思与托福依次只取前面没出现过的词。
 
-- 运行文件为 `renderer/js/data/wordbooks.js`（约 582 KB / 8,900 张卡），由
+- 运行文件为 `renderer/js/data/wordbooks.js`（约 582 KB / 8,900 张考试词书卡），由
   `tools/build-wordbooks.py` 生成；66 MB 的 ECDICT 原始 CSV 只在生成时使用，**不入库**。
   应用运行时离线读取，不联网、不调用模型。
 - 卡组管理弹窗对每本卡组都做了**搜索 + 分页**（每次 60 行，可继续加载），不会一次性渲染 2700 行。
@@ -469,8 +469,8 @@ renderer/js/
   domain/    store.js  srs.js  quiz.js  programs.js  prefs.js  curriculum.js
              持久化 · 调度 · 出题 · 项目型状态 · 外观偏好 · 课程/讲义
   catalog.js                                   能力目录（纯数据，唯一"产品真相"）
-  content/    courses/*.js                     四门内置课程（纯数据：章节 + 内容块）
-  modules/   30 个模块：11 个主界面（nav，含个人页面）+ 18 个隐藏项目（hidden，从 Hub / 大厅进入）+ 1 个设置页脚（footer）
+  content/    courses/*.js                     六门课程的中英版本（纯数据：章节 + 内容块）
+  modules/   30 个注册模块：11 个 nav + 18 个 hidden + 1 个 footer；均由入口脚本注册
   app.js                                       外壳：路由、导航、主题、语言、引导
 ```
 
@@ -516,7 +516,7 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 | 改了 | 没改（有意保留） |
 | --- | --- |
-| 窗口标题、侧边栏、引导页、i18n 全部文案 | 内核命名空间 `window.Luma`（27 个模块的注册契约） |
+| 窗口标题、侧边栏、引导页、i18n 全部文案 | 内核命名空间 `window.Luma`（模块注册契约；当前有 30 个注册模块） |
 | `package.json` name `baistudy` / productName / appId `com.baistudy.app` | IPC 桥 `window.luma`（`preload.js` + 契约文档） |
 | 安装包产物 `baistudy-<ver>-Setup.exe`、快捷方式名 | 存档文件名 `luma-data.json`（**重命名等于让用户丢档**） |
 | 用户数据目录 `%APPDATA%\BAIStudy` | localStorage 键 `luma.study.v1`（浏览器模式的兜底） |
@@ -571,8 +571,7 @@ node tools/build-brand.js     # 重新导出全套尺寸（纯 Node，不需要 
 
 ## 内置课程库（侧边栏「课程 / Courses」）
 
-四门计算机基础课，按章阅读：**数据结构**（6 章）、**计算机组成原理**（5 章）、
-**操作系统**（6 章）、**计算机网络**（5 章）—— 22 章、286 个内容块、66 段可运行代码。
+内置六门课程：**数据结构**（6 章）、**计算机组成原理**（5 章）、**操作系统**（6 章）、**计算机网络**（5 章）、**Python 编程**（46 章）、**Java 编程**（35 章）。合计 103 个章节主题；每门课程均有中英文版本，因此打包 12 个课程文件、206 个双语章节条目。课程统计以 `node tools/course-stats.js` 为准。
 
 **英文版**：课程允许带 `lang: 'en'`（缺省视为中文），书库与视频课按界面语言排序——
 当前语言有对应版本就排前面，没有的仍会列出并挂 `EN` / `中文` 小标签，切换语言不会让课程消失。
@@ -887,8 +886,8 @@ renderer/
   js/domain/prefs.js        外观 + 各模式默认值的 schema 与 CSS token 推导
   js/domain/curriculum.js   讲义解析/预览/写入、课程、课时、笔记、课堂记录、易混本
   js/catalog.js             27 项能力目录（双语 + 状态 + 阶段 + 计划）
-  js/content/courses/*.js   四门内置课程：一门一个文件，章节 + 内容块（见 docs/courses-content-schema.md）
-  js/modules/*/index.js     27 个功能模块，各自带 manifest
+  js/content/courses/*.js   六门课程的中英版本，共 12 个纯数据文件（见 docs/courses-content-schema.md）
+  js/modules/*/index.js     30 个注册模块入口，各自带 manifest
   js/modules/courses/index.js └ 课程（id `courses`）：书库网格 + 章节阅读器
   js/modules/lobby/index.js └ 游戏大厅（id `lobby`）：6 张入口卡、通用弹窗、吉祥物
   js/modules/scenario/index.js └ 情境练习：四场景各 4 轮内置对话、句内挖空、反馈与复盘
@@ -912,7 +911,7 @@ tools/seed-courses.js       把内置课程写进 MySQL 镜像（幂等，可反
 tools/prepare-assets.js     插画去水印
 tools/generate-scenario-images.js  情境图片生成：环境变量凭据、调用图像 API（重新运行会再次计费）
 docs/                       ARCHITECTURE.md · BRAND.md
-test/                       smoke + 10 个 e2e + 单测
+test/                       smoke + 动态发现的常规 E2E 套件 + 单测
 ```
 
 ---
@@ -993,20 +992,22 @@ unset ELECTRON_RUN_AS_NODE
 
 # 门禁（不启动 Electron，秒级）
 npm run test:guard      # 视觉/图标等硬规则
-npm run test:unit       # 领域层单测（node:test）— 150 条
-npm run test:contract   # 存储层契约：主进程 + 渲染层 — 112 条
+npm run test:unit       # node:test — 当前 240 项（以实跑输出为准）
+npm run test:contract   # 存储层契约：主进程 + 渲染层（当前源码包含 173 项，需运行命令确认）
 
 # 端到端（真 Electron）
-npm run test:e2e        # 全部套件 + 共享 profile 指纹守护（见下）
-npm run test:storage    # 存档损坏 / 恢复 / 迁移 — 77 条
-npm run test:banner     # 存档告警横幅 — 15 条
-npm run test:modules    # 内核/开屏/导航/首页/卡片库/Hub/大厅/宠物/双语 — 121 条
-npm run test:programs   # 第二阶段九项 + 四场景完整流程与异常交互 — 74 条
-npm run test:studio     # 个性化：背景/纯色开关/预设/模式默认值 — 32 条
-npm run test:modes      # 五种新学习方式全流程（含真实视频渲染）— 66 条
-npm run test:game       # 词语花园全流程 — 40 条
-npm run test:focus      # 真实锁机流程 — 14 条
-npm run test:features   # 自定义背景 / 媒体暂停 / 自由时长 — 14 条
+npm run test:e2e        # 动态发现的全部常规套件 + 共享 profile 指纹守护
+npm run test:storage    # 存档损坏 / 恢复 / 迁移
+npm run test:banner     # 存档告警横幅
+npm run test:modules    # 内核 / 导航 / 首页 / 卡片库 / Hub / 大厅 / 宠物
+npm run test:programs   # programs 状态域相关流程与情境学习
+npm run test:studio     # 个性化面板
+npm run test:modes      # 导入 / 视频课 / 实时课堂 / 听写 / 辨析
+npm run test:game       # 词语花园
+npm run test:focus      # 真实锁机流程
+npm run test:features   # 自定义背景 / 媒体暂停 / 自由时长
+
+各套件断言数会随功能变化；请以运行时逐项输出为准，不在此固定历史计数。
 npm run test:ui         # 逐页截图 + console 错误汇总
 ```
 
@@ -1016,8 +1017,7 @@ npm run test:ui         # 逐页截图 + console 错误汇总
 其余按结构比对（容忍 Chromium 缓存 churn）。某个套件写进了不属于它的目录，
 会**大声失败**，而不是悄悄毁掉别人的存档。
 
-本轮回归：`test:e2e` **10/10 套件、453 条断言**，`test:unit` **150**，`test:quiz` **74 段**，
-`test:levels` **84 个用例**，`test:guard` OK；每个套件都用隔离的临时用户目录，console error 为 0。
+当前门禁入口与内容清点（本轮未重跑完整 E2E）：`test:e2e` 动态发现 **18 个常规套件**；`test:unit` 代码清点时 **240 项通过**；`test:quiz` 有 **90 道题**，其中 **74 段 Python** 在门禁中执行；`test:levels` 有 **12 关 / 84 个用例 / 4 章**。完整 E2E 结果应以 CI 或本地 `npm run test:e2e` 实际输出为准。
 Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口、空提交、错答、跳过、严格 / 宽松拼写、
 输入法组合状态、重复按键、语言切换保留草稿、再次练习、路由卸载、一次记录与匹配卡片的 SRS 更新。
 微学习覆盖 3/5/10 分钟的词量、卡组限定抽词、三张时长背景加载与切换、记忆 → 选词 → 拼写完整流程、
@@ -1036,11 +1036,7 @@ Scenario 覆盖四场景完整四轮、图片加载、浅深主题、窄窗口�
 宠物覆盖「两短一长的任务板 / 视频真的挂上并解码 / 空食物柜禁用喂食 / 每个任务的跳转落到对应模块 /
 背包四格与领取后的数量 / 完成听写后领取猫粮 / 喂食扣食物并加两点好感 / 一天不喂掉六点」；个性化覆盖「设置里嵌的是同一份面板」与导航换人。
 
-本轮完整 `test:e2e` 实测 **10/10 套件通过、453 条断言**：modules 121/121、storage 77/77、
-programs 74/74、modes 66/66、game 40/40、studio 32/32、banner 15/15、features 14/14、
-focus 14/14，`ui` 截图套件通过；每个套件的共享 profile 守护均为 `isolated=true`。
-存储契约另跑 `npm run test:contract` — 112 条。测试环境没有注册 MySQL 面板的 IPC，
-因此会打印既有的 `db:status` console error，不影响套件结果。
+端到端套件清单由 `test/run-suite.js --list-json` 动态导出，并被 CI 消费；当前登记 **18 个常规套件**，MySQL 集成套件 `test:db` 需外部实例并手动运行。每个常规 E2E 都由运行器检查共享 profile 是否被改动。不要把历史版本的套件数、断言数当作当前覆盖率；需要最新结果时运行 `npm run test:e2e` 并查看逐套件输出。存储契约由 `npm run test:contract` 单独运行，当前源码内已扩展至 173 项。
 
 ---
 
