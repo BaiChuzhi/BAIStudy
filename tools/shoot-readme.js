@@ -24,6 +24,8 @@ const OUT = path.join(ROOT, 'docs', 'screenshots');
 const RAW = path.join(OUT, 'raw');
 const FFMPEG = path.join(ROOT, 'tools', 'ffmpeg', 'ffmpeg.exe');
 const KEEP_RAW = process.argv.includes('--raw');
+const ONLY_ARG = process.argv.find((a) => a.startsWith('--only='));
+const ONLY = ONLY_ARG ? ONLY_ARG.slice('--only='.length) : '';
 
 const { app, BrowserWindow } = require('electron');
 process.env.BAI_SKIP_SPLASH = '1';
@@ -45,6 +47,12 @@ app.whenReady().then(async () => {
   });
 
   fs.mkdirSync(RAW, { recursive: true });
+  // A filtered run must export only what it just captured, not leftovers.
+  if (ONLY) {
+    for (const f of fs.readdirSync(RAW).filter((f) => f.endsWith('.png'))) {
+      fs.rmSync(path.join(RAW, f));
+    }
+  }
   const crops = new Map();
 
   /**
@@ -62,6 +70,7 @@ app.whenReady().then(async () => {
     'battle-map': 660, // the painting's bottom edge
     'signal-select': 646, // after the sandbox band
     'signal-board': 646, // board, waveform panel and the hint line
+    'signal-compare': 900, // full board: the comparison card sits below the waveform
     courses: 670, // exactly two rows of course cards
     hub: 869, // last capability card that is fully on screen
     'micro-card': 486, // the question card
@@ -112,6 +121,7 @@ app.whenReady().then(async () => {
 
   // One bad selector must not kill the whole shoot.
   const step = async (name, fn) => {
+    if (ONLY && name !== ONLY) return;
     try {
       await fn();
     } catch (error) {
@@ -181,6 +191,23 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('[data-level="m12"]').click()`);
     await wait(1100);
     await shot('signal-board');
+  });
+
+  await step('signal-compare', async () => {
+    await js(`App.go('signal')`);
+    await wait(1200);
+    // The broken half adder ships pre-wired: keeping it as a baseline and then
+    // pulling one wire gives a real before/after comparison to photograph.
+    await js(`document.querySelector('[data-level="m12"]').click()`);
+    await wait(1100);
+    await js(`document.querySelector('[data-action="keep"]').click()`);
+    await wait(500);
+    await js(`(function () {
+      var wire = document.querySelector('.sg-wire[data-wire]');
+      if (wire) wire.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    })()`);
+    await wait(700);
+    await shot('signal-compare');
   });
 
   await step('courses', async () => {
@@ -269,29 +296,31 @@ app.whenReady().then(async () => {
   // cream twin is generated from it by keeping the alpha and replacing the
   // colour. Recolouring the pixels is safe because the glyph shape lives in the
   // alpha channel — no halo, no re-drawn outlines.
-  try {
-    const BRAND = path.join(ROOT, 'docs', 'brand');
-    fs.mkdirSync(BRAND, { recursive: true });
-    execFileSync(
-      FFMPEG,
-      [
-        '-y',
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        '-i',
-        path.join(ROOT, 'assets', 'brand', 'png', 'lockup.png'),
-        '-vf',
-        'lutrgb=r=0xF3:g=0xEF:b=0xE2,format=rgba',
-        '-frames:v',
-        '1',
-        path.join(BRAND, 'lockup-light.png'),
-      ],
-      { stdio: 'inherit' },
-    );
-    console.log('brand', 'lockup-light.png');
-  } catch (error) {
-    console.log('brand-fail', String(error.message).slice(0, 120));
+  if (!ONLY) {
+    try {
+      const BRAND = path.join(ROOT, 'docs', 'brand');
+      fs.mkdirSync(BRAND, { recursive: true });
+      execFileSync(
+        FFMPEG,
+        [
+          '-y',
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-i',
+          path.join(ROOT, 'assets', 'brand', 'png', 'lockup.png'),
+          '-vf',
+          'lutrgb=r=0xF3:g=0xEF:b=0xE2,format=rgba',
+          '-frames:v',
+          '1',
+          path.join(BRAND, 'lockup-light.png'),
+        ],
+        { stdio: 'inherit' },
+      );
+      console.log('brand', 'lockup-light.png');
+    } catch (error) {
+      console.log('brand-fail', String(error.message).slice(0, 120));
+    }
   }
 
   if (!KEEP_RAW) fs.rmSync(RAW, { recursive: true, force: true });
