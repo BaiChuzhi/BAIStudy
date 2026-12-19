@@ -239,9 +239,28 @@ app.whenReady().then(async () => {
     const before = await js(`${ds}.z`);
     await shot('academy-prompt');
     await key('KeyE');
+    console.log(
+      'after E',
+      await js(
+        `JSON.stringify({book:${ds}?.book,zone:${ds}?.zone,destination:${ds}?.destination,prompt:document.querySelectorAll('[data-route-book]').length,panel:document.querySelector('.sky-action')?.hidden})`,
+      ),
+    );
     await key('KeyE', false);
     await js(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}))`);
-    assert.ok(await wait(`!${ds}.book && ${ds}.zone==='home'`));
+    console.log(
+      'after escape',
+      await js(
+        `JSON.stringify({book:${ds}?.book,zone:${ds}?.zone,destination:${ds}?.destination,prompt:document.querySelectorAll('[data-route-book]').length,panel:document.querySelector('.sky-action')?.hidden,menu:document.querySelector('.sky-world')?.hasAttribute('data-menu')})`,
+      ),
+    );
+    assert.ok(
+      await wait(
+        `!${ds}?.book && ${ds}?.zone==='home'`,
+        60000,
+        'Esc 取消翻书并留在小屋区域',
+        `({book:${ds}?.book,zone:${ds}?.zone,destination:${ds}?.destination,prompt:document.querySelectorAll('[data-route-book]').length,x:${ds}?.x,z:${ds}?.z,yaw:${ds}?.yaw,panel:document.querySelector('.sky-action')?.hidden,menu:document.querySelector('.sky-world')?.hasAttribute('data-menu'),world:!!document.querySelector('.sky-world')})`,
+      ),
+    );
     await js(`document.querySelector('[data-route-book="profile"]').click()`);
     if (!(await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`))) {
       assert.ok(await wait(`${ds}.book==='open'`));
