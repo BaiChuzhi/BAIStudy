@@ -291,8 +291,9 @@ export function walk({
       }
     }
     if (vy > 0) {
-      const headroom = solid.clearance(pos.clone().addScaledVector(up, 1.8), up, 0.32);
-      if (headroom < vy * dt + 0.05) vy = 0;
+      const rise = vy * dt + 0.05,
+        headroom = solid.clearance(pos.clone().addScaledVector(up, 1.8), up, rise);
+      if (headroom < rise) vy = 0;
     }
     pos.y -= jump;
     jump = Math.max(0, jump + vy * dt - 0.5 * 14.5 * dt * dt);
