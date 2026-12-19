@@ -48,7 +48,14 @@ const SUITES = [
     file: 'test/e2e-targeted-practice.js',
     label: '专项入口、真实易混词对与听写计分',
   },
-  { name: 'world', file: 'test/e2e-world.js', label: 'Offline 3D academy' },
+  {
+    name: 'world',
+    file: 'test/e2e-world.js',
+    label: 'Offline 3D academy',
+    // Software WebGL renders every frame slowly; this suite walks six flights
+    // and restarts twice, so it needs more than the default single-suite cap.
+    timeoutMs: 16 * 60 * 1000,
+  },
   { name: 'game', file: 'test/e2e-game.js', label: 'the word garden' },
   {
     name: 'signal-compare',
@@ -206,14 +213,15 @@ function runSuite(suite) {
 
     // A suite that never exits must not wedge the whole run: kill it and
     // report it as a failure, so the summary still lists every suite.
+    const timeoutMs = suite.timeoutMs || SUITE_TIMEOUT_MS;
     const timer = setTimeout(() => {
       killTree(child.pid);
       finish({
         code: -1,
-        error: new Error(`timed out after ${SUITE_TIMEOUT_MS}ms`),
+        error: new Error(`timed out after ${timeoutMs}ms`),
         timedOut: true,
       });
-    }, SUITE_TIMEOUT_MS);
+    }, timeoutMs);
 
     child.on('error', (err) => {
       // the process never started — that is different from a process that
