@@ -238,31 +238,32 @@ app.whenReady().then(async () => {
     assert.equal(await js(`document.querySelectorAll('[data-route-book]').length`), 1);
     const before = await js(`${ds}.z`);
     await shot('academy-prompt');
-    await key('KeyE');
-    console.log(
-      'after E',
-      await js(
-        `JSON.stringify({book:${ds}?.book,zone:${ds}?.zone,destination:${ds}?.destination,prompt:document.querySelectorAll('[data-route-book]').length,panel:document.querySelector('.sky-action')?.hidden})`,
-      ),
-    );
-    await key('KeyE', false);
-    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}))`);
-    console.log(
-      'after escape',
-      await js(
-        `JSON.stringify({book:${ds}?.book,zone:${ds}?.zone,destination:${ds}?.destination,prompt:document.querySelectorAll('[data-route-book]').length,panel:document.querySelector('.sky-action')?.hidden,menu:document.querySelector('.sky-world')?.hasAttribute('data-menu')})`,
-      ),
-    );
+    // 开书到完成导航约 2.9 秒真实时间；慢速 runner 上单次 executeJavaScript 往返可能超过
+    // 一秒，分两次投递 E 与 Esc 时翻书可能已经自动进入个人页面，因此在同一任务内原子投递。
+    const cancelState = await js(`(()=>{
+      const el=document.querySelector('.sky-world'),fire=(type,init)=>window.dispatchEvent(new KeyboardEvent(type,init));
+      fire('keydown',{code:'KeyE'});
+      const opened={...el.dataset};
+      fire('keyup',{code:'KeyE'});
+      fire('keydown',{code:'Escape',key:'Escape'});
+      return JSON.stringify({opened:{book:opened.book,zone:opened.zone,destination:opened.destination},cancelled:{book:el.dataset.book??null,zone:el.dataset.zone,destination:el.dataset.destination},prompt:document.querySelectorAll('[data-route-book]').length,panel:document.querySelector('.sky-action')?.hidden,world:!!document.querySelector('.sky-world')});
+    })()`);
+    console.log('book cancel', cancelState);
     assert.ok(
       await wait(
         `!${ds}?.book && ${ds}?.zone==='home'`,
         60000,
         'Esc 取消翻书并留在小屋区域',
-        `({book:${ds}?.book,zone:${ds}?.zone,destination:${ds}?.destination,prompt:document.querySelectorAll('[data-route-book]').length,x:${ds}?.x,z:${ds}?.z,yaw:${ds}?.yaw,panel:document.querySelector('.sky-action')?.hidden,menu:document.querySelector('.sky-world')?.hasAttribute('data-menu'),world:!!document.querySelector('.sky-world')})`,
+        `({book:${ds}?.book,zone:${ds}?.zone,destination:${ds}?.destination,prompt:document.querySelectorAll('[data-route-book]').length,x:${ds}?.x,z:${ds}?.z,yaw:${ds}?.yaw,panel:document.querySelector('.sky-action')?.hidden,world:!!document.querySelector('.sky-world')})`,
       ),
     );
+    // 先挂上观察器再开书：慢速设备上轮询可能错过 0.1 秒量级的瞬时阶段，而状态记录不会。
+    await js(
+      `window.__bookStates=[];window.__bookOb=new MutationObserver(()=>{const el=document.querySelector('.sky-world'),b=el?.dataset.book;if(b&&window.__bookStates[window.__bookStates.length-1]!==b)window.__bookStates.push(b)});window.__bookOb.observe(document.querySelector('.sky-world'),{attributes:true,attributeFilter:['data-book']})`,
+    );
     await js(`document.querySelector('[data-route-book="profile"]').click()`);
-    if (!(await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`))) {
+    const calm = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+    if (!calm && !process.env.CI) {
       assert.ok(await wait(`${ds}.book==='open'`));
       await shot('academy-open');
       assert.ok(await wait(`${ds}.book==='focus'`));
@@ -271,8 +272,19 @@ app.whenReady().then(async () => {
     assert.ok(
       await wait(
         `!!document.querySelector('[data-return-world]') && !document.querySelector('.sky-world') && !!document.querySelector('#nav [data-route="profile"].is-active')`,
+        60000,
+        '学园之书完成后进入个人页面',
+        `({states:window.__bookStates,book:${ds}?.book,returning:!!document.querySelector('[data-return-world]')})`,
       ),
     );
+    const bookStates = JSON.parse(await js(`JSON.stringify(window.__bookStates||[])`));
+    console.log('book states', bookStates.join(' → '));
+    await js(`window.__bookOb?.disconnect()`);
+    if (!calm) {
+      assert.ok(bookStates.includes('draw'), '记录到取书阶段: ' + bookStates.join(','));
+      assert.ok(bookStates.includes('open'), '记录到翻页阶段: ' + bookStates.join(','));
+      assert.ok(bookStates.includes('focus'), '记录到书页聚焦阶段: ' + bookStates.join(','));
+    }
     await js(`document.querySelector('[data-return-world]').click()`);
     assert.ok(await wait(ready));
     assert.ok(await wait(`${ds}.mode==='third'&&${ds}.outfit==='suit'&&${ds}.z==='${before}'`));
