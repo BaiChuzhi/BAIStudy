@@ -159,6 +159,9 @@ export function walk({
     },
     opt,
   );
+  const release = (e) => drag === e.pointerId && (drag = null);
+  canvas.addEventListener('pointerup', release, opt);
+  canvas.addEventListener('pointercancel', release, opt);
   canvas.addEventListener('lostpointercapture', () => (drag = null), opt);
   canvas.addEventListener(
     'pointermove',

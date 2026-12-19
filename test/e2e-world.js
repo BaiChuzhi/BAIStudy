@@ -186,8 +186,36 @@ app.whenReady().then(async () => {
     } finally {
       await key('ArrowRight', false);
     }
-    assert.ok(await wait(`!!document.querySelector('.sky-marker:not([hidden])')`));
-    assert.ok(await wait(`${ds}.detail==='home'`));
+    // 低帧率下一帧能转 0.6 弧度，松键前可能多转一帧；改用与帧率无关的指针拖动
+    // 把第一人称视角精确对准小屋入口，再检查交互标记。
+    await js(`(()=>{
+      const c=document.querySelector('.sky-world canvas');
+      const dx=(+${ds}.yaw+Math.PI)/0.005;
+      const own=Object.getOwnPropertyDescriptor(c,'setPointerCapture');
+      c.setPointerCapture=()=>{};
+      const fire=(type,extra)=>c.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',clientX:420,clientY:280,...extra}));
+      try{
+        fire('pointerdown');
+        const move=new PointerEvent('pointermove',{bubbles:true,pointerId:7,pointerType:'mouse',clientX:420+dx,clientY:280});
+        Object.defineProperty(move,'movementX',{value:dx});
+        Object.defineProperty(move,'movementY',{value:0});
+        c.dispatchEvent(move);
+        fire('pointerup');
+      }finally{
+        if(own)Object.defineProperty(c,'setPointerCapture',own);else delete c.setPointerCapture;
+      }
+      return true;
+    })()`);
+    assert.ok(await wait(`Math.abs(+${ds}.yaw+Math.PI)<0.05`, 60000, '拖动后视角朝向小屋入口'));
+    assert.ok(
+      await wait(
+        `!!document.querySelector('.sky-marker:not([hidden])')`,
+        60000,
+        '面向小屋入口时显示交互标记',
+        `({yaw:${ds}.yaw,detail:${ds}.detail,markers:[...document.querySelectorAll('.sky-marker')].map((m)=>[m.hidden,m.style.left,m.style.top,m.textContent])})`,
+      ),
+    );
+    assert.ok(await wait(`${ds}.detail==='home'`, 120000, '小屋近景加载完成'));
     await shot('academy-markers');
     await key('KeyV');
     await key('KeyV', false);
