@@ -1,0 +1,116 @@
+{
+  "tree": {
+    "node": "PORTAL_tree",
+    "xyz": [
+      0.0,
+      -7.0,
+      0.18000000715255737
+    ],
+    "routes": [
+      "home",
+      "stats",
+      "hub"
+    ],
+    "source": "Store.daily / streak",
+    "art": "brand"
+  },
+  "library": {
+    "node": "PORTAL_library",
+    "xyz": [
+      0.0,
+      68.0,
+      10.180000305175781
+    ],
+    "routes": [
+      "courses",
+      "lesson",
+      "import"
+    ],
+    "source": "CourseData / Curriculum",
+    "art": "lessons"
+  },
+  "garden": {
+    "node": "PORTAL_garden",
+    "xyz": [
+      -50.22947692871094,
+      29.0,
+      4.179999828338623
+    ],
+    "routes": [
+      "study",
+      "micro",
+      "dictation",
+      "contrast",
+      "media"
+    ],
+    "source": "Store.decks / SRS",
+    "art": "micro dictation"
+  },
+  "court": {
+    "node": "PORTAL_court",
+    "xyz": [
+      -47.63140106201172,
+      -27.5,
+      -3.819999933242798
+    ],
+    "routes": [
+      "focus",
+      "companion",
+      "live",
+      "scenario",
+      "blended",
+      "flipped"
+    ],
+    "source": "Store.daily / Programs",
+    "art": "scenarios"
+  },
+  "home": {
+    "node": "PORTAL_home",
+    "xyz": [
+      -6.490627551077781e-15,
+      -53.0,
+      -6.820000171661377
+    ],
+    "routes": [
+      "profile",
+      "studio",
+      "pet",
+      "credential",
+      "settings"
+    ],
+    "source": "Store.profile / Medals / pet",
+    "art": "pet brand"
+  },
+  "arena": {
+    "node": "PORTAL_arena",
+    "xyz": [
+      54.559600830078125,
+      -31.5,
+      3.180000066757202
+    ],
+    "routes": [
+      "lobby",
+      "play",
+      "challenge",
+      "bootcamp"
+    ],
+    "source": "games:catalog / Store.games.log",
+    "art": "games lobby"
+  },
+  "lab": {
+    "node": "PORTAL_lab",
+    "xyz": [
+      52.827552795410156,
+      30.5,
+      7.179999828338623
+    ],
+    "routes": [
+      "signal",
+      "battle",
+      "pbl",
+      "competency"
+    ],
+    "source": "Store.signal / battle / Programs.projects",
+    "art": "games/signal-maze games/code-clash"
+  }
+}

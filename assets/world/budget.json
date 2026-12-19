@@ -1,0 +1,36 @@
+{
+  "sourceTriangles": 2068578,
+  "anchors": 42,
+  "academy": {
+    "bytes": 8879636,
+    "triangles": 184675
+  },
+  "lite": {
+    "bytes": 4555408,
+    "triangles": 94610
+  },
+  "library-near": {
+    "bytes": 8711412,
+    "triangles": 181394
+  },
+  "garden-near": {
+    "bytes": 6254196,
+    "triangles": 130202
+  },
+  "home-near": {
+    "bytes": 2137136,
+    "triangles": 44430
+  },
+  "arena-near": {
+    "bytes": 2851472,
+    "triangles": 59312
+  },
+  "court-near": {
+    "bytes": 5257524,
+    "triangles": 109438
+  },
+  "lab-near": {
+    "bytes": 2285456,
+    "triangles": 47520
+  }
+}

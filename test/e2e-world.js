@@ -1,0 +1,275 @@
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('node:assert/strict');
+const { app, BrowserWindow } = require('electron');
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'bai-world-')));
+require('./helpers/e2e-env.js');
+delete process.env.BAI_CLASSIC_START;
+require('../main.js');
+app.whenReady().then(async () => {
+  const win = BrowserWindow.getAllWindows()[0];
+  const js = (s) => win.webContents.executeJavaScript(s);
+  const wait = require('./helpers/wait.js').makeWaitFor(
+    js,
+    (ms) => new Promise((r) => setTimeout(r, ms)),
+    { defaultMs: 20000 },
+  );
+  win.webContents.on('console-message', (_, level, msg) => {
+    if (level >= 2) console.log(msg.slice(0, 200));
+  });
+  try {
+    assert.ok(
+      await wait(
+        '!!window.Store?.path && !!window.App && !!document.querySelector("#onboard-begin")',
+      ),
+    );
+    await js(`document.querySelector('#onboard-begin').click()`);
+    const auto = await js(`document.querySelector('.sky-world')?.dataset.tier||'classic'`);
+    console.log('startup tier', auto);
+    if (auto !== 'classic') {
+      assert.ok(await wait(`document.querySelector('.sky-world')?.dataset.state==='ready'`));
+      assert.ok(
+        await js(`!document.querySelector('#lb-root')&&!document.querySelector('.hero__title')`),
+      );
+      await js(`document.querySelector('[data-leave]').click()`);
+    }
+    assert.ok(await wait(`!!document.querySelector('.hero__title')`));
+    await js(`App.setLanguage('zh')`);
+    const shot = async (name) => {
+      await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+      console.log('shot', name);
+      const im = await win.webContents.capturePage();
+      fs.mkdirSync(path.join(__dirname, 'shots'), { recursive: true });
+      fs.writeFileSync(path.join(__dirname, 'shots', name + '.png'), im.toPNG());
+    };
+    await shot('academy-entry');
+    if (auto !== 'classic') {
+      const loaded = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
+      win.webContents.reload();
+      await loaded;
+      assert.ok(await wait(`document.querySelector('.sky-world')?.dataset.state==='ready'`));
+      assert.ok(
+        await js(
+          `document.getElementById('onboarding').hidden && !document.querySelector('#lb-root,.hero__title')`,
+        ),
+      );
+      console.log('returning user direct launch OK');
+      await shot('academy-direct');
+      await js(`document.querySelector('[data-leave]').click()`);
+    }
+    await js(`document.querySelector('#academy-entry').click()`);
+    const ready = `document.querySelector('.sky-world')?.dataset.state==='ready'`;
+    assert.ok(await wait(ready));
+    console.log(await js(`JSON.stringify(document.querySelector('.sky-world').dataset)`));
+    const ds = `document.querySelector('.sky-world')?.dataset`;
+    const key = (code, down = true) =>
+      js(
+        `window.dispatchEvent(new KeyboardEvent('${down ? 'keydown' : 'keyup'}',{code:'${code}'}))`,
+      );
+    assert.ok(await wait(`${ds}.mode==='third'`, 45000));
+    assert.equal(await js(`${ds}.collision`), 'ready');
+    assert.ok(await js(`document.querySelector('.sky-world nav').offsetWidth===0`));
+    await js(`document.querySelector('[data-ui-toggle]').click()`);
+    assert.ok(await js(`document.querySelector('.sky-world nav').offsetWidth>0`));
+    await shot('academy-menu');
+    await js(`document.querySelector('[data-ui-toggle]').click()`);
+    await shot('walk-casual');
+    await key('KeyV');
+    await key('KeyV', false);
+    assert.ok(await wait(`+${ds}.eye>0 && +${ds}.eye<1`));
+    await key('KeyV');
+    await key('KeyV', false);
+    assert.ok(await wait(`+${ds}.eye===0`));
+    await key('KeyC');
+    await key('KeyC', false);
+    assert.ok(await wait(`${ds}.outfit==='suit'`));
+    await key('KeyW');
+    assert.ok(await wait(`+${ds}.speed>1 && +${ds}.z<17.95`));
+    await key('KeyW', false);
+    await shot('walk-suit');
+    await key('KeyR');
+    await key('KeyR', false);
+    await key('KeyW');
+    await key('ShiftLeft');
+    assert.ok(await wait(`+${ds}.speed>3`));
+    await key('KeyV');
+    await key('KeyV', false);
+    assert.ok(await wait(`+${ds}.eye===1 && +${ds}.fov>=68`));
+    await key('KeyW', false);
+    await key('ShiftLeft', false);
+    assert.ok(await wait(`+${ds}.speed===0`));
+    await shot('walk-eye');
+    await key('KeyS');
+    assert.ok(await wait(`+${ds}.facing<-.99`));
+    await key('KeyS', false);
+    await key('Space');
+    await key('Space', false);
+    assert.ok(await wait(`+${ds}.jump>0`));
+    await key('KeyV');
+    await key('KeyV', false);
+    assert.ok(await wait(`+${ds}.eye===0 && +${ds}.jump===0`));
+    await js(
+      `document.querySelector('[data-stop="0"]').click();new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))`,
+    );
+    await win.webContents.capturePage();
+    await shot('academy');
+    await js(
+      `const quality=document.querySelector('.sky-world select');if(quality.value!=='academy'){quality.value='academy';quality.dispatchEvent(new Event('change'))}`,
+    );
+    assert.ok(await wait(ready));
+    for (let i = 1; i <= 7; i++) {
+      await js(
+        `document.querySelector('[data-stop="${i}"]').click();new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))`,
+      );
+      assert.ok(
+        await js(
+          `document.querySelector('[data-stop="${i}"]').getAttribute('aria-pressed')==='true'`,
+        ),
+      );
+      if (i >= 2)
+        assert.ok(
+          await wait(
+            `document.querySelector('.sky-world').dataset.detail==='${['library', 'garden', 'court', 'home', 'arena', 'lab'][i - 2]}'`,
+          ),
+        );
+      await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+      if (i <= 2) await shot('academy-' + i);
+    }
+    await js(
+      `document.querySelector('.sky-world select').value='lite';document.querySelector('.sky-world select').dispatchEvent(new Event('change'))`,
+    );
+    assert.ok(await wait(`document.querySelector('.sky-world').dataset.mode==='orbit'`));
+    await js(`new Promise(r=>requestAnimationFrame(()=>r(true)))`);
+    assert.ok(await wait(ready));
+    console.log(await js(`JSON.stringify(document.querySelector('.sky-world').dataset)`));
+    await js(`document.querySelector('[data-resume]').click()`);
+    assert.ok(await wait(`+${ds}.speed===0 && +${ds}.facing<-.99`));
+    await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+    await shot('walk-formal');
+    await key('KeyR');
+    await key('KeyR', false);
+    assert.ok(await wait(`+${ds}.z===18`));
+    await key('KeyS');
+    await key('ShiftLeft');
+    assert.ok(await wait(`+${ds}.z>33`, 40000));
+    await key('KeyS', false);
+    await key('ShiftLeft', false);
+    assert.ok(await wait(`+${ds}.speed===0 && +${ds}.altitude<0`));
+    await shot('walk-bridge');
+    await key('KeyS');
+    await key('ShiftLeft');
+    assert.ok(await wait(`+${ds}.z>51`, 40000));
+    await key('KeyS', false);
+    await key('ShiftLeft', false);
+    assert.ok(await wait(`+${ds}.speed===0`));
+    await key('KeyE');
+    await key('KeyE', false);
+    assert.ok(
+      await js(`!${ds}.book && !${ds}.destination && !document.querySelector('[data-route-book]')`),
+    );
+    await key('KeyS');
+    assert.ok(await wait(`+${ds}.z>56.9`, 40000));
+    await key('KeyS', false);
+    assert.ok(await wait(`+${ds}.speed===0 && !${ds}.destination`));
+    await key('KeyV');
+    await key('KeyV', false);
+    assert.ok(await wait(`+${ds}.eye===1`));
+    await js(
+      `new Promise((resolve,reject)=>{const end=performance.now()+15000;const turn=()=>{if(+${ds}.heading<-.996||performance.now()>end){window.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight'}));if(+${ds}.heading<-.996)resolve(true);else reject(Error('turn timeout'));return}requestAnimationFrame(turn)};window.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight'}));turn()})`,
+    );
+    assert.ok(await js(`+${ds}.heading<-.996`));
+    assert.ok(await wait(`!!document.querySelector('.sky-marker:not([hidden])')`));
+    assert.ok(await wait(`${ds}.detail==='home'`));
+    await shot('academy-markers');
+    await key('KeyV');
+    await key('KeyV', false);
+    assert.ok(await wait(`+${ds}.eye===0`));
+    await key('KeyW');
+    assert.ok(await wait(`+${ds}.z>59`, 40000));
+    await key('KeyW', false);
+    await key('KeyS', false);
+    assert.ok(await wait(`${ds}.destination==='profile' && +${ds}.speed===0`));
+    assert.equal(await js(`document.querySelectorAll('[data-route-book]').length`), 1);
+    const before = await js(`${ds}.z`);
+    await shot('academy-prompt');
+    await key('KeyE');
+    await key('KeyE', false);
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}))`);
+    assert.ok(await wait(`!${ds}.book && ${ds}.zone==='home'`));
+    await js(`document.querySelector('[data-route-book="profile"]').click()`);
+    if (!(await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`))) {
+      assert.ok(await wait(`${ds}.book==='open'`));
+      await shot('academy-open');
+      assert.ok(await wait(`${ds}.book==='focus'`));
+      await shot('academy-page');
+    }
+    assert.ok(
+      await wait(
+        `!!document.querySelector('[data-return-world]') && !document.querySelector('.sky-world') && !!document.querySelector('#nav [data-route="profile"].is-active')`,
+      ),
+    );
+    await js(`document.querySelector('[data-return-world]').click()`);
+    assert.ok(await wait(ready));
+    assert.ok(await wait(`${ds}.mode==='third'&&${ds}.outfit==='suit'&&${ds}.z==='${before}'`));
+    await key('KeyS', false);
+    await key('ShiftLeft', false);
+    await key('KeyR');
+    await key('KeyR', false);
+    assert.ok(await wait(`+${ds}.z===18`));
+    assert.ok(await wait(`${ds}.mode==='third'`));
+    await js(`document.querySelector('[data-leave]').click()`);
+    assert.ok(
+      await js(
+        `!document.querySelector('.sky-world') && !!document.querySelector('#academy-entry')`,
+      ),
+    );
+    await js(`App.go('lobby');document.querySelector('[data-world]').click()`);
+    assert.ok(await wait(ready));
+    await key('KeyV');
+    await key('KeyV', false);
+    await js(`document.querySelector('[data-skip]').click()`);
+    assert.ok(await wait(`+${ds}.eye===1`));
+    await js(`App.go('home')`);
+    assert.ok(await js(`!document.querySelector('.sky-world')`));
+    const settings = async (start) => {
+      await js(
+        `App.go('settings'); for(const [k,v] of Object.entries({start:'${start}',intro:'off',view:'first',quality:'lite'}))document.querySelector('[data-world-pref="'+k+'"][value="'+v+'"]').click();Promise.resolve(Store.save(true)).then(()=>true)`,
+      );
+    };
+    const restart = async () => {
+      const loaded = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
+      win.webContents.reload();
+      await loaded;
+    };
+    await settings('classic');
+    await shot('academy-settings');
+    await restart();
+    assert.ok(
+      await wait(
+        `!!document.querySelector('.hero__title')&&!document.querySelector('.sky-world')&&Academy.preferences().start==='classic'`,
+      ),
+    );
+    await settings('world');
+    await restart();
+    assert.ok(await wait(ready));
+    assert.ok(
+      await js(
+        `${ds}.mode==='first'&&+${ds}.eye===1&&document.querySelector('.sky-world select').value==='lite'`,
+      ),
+    );
+    await js(
+      `document.querySelector('.sky-world canvas').dispatchEvent(new Event('webglcontextlost'))`,
+    );
+    assert.ok(
+      await wait(`!!document.querySelector('.hero__title')&&!document.querySelector('.sky-world')`),
+    );
+    console.log('world preferences reload and context loss OK');
+    console.log('world OK');
+    app.exit(0);
+  } catch (e) {
+    console.error(e);
+    app.exit(1);
+  }
+});

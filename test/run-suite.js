@@ -48,6 +48,7 @@ const SUITES = [
     file: 'test/e2e-targeted-practice.js',
     label: '专项入口、真实易混词对与听写计分',
   },
+  { name: 'world', file: 'test/e2e-world.js', label: 'Offline 3D academy' },
   { name: 'game', file: 'test/e2e-game.js', label: 'the word garden' },
   {
     name: 'signal-compare',

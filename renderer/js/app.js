@@ -80,6 +80,7 @@
   /* -------------------------------- chrome ------------------------------- */
 
   function bindChrome() {
+    document.getElementById('academy-entry').onclick = () => window.Academy.open();
     document.querySelectorAll('[data-win]').forEach((b) => {
       b.addEventListener('click', () => {
         const action = b.dataset.win;
@@ -414,7 +415,7 @@
       window.Store.data.profile.onboarded = true;
       window.Store.save(true);
       el.hidden = true;
-      App.render();
+      window.Academy.boot();
       refreshBadges();
     };
 
@@ -480,6 +481,7 @@
     railState: () => ({ collapsed: rail.collapsed }),
 
     go(route, params) {
+      window.Academy.close();
       const mod = window.Luma.get(route) || window.Luma.get('home');
       if (state.current && state.current !== mod) {
         try {
@@ -707,11 +709,10 @@
       if (window.Store.data.settings.theme === 'system') App.applyTheme();
     });
 
-    App.go('home');
-
     if (!window.Store.data.profile.onboarded) {
+      if (window.luma?.boot?.classicStart) App.go('home');
       showOnboarding();
-    }
+    } else window.Academy.boot();
   }
 
   document.addEventListener('DOMContentLoaded', boot);
