@@ -295,8 +295,8 @@ export function walk({
       if (headroom < vy * dt + 0.05) vy = 0;
     }
     pos.y -= jump;
+    jump = Math.max(0, jump + vy * dt - 0.5 * 14.5 * dt * dt);
     vy -= dt * 14.5;
-    jump = Math.max(0, jump + vy * dt);
     if (!jump) vy = 0;
     pos.y += jump;
     air = damp(air, Math.min(1, jump * 6), 18, dt);

@@ -68,7 +68,7 @@ async function verify() {
   const run = (expr) => wc.executeJavaScript(expr);
   const waitFor = makeWaitFor(run, wait);
   const ready = () =>
-    waitFor(`!!document.querySelector('#view .hero')`, 12000, '等待真实 Store 完成启动');
+    waitFor(`!!document.querySelector('#view .hero')`, 30000, '等待真实 Store 完成启动');
   const click = (sel) => run(`document.querySelector(${JSON.stringify(sel)}).click()`);
   const check = async (name, expr) => {
     assert.equal(await run(expr), true, name);

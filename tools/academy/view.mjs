@@ -336,8 +336,8 @@ window.openSkyAcademy = function (
     }
     function tick(t) {
       frame = requestAnimationFrame(tick);
-      // Keep walking real-time down to 8 FPS; collision movement uses substeps.
-      const dt = Math.min(0.125, (t - t0) / 1000);
+      // Keep walking real-time down to 4 FPS; collision movement uses substeps.
+      const dt = Math.min(0.25, (t - t0) / 1000);
       t0 = t;
       if (document.hidden) return;
       if (player.active) {

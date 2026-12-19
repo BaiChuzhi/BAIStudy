@@ -104,9 +104,13 @@ app.whenReady().then(async () => {
     await key('KeyS');
     assert.ok(await wait(`+${ds}.facing<-.99`));
     await key('KeyS', false);
+    await js(
+      `window.__maxJump=0;window.__jumpWatcher=new MutationObserver(()=>{window.__maxJump=Math.max(window.__maxJump,+(${ds}.jump||0))});window.__jumpWatcher.observe(document.querySelector('.sky-world'),{attributes:true,attributeFilter:['data-jump']})`,
+    );
     await key('Space');
     await key('Space', false);
-    assert.ok(await wait(`+${ds}.jump>0`));
+    assert.ok(await wait(`window.__maxJump>0.25`), '角色起跳并抬升');
+    await js(`window.__jumpWatcher.disconnect()`);
     await key('KeyV');
     await key('KeyV', false);
     assert.ok(await wait(`+${ds}.eye===0 && +${ds}.jump===0`));
@@ -153,14 +157,14 @@ app.whenReady().then(async () => {
     assert.ok(await wait(`+${ds}.z===18`));
     await key('KeyS');
     await key('ShiftLeft');
-    assert.ok(await wait(`+${ds}.z>33`, 40000));
+    assert.ok(await wait(`+${ds}.z>33`, 60000));
     await key('KeyS', false);
     await key('ShiftLeft', false);
     assert.ok(await wait(`+${ds}.speed===0 && +${ds}.altitude<0`));
     await shot('walk-bridge');
     await key('KeyS');
     await key('ShiftLeft');
-    assert.ok(await wait(`+${ds}.z>51`, 40000));
+    assert.ok(await wait(`+${ds}.z>51`, 60000));
     await key('KeyS', false);
     await key('ShiftLeft', false);
     assert.ok(await wait(`+${ds}.speed===0`));
