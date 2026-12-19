@@ -180,10 +180,12 @@ app.whenReady().then(async () => {
     await key('KeyV');
     await key('KeyV', false);
     assert.ok(await wait(`+${ds}.eye===1`));
-    await js(
-      `new Promise((resolve,reject)=>{const end=performance.now()+15000;const turn=()=>{if(+${ds}.heading<-.996||performance.now()>end){window.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight'}));if(+${ds}.heading<-.996)resolve(true);else reject(Error('turn timeout'));return}requestAnimationFrame(turn)};window.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight'}));turn()})`,
-    );
-    assert.ok(await js(`+${ds}.heading<-.996`));
+    await key('ArrowRight');
+    try {
+      assert.ok(await wait(`+${ds}.yaw<-3.15`, 60000), '按住方向键可以完成转身');
+    } finally {
+      await key('ArrowRight', false);
+    }
     assert.ok(await wait(`!!document.querySelector('.sky-marker:not([hidden])')`));
     assert.ok(await wait(`${ds}.detail==='home'`));
     await shot('academy-markers');

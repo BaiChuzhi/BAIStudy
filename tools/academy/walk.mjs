@@ -341,6 +341,7 @@ export function walk({
     ds.fov = camera.fov.toFixed(2);
     ds.z = pos.z.toFixed(2);
     ds.heading = cos(yaw).toFixed(3);
+    ds.yaw = yaw.toFixed(3);
     ds.facing = cos(root.rotation.y).toFixed(3);
     book.update(model, elapsed >= duration && !jump && !host.hasAttribute('data-menu'), solid);
     return true;
