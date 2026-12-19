@@ -339,6 +339,7 @@ export function walk({
     ds.altitude = camera.position.y.toFixed(2);
     ds.jump = jump.toFixed(2);
     ds.fov = camera.fov.toFixed(2);
+    ds.x = pos.x.toFixed(2);
     ds.z = pos.z.toFixed(2);
     ds.heading = cos(yaw).toFixed(3);
     ds.yaw = yaw.toFixed(3);

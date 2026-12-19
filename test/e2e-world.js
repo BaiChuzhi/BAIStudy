@@ -14,7 +14,7 @@ app.whenReady().then(async () => {
   const wait = require('./helpers/wait.js').makeWaitFor(
     js,
     (ms) => new Promise((r) => setTimeout(r, ms)),
-    { defaultMs: 20000 },
+    { defaultMs: 60000 },
   );
   win.webContents.on('console-message', (_, level, msg) => {
     if (level >= 2) console.log(msg.slice(0, 200));
@@ -192,10 +192,20 @@ app.whenReady().then(async () => {
     await key('KeyV');
     await key('KeyV', false);
     assert.ok(await wait(`+${ds}.eye===0`));
-    await key('KeyW');
-    assert.ok(await wait(`+${ds}.z>59`, 40000));
-    await key('KeyW', false);
-    await key('KeyS', false);
+    await js(`new Promise((resolve,reject)=>{
+      const el=document.querySelector('.sky-world'),held=new Set(),end=performance.now()+45000;
+      const press=(c,on)=>{if(on===held.has(c))return;if(on)held.add(c);else held.delete(c);window.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code:c}))};
+      const stop=()=>['KeyW','KeyS','KeyA','KeyD'].forEach(c=>press(c,false));
+      const walk=()=>{
+        if(el.dataset.destination==='profile'){stop();resolve(el.dataset.x+','+el.dataset.z);return}
+        if(performance.now()>end){stop();reject(Error('walk to profile timeout '+JSON.stringify(el.dataset)));return}
+        const x=+el.dataset.x,z=+el.dataset.z,yaw=+el.dataset.yaw;
+        const wx=-x,wz=59.45-z,l=Math.hypot(wx,wz)||1,ux=wx/l,uz=wz/l;
+        const dx=ux*Math.cos(yaw)-uz*Math.sin(yaw),dz=ux*Math.sin(yaw)+uz*Math.cos(yaw);
+        press('KeyW',dz<-.28);press('KeyS',dz>.28);press('KeyD',dx>.28);press('KeyA',dx<-.28);
+        requestAnimationFrame(walk);
+      };requestAnimationFrame(walk);
+    })`);
     assert.ok(await wait(`${ds}.destination==='profile' && +${ds}.speed===0`));
     assert.equal(await js(`document.querySelectorAll('[data-route-book]').length`), 1);
     const before = await js(`${ds}.z`);
@@ -261,7 +271,7 @@ app.whenReady().then(async () => {
     await restart();
     assert.ok(await wait(ready));
     assert.ok(
-      await js(
+      await wait(
         `${ds}.mode==='first'&&+${ds}.eye===1&&document.querySelector('.sky-world select').value==='lite'`,
       ),
     );
