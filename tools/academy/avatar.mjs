@@ -1,6 +1,8 @@
+/* global window */
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import forms from './forms.json';
+import { garment, weave, haircut } from './tailor.mjs';
 const { sin, cos, PI } = Math;
 function form(name) {
   const [v, i] = forms[name];
@@ -61,42 +63,40 @@ export function avatar(scene) {
   piece(head, skin, 0, 0.06, -0.018, 0.366, 0.405, 0.355, 'face');
   piece(head, hair, 0, 0.107, 0.062, 0.402, 0.375, 0.31, 'hair');
   piece(head, skin, 0, 0.008, -0.194, 0.038, 0.048, 0.034, true);
-  for (let i = -6; i <= 6; i++) {
-    const t = i * 0.232;
-    piece(
-      head,
-      i % 3 ? hair : 0x53302a,
-      0.166 * sin(t),
-      0.131 + 0.022 * cos(i * 3),
-      0.058 + 0.13 * cos(t),
-      0.086,
-      0.239,
-      0.08,
-      true,
-    ).rotation.z = 0.23 + 0.16 * sin(i);
-  }
-  piece(head, hair, 0, 0.228, 0, 0.424, 0.204, 0.406, true);
-  for (let i = -3; i <= 3; i++)
-    piece(
-      head,
-      i % 2 ? hair : 0x482e31,
-      i * 0.049,
-      0.239 - 0.006 * i,
-      -0.143,
-      0.117,
-      0.176,
-      0.128,
-      true,
-    ).rotation.z = -0.63;
+  piece(head, hair, 0, 0.213, 0, 0.418, 0.209, 0.404, true);
+  const locks = haircut(head, new T.MeshStandardMaterial({ roughness: 0.63, transparent: true }));
+  mats.set('locks', locks.material);
+  const eyes = [],
+    brows = [];
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   for (const s of [-1, 1]) {
     piece(head, skin, s * 0.181, 0.048, 0, 0.069, 0.094, 0.06, true);
-    piece(head, ink, s * 0.079, 0.062, -0.195, 0.031, 0.054, 0.017, true);
-    piece(head, cream, s * 0.079, 0.072, -0.204, 0.01, 0.012, 0.006, true);
-    piece(head, hair, s * 0.081, 0.112, -0.193, 0.064, 0.013, 0.011).rotation.z = -s * 0.09;
+    const eye = joint(head, s * 0.077, 0.062, -0.188);
+    eyes.push(eye);
+    piece(eye, cream, 0, 0, 0, 0.054, 0.058, 0.015, true);
+    piece(eye, 0x245455, -s * 0.003, 0, -0.006, 0.039, 0.054, 0.017, true);
+    piece(eye, ink, -s * 0.003, 0.005, -0.012, 0.029, 0.039, 0.01, true);
+    piece(eye, 0xffffff, 0.004, 0.014, -0.018, 0.011, 0.012, 0.005, true);
+    const brow = piece(head, hair, s * 0.081, 0.112, -0.184, 0.068, 0.015, 0.013, true);
+    brows.push(brow);
+    piece(head, 0xd88669, s * 0.101, 0.011, -0.164, 0.047, 0.018, 0.01, true).rotation.y =
+      -s * 0.52;
     piece(head, hair, s * 0.174, 0.14, -0.073, 0.05, 0.155, 0.13, true);
   }
-  piece(head, 0x984d47, 0, -0.024, -0.196, 0.049, 0.009, 0.007);
-  piece(casual, green, 0, 0.241, 0, 0.439, 0.562, 0.295, 'hoodie');
+  const mouth = piece(head, 0x904639, 0, -0.026, -0.19, 0.058, 0.011, 0.01, true);
+  for (const s of [-1, 1])
+    piece(head, 0x904639, s * 0.029, -0.022, -0.189, 0.018, 0.009, 0.009, true).rotation.z =
+      s * 0.55;
+  function fabric(c) {
+    const key = 'weave' + c;
+    if (!mats.has(key)) mats.set(key, weave(mats.get(c), c === ink || c === 0x202a3e));
+    return mats.get(key);
+  }
+  const hoodie = piece(casual, green, 0, 0.241, 0, 0.439, 0.562, 0.295, 'hoodie');
+  hoodie.material = fabric(green);
+  piece(casual, gold, 0, 0.25, 0.314, 0.039, 0.039, 0.012, true);
+  for (const s of [-1, 1])
+    piece(casual, cream, s * 0.019, 0.256, 0.324, 0.032, 0.023, 0.005).rotation.z = -s * 0.23;
   piece(casual, 0x0e655a, 0, 0.128, -0.135, 0.265, 0.114, 0.045, true);
   for (const s of [-1, 1]) {
     piece(casual, 0xe1ab5a, s * 0.118, 0.299, 0.298, 0.026, 0.119, 0.014);
@@ -110,7 +110,10 @@ export function avatar(scene) {
   piece(casual, 0xb66a39, 0, 0.316, 0.267, 0.353, 0.155, 0.058);
   piece(casual, 0x663521, 0, 0.146, 0.274, 0.261, 0.12, 0.039);
   piece(casual, gold, 0, 0.253, 0.301, 0.065, 0.065, 0.015).rotation.z = PI / 4;
-  piece(formal, ink, 0, 0.211, 0, 0.431, 0.615, 0.272, 'jacket');
+  const jacket = piece(formal, ink, 0, 0.211, 0, 0.431, 0.615, 0.272, 'jacket');
+  jacket.material = fabric(ink);
+  piece(formal, gold, 0.139, 0.328, -0.15, 0.042, 0.046, 0.012).rotation.z = PI / 4;
+  piece(formal, green, 0.139, 0.328, -0.157, 0.028, 0.032, 0.008).rotation.z = PI / 4;
   piece(formal, cream, 0, 0.416, -0.133, 0.159, 0.207, 0.024);
   piece(formal, 0x922f43, 0, 0.405, -0.152, 0.045, 0.205, 0.022);
   piece(formal, cream, 0.139, 0.362, -0.142, 0.069, 0.021, 0.018);
@@ -129,13 +132,16 @@ export function avatar(scene) {
     const variants = [0, 1].map((i) => {
       const cloth = i ? ink : green,
         pants = i ? 0x202a3e : 0x384960;
+      if (!mats.has(pants))
+        mats.set(
+          pants,
+          new T.MeshStandardMaterial({ color: pants, transparent: true, roughness: 0.87 }),
+        );
       const parts = [
-        piece(thigh, pants, 0, -0.191, 0, 0.21, 0.492, 0.211, 'pants'),
-        piece(shin, pants, 0, -0.196, 0, 0.162, 0.473, 0.176, 'calf'),
+        garment(thigh, shin, fabric(pants), true),
         piece(shoe, i ? 0x311f20 : cream, 0, -0.009, -0.045, 0.174, 0.128, 0.309, 'shoe'),
         piece(shoe, i ? ink : 0xd4b483, 0, -0.066, -0.045, 0.176, 0.038, 0.315, 'sole'),
-        piece(arm, cloth, 0, -0.123, 0, 0.159, 0.372, 0.184, 'sleeve'),
-        piece(elbow, cloth, 0, -0.115, 0, 0.137, 0.293, 0.144, 'cuff'),
+        garment(arm, elbow, fabric(cloth), false),
         piece(elbow, cream, 0, -0.252, 0, 0.132, 0.041, 0.14),
       ];
       if (!i) parts.push(piece(arm, cream, 0, -0.153, 0, 0.164, 0.048, 0.19));
@@ -217,7 +223,22 @@ export function avatar(scene) {
       turn * 0.091,
     );
     head.rotation.x = -body.rotation.x * 0.67;
-    head.rotation.y = turn * 0.23;
+    const idle = calm.matches ? 0 : 1 - blend;
+    head.rotation.y = turn * 0.23 + 0.074 * idle * sin(time * 1.14);
+    head.rotation.z = idle * 0.028 * sin(time * 0.89);
+    locks.rotation.x = calm.matches ? 0 : 0.023 * blend * sin(phase * 2) + 0.036 * air;
+    const blink = calm.matches
+      ? 1
+      : T.MathUtils.smoothstep(Math.abs((time % 4.63) - 3.26), 0.012, 0.116);
+    eyes.forEach((eye, i) => {
+      eye.scale.y = 0.1 + 0.9 * blink;
+      eye.position.x = (i ? 1 : -1) * 0.077 + 0.004 * idle * sin(time * 1.14);
+    });
+    brows.forEach((b, i) => {
+      b.rotation.z = (i ? 1 : -1) * (-0.09 + 0.28 * run);
+      b.position.y = 0.112 + 0.008 * air;
+    });
+    mouth.scale.y = 0.011 + 0.014 * run + 0.009 * air;
     for (const l of limbs) {
       const p = (cycle + (l.s > 0 ? 0.5 : 0)) % 1,
         t = Math.max(0, (p - stance) / (1 - stance));

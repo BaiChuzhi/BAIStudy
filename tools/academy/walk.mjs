@@ -29,7 +29,7 @@ export function walk({
     up = new V(0, 1, 0);
   pos.set(0, 0.16, 18);
   ray.firstHitOnly = true;
-  let solid;
+  let solid, worldModel;
   function reset() {
     pos.set(0, 0.16, 18);
     velocity.setScalar(0);
@@ -199,6 +199,16 @@ export function walk({
     }
     return dist;
   }
+  const travelTo = (dest) =>
+    navigate(dest, {
+      pos: pos.clone().addScaledVector(up, -jump).toArray(),
+      angle: root.rotation.y,
+      formal,
+      first,
+      yaw,
+      pitch,
+      zoom,
+    });
   const book = interaction({
     getSolid: () => solid,
     host,
@@ -210,18 +220,20 @@ export function walk({
     labels,
     stops,
     reduce,
-    enter: (dest) =>
-      navigate(dest, {
-        pos: pos.toArray(),
-        angle: root.rotation.y,
-        formal,
-        first,
-        yaw,
-        pitch,
-        zoom,
-      }),
+    enter: travelTo,
+    canOpen: () => active && started && elapsed >= duration && !jump && !vy,
+    warp(id) {
+      const target = worldModel.getObjectByName(id === 'tree' ? 'SPAWN' : 'PORTAL_' + id).position;
+      reset();
+      pos.copy(target);
+      pos.y = solid.ground(pos.x, pos.z, pos.y) ?? pos.y;
+      yaw = id === 'tree' ? 0 : Math.atan2(-pos.x, -pos.z);
+      root.rotation.y = yaw;
+      boom = zoom;
+    },
   });
   function step(dt, model, near) {
+    worldModel = model;
     if (!active) return false;
     if (!started) {
       pos.copy(model.getObjectByName('SPAWN').position);
@@ -356,6 +368,7 @@ export function walk({
       host.dataset.collision = 'ready';
     },
     step,
+    travelTo,
     orbit,
     get active() {
       return active;

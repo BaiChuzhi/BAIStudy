@@ -1,6 +1,7 @@
 /* global window, document */
 import * as T from 'three';
 import portals from './portals.json';
+import { handbook } from './handbook.mjs';
 import { crest, paper, dust, sound } from './folio.mjs';
 import paths from './paths.json';
 import { spots, nearby, visible } from './spots.mjs';
@@ -145,6 +146,8 @@ export function interaction({
   stops,
   reduce,
   getSolid,
+  canOpen,
+  warp,
 }) {
   const audio = sound(opt.signal);
   const { book, paint, animate } = volume(root),
@@ -211,6 +214,29 @@ export function interaction({
     }
     for (; used < markers.length; used++) markers[used].hidden = true;
   }
+  const journal = handbook({
+    host,
+    tr,
+    labels,
+    stops,
+    title,
+    enter,
+    warp,
+    close: cancel,
+    signal: opt.signal,
+  });
+  const launch = document.createElement('button');
+  launch.type = 'button';
+  launch.dataset.handbook = '';
+  launch.textContent = tr('学园之书 · B', 'Journal · B');
+  host.append(launch);
+  function openJournal() {
+    if (sequence || !canOpen() || host.dataset.state !== 'ready') return;
+    if (host.hasAttribute('data-menu')) host.querySelector('[data-ui-toggle]').click();
+    paint(tr('今日委托', 'Daily quests'), tr('学园之书', 'Journal'), 'tree');
+    start(true);
+  }
+  launch.onclick = openJournal;
   function begin() {
     if (
       sequence ||
@@ -223,8 +249,12 @@ export function interaction({
     const nearest = nearby(anchors, root.position, getSolid())[0];
     if (nearest?.route !== choice || nearest.d >= 1.05) return;
     paint(title(choice), labels[stops.indexOf(area)], area);
+    start(false);
+  }
+  function start(portable) {
     if (!reduce) audio.play();
     sequence = {
+      portable,
       t: 0,
       start: camera.position.clone(),
       rot: camera.quaternion.clone(),
@@ -236,6 +266,7 @@ export function interaction({
   }
   function cancel() {
     if (!sequence) return;
+    journal.hide();
     sequence = null;
     audio.silence();
     book.visible = false;
@@ -246,6 +277,19 @@ export function interaction({
   window.addEventListener(
     'keydown',
     (e) => {
+      if (sequence?.portable && journal.key(e)) {
+        if (e.target === window) e.stopImmediatePropagation();
+        return;
+      }
+      if (e.code === 'KeyB' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+        if (!e.repeat) {
+          if (sequence?.portable) cancel();
+          else openJournal();
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (
         !sequence &&
         (!area || e.ctrlKey || e.metaKey || e.altKey || e.target?.tagName === 'SELECT')
@@ -268,7 +312,7 @@ export function interaction({
     const s = sequence;
     if (!s) return false;
     s.t += dt;
-    const t = reduce ? 2.39 : s.t;
+    const t = reduce ? 2.39 : s.portable ? Math.min(2.39, s.t) : s.t;
     const pan = ease(t, 0.08, 1.12),
       zoom = ease(t, 1.08, 2.16);
     host.dataset.book = t < 1.08 ? 'draw' : t < 2.16 ? 'open' : 'focus';
@@ -303,6 +347,13 @@ export function interaction({
     );
     camera.updateProjectionMatrix();
     host.style.setProperty('--paper', String(ease(t, 2.48, 2.85)));
+    if (s.portable) {
+      if (!s.done && t >= 2.16) {
+        s.done = true;
+        journal.open();
+      }
+      return true;
+    }
     if ((reduce ? s.t > 0.14 : t > 2.86) && !s.done) {
       s.done = true;
       const dest = choice;

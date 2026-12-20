@@ -1,6 +1,8 @@
 /* global window, document, devicePixelRatio, ResizeObserver, URL, fetch, AbortController, requestAnimationFrame, cancelAnimationFrame */
 import * as T from 'three';
 import { walk } from './walk.mjs';
+import { breeze } from './breeze.mjs';
+import { growth } from './growth.mjs';
 import { collision } from './solid.mjs';
 import portals from './portals.json';
 import { installSigns } from './signs.mjs';
@@ -106,6 +108,7 @@ window.openSkyAcademy = function (
     o?.traverse((m) => {
       if (m.isMesh) {
         if (m.isInstancedMesh) m.dispose();
+        if (m.isSkinnedMesh) m.skeleton.dispose();
         m.geometry.dispose();
         m.material.dispose();
       }
@@ -193,11 +196,11 @@ window.openSkyAcademy = function (
         side: T.BackSide,
         depthWrite: false,
         vertexShader: `varying vec3 ray; void main(){ ray=position; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.); }`,
-        fragmentShader: `varying vec3 ray;
+        fragmentShader: `varying vec3 ray; uniform float windTime;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){vec3 d=normalize(ray);vec3 horizon=vec3(.98,.89,.78);vec3 col=mix(horizon,vec3(.16,.49,.89),smoothstep(-.06,.55,d.y));
-      if(d.y<0.){vec2 p=(cameraPosition.xz+d.xz*(cameraPosition.y+64.)/max(.025,-d.y))*.017;float f=0.,w=.52;for(int i=0;i<6;i++){f+=w*noise(p);p=mat2(1.8,1.,-1.,1.8)*p+12.;w*=.5;}
+      if(d.y<0.){vec2 p=(cameraPosition.xz+d.xz*(cameraPosition.y+64.)/max(.025,-d.y))*.017-windTime*vec2(.016,.006);float f=0.,w=.52;for(int i=0;i<6;i++){f+=w*noise(p);p=mat2(1.8,1.,-1.,1.8)*p+12.;w*=.5;}
       vec3 mist=mix(vec3(.31,.56,.8),vec3(1.,.98,.94),smoothstep(.29,.68,f));col=mix(horizon,mist,smoothstep(0.,.35,-d.y));}
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
@@ -207,6 +210,8 @@ window.openSkyAcademy = function (
     sky.frustumCulled = false;
     sky.renderOrder = 100;
     scene.add(sky);
+    const weather = breeze(scene, sky, ac.signal);
+    const learning = growth(scene, host, tr, portalLabels, ac.signal, saved);
     installSigns(scene, portalLabels, zh, ac.signal);
     skyways(scene);
     function resize() {
@@ -227,7 +232,13 @@ window.openSkyAcademy = function (
       saved,
       labels,
       stops,
-      navigate: (dest, snapshot) => navigate(dest, { ...snapshot, quality: select.value }),
+      navigate: (dest, snapshot) =>
+        navigate(dest, {
+          ...snapshot,
+          quality: select.value,
+          treeLevel: Number(host.dataset.treeLevel),
+          learning: learning.snapshot(),
+        }),
       host,
       scene,
       camera,
@@ -237,6 +248,24 @@ window.openSkyAcademy = function (
       opt,
       tr,
     });
+    host.addEventListener(
+      'click',
+      (e) => {
+        const route = e.target.closest('[data-quest-route]')?.dataset.questRoute;
+        if (
+          !['study', 'focus'].includes(route) ||
+          host.dataset.book ||
+          host.dataset.state !== 'ready'
+        )
+          return;
+        if (!window.Luma.get(route)) {
+          window.UI.toast(tr('学习模块暂不可用', 'Module unavailable'));
+          return;
+        }
+        player.travelTo(route);
+      },
+      opt,
+    );
     function go(i) {
       if (!model || host.dataset.book) return;
       player.orbit();
@@ -312,6 +341,8 @@ window.openSkyAcademy = function (
           scene.remove(model);
           dispose(model);
         }
+        weather.plant(obj, quality === 'lite');
+        learning.bind(obj);
         model = obj;
         scene.add(obj);
         renderer.shadowMap.enabled = quality === 'academy';
@@ -358,9 +389,16 @@ window.openSkyAcademy = function (
           dirty = true;
         }
       }
+      if (model && host.dataset.state === 'ready' && weather.step(dt, camera, player.active))
+        dirty = true;
+      if (host.dataset.state === 'ready' && learning.tick(t, dt)) {
+        dirty = true;
+        if (select.value === 'academy') renderer.shadowMap.needsUpdate = true;
+      }
       if (dirty && model) {
         if (host.dataset.state === 'ready') {
-          const lite = select.value === 'lite';
+          // A selected island fills the orbit view even when its camera is far from the portal.
+          const lite = select.value === 'lite' && (player.active || current < 2);
           const k = stops.slice(2).find((key) => {
             const p = model.getObjectByName('PORTAL_' + key).position;
             return (

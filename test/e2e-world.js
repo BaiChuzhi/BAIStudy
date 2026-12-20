@@ -76,6 +76,61 @@ app.whenReady().then(async () => {
     await shot('academy-menu');
     await js(`document.querySelector('[data-ui-toggle]').click()`);
     await shot('walk-casual');
+    const tome = `document.querySelector('.academy-tome[open]')`;
+    const chapter = async (i) => {
+      await js(`${tome}.querySelector('[data-chapter="${i}"]').click()`);
+      assert.equal(await js(`+${tome}.dataset.page`), i);
+    };
+    const bookShot = async (n) => {
+      await js(
+        `Promise.all(${tome}.querySelector('.tome-body').getAnimations().map(a=>a.finished)).then(()=>true)`,
+      );
+      await shot(n);
+    };
+    await key('KeyB');
+    await key('KeyB', false);
+    assert.ok(await wait(`!!${tome}`));
+    await bookShot('tome-quests');
+    await js(
+      `document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight',bubbles:true,cancelable:true}))`,
+    );
+    assert.equal(await js(`document.activeElement.dataset.chapter`), '2');
+    await bookShot('tome-guide');
+    assert.equal(await js(`${tome}.querySelectorAll('.tome-line').length`), 6);
+    await chapter(3);
+    await bookShot('tome-record');
+    assert.ok(await js(`!!${tome}.querySelector('[data-tome-route="stats"]')`));
+    await chapter(4);
+    assert.equal(await js(`${tome}.querySelectorAll('[data-warp]').length`), 7);
+    assert.equal(await js(`${tome}.querySelectorAll('[data-tome-route]').length`), 30);
+    await bookShot('tome-travel');
+    await chapter(5);
+    await bookShot('tome-profile');
+    await js(`${tome}.querySelector('[data-tome-suit]').click()`);
+    assert.equal(await js(`${ds}.outfit`), 'suit');
+    await js(`${tome}.querySelector('[data-tome-suit]').click()`);
+    await chapter(6);
+    await js(
+      `(()=>{const d=${tome},n=d.querySelector('textarea');n.focus();n.value='WASD B · 复习笔记';n.dispatchEvent(new Event('input'));for(const code of ['KeyB','KeyV','KeyC','KeyW','ArrowLeft'])n.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));d.querySelector('form input').value='复习今日错题';d.querySelector('form').requestSubmit();d.querySelector('input[type=checkbox]').click();return true})()`,
+    );
+    assert.ok(
+      await wait(
+        `${tome}?.dataset.page==='6' && ${ds}.mode==='third' && ${ds}.outfit==='casual' && Store.data.goals[0].done && ${tome}.querySelector('[role=status]').textContent==='已保存'`,
+      ),
+    );
+    await bookShot('tome-notes');
+    await js(
+      `${tome}.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}))`,
+    );
+    assert.ok(await wait(`!${tome} && !${ds}.book`));
+    await js(`document.querySelector('[data-handbook]').click()`);
+    assert.ok(await wait(`!!${tome}`));
+    await chapter(4);
+    await js(`${tome}.querySelector('[data-warp="home"]').click()`);
+    assert.ok(await wait(`!${tome} && +${ds}.z===53`));
+    await key('KeyR');
+    await key('KeyR', false);
+    assert.ok(await wait(`+${ds}.z===18`));
     await key('KeyV');
     await key('KeyV', false);
     assert.ok(await wait(`+${ds}.eye>0 && +${ds}.eye<1`));
@@ -155,18 +210,28 @@ app.whenReady().then(async () => {
     await key('KeyR');
     await key('KeyR', false);
     assert.ok(await wait(`+${ds}.z===18`));
-    await key('KeyS');
-    await key('ShiftLeft');
-    assert.ok(await wait(`+${ds}.z>33`, 60000));
-    await key('KeyS', false);
-    await key('ShiftLeft', false);
+    // Drive held keys in the renderer; an unfocused test window may clear them on blur.
+    const crossBridge = async (target) => {
+      const end = await js(`new Promise((resolve, reject) => {
+        const el = document.querySelector('.sky-world'), until = performance.now()+60000;
+        const send = (type, repeat=false) => ['KeyS','ShiftLeft'].forEach(code=>window.dispatchEvent(new KeyboardEvent(type,{code,repeat})));
+        const step = () => {
+          if (!el.isConnected || performance.now()>until || +el.dataset.z>${target}) {
+            send('keyup');
+            if (el.isConnected && +el.dataset.z>${target}) resolve(+el.dataset.z);
+            else reject(Error('bridge ${target}: '+JSON.stringify(el.dataset)));
+            return;
+          }
+          send('keydown',true);requestAnimationFrame(step);
+        };
+        send('keydown');requestAnimationFrame(step);
+      })`);
+      assert.ok(end > target);
+    };
+    await crossBridge(33);
     assert.ok(await wait(`+${ds}.speed===0 && +${ds}.altitude<0`));
     await shot('walk-bridge');
-    await key('KeyS');
-    await key('ShiftLeft');
-    assert.ok(await wait(`+${ds}.z>51`, 60000));
-    await key('KeyS', false);
-    await key('ShiftLeft', false);
+    await crossBridge(51);
     assert.ok(await wait(`+${ds}.speed===0`));
     await key('KeyE');
     await key('KeyE', false);
@@ -285,8 +350,33 @@ app.whenReady().then(async () => {
       assert.ok(bookStates.includes('open'), '记录到翻页阶段: ' + bookStates.join(','));
       assert.ok(bookStates.includes('focus'), '记录到书页聚焦阶段: ' + bookStates.join(','));
     }
+    const oldScore = await js(`Number(Store.today().reviewed)+Number(Store.today().focusMin)`);
+    await js(
+      `Store.recordReview(12);Store.logFocus(15,'academy e2e',true);Promise.resolve(Store.save(true)).then(()=>true)`,
+    );
     await js(`document.querySelector('[data-return-world]').click()`);
     assert.ok(await wait(ready));
+    assert.equal(await js(`+${ds}.growth`), oldScore + 27);
+    assert.ok(
+      await js(
+        `['garden','court'].every(id=>document.querySelector('[data-island="'+id+'"]').dataset.lit==='true')`,
+      ),
+    );
+    assert.equal(await js(`+${ds}.treeLevel`), 2);
+    assert.equal(await js(`+${ds}.earned`), 27);
+    assert.ok(
+      await js(
+        `['garden','court'].every(id=>document.querySelector('[data-island="'+id+'"]').dataset.rank==='2')`,
+      ),
+    );
+    assert.ok(await js(`+${ds}.buildingParts>0`));
+    await js(
+      `Promise.all(document.querySelector('.sky-receipt')?.getAnimations().map(a=>a.finished)??[]).then(()=>true)`,
+    );
+    await shot('academy-receipt');
+    await js(`document.querySelector('[data-ui-toggle]').click()`);
+    await shot('academy-growth');
+    await js(`document.querySelector('[data-ui-toggle]').click()`);
     assert.ok(await wait(`${ds}.mode==='third'&&${ds}.outfit==='suit'&&${ds}.z==='${before}'`));
     await key('KeyS', false);
     await key('ShiftLeft', false);
@@ -329,6 +419,14 @@ app.whenReady().then(async () => {
     await settings('world');
     await restart();
     assert.ok(await wait(ready));
+    assert.equal(await js(`+${ds}.growth`), oldScore + 27);
+    assert.ok(await js(`!${ds}.earned && !document.querySelector('.sky-receipt')`));
+    assert.ok(
+      await js(
+        `Store.data.notes[Store.dayKey()]==='WASD B · 复习笔记' && Store.data.goals[0].text==='复习今日错题' && Store.data.goals[0].done`,
+      ),
+    );
+    await shot('academy-grown-tree');
     assert.ok(
       await wait(
         `${ds}.mode==='first'&&+${ds}.eye===1&&document.querySelector('.sky-world select').value==='lite'`,
@@ -339,6 +437,55 @@ app.whenReady().then(async () => {
     );
     assert.ok(
       await wait(`!!document.querySelector('.hero__title')&&!document.querySelector('.sky-world')`),
+    );
+    await js(`document.querySelector('#academy-entry').click()`);
+    assert.ok(await wait(ready));
+    assert.equal(await js(`${ds}.dailyDone+':'+${ds}.flowers`), '2:2');
+    await key('KeyB');
+    await key('KeyB', false);
+    assert.ok(await wait(`!!${tome}`));
+    await js(`${tome}.querySelector('[data-tome-route="study"]').click()`);
+    assert.ok(
+      await wait(
+        `!!document.querySelector('#nav [data-route="study"].is-active') && !!document.querySelector('[data-return-world]')`,
+      ),
+    );
+    await js(
+      `Store.recordReview(73);Store.logFocus(300,'weekly test',true);Store.data.settings.weeklyGoalMin=150;document.querySelector('[data-return-world]').click()`,
+    );
+    assert.ok(await wait(ready));
+    assert.equal(
+      await js(`${ds}.treeLevel+':'+${ds}.weekLit+':'+${ds}.flowers+':'+${ds}.fruits`),
+      '5:true:2:26',
+    );
+    assert.ok(await js(`document.querySelector('.sky-rise').textContent.includes('LV. 5')`));
+    await js(`document.querySelector('[data-stop="1"]').click()`);
+    assert.ok(await wait(`document.querySelector('.sky-rise').hidden`));
+    await shot('academy-bloom');
+    assert.equal(await js(`+${ds}.earned`), 373);
+    assert.equal(await js(`document.querySelector('[data-island="court"]').dataset.rank`), '5');
+    await js(`document.querySelector('[data-stop="4"]').click()`);
+    // The selected island must load its building even in Lite orbit mode.
+    assert.ok(await wait(`${ds}.detail==='court'`));
+    assert.ok(
+      await wait(
+        `${ds}.mode==='orbit' && document.querySelector('[data-stop="4"]').getAttribute('aria-pressed')==='true' && +${ds}.buildingParts===61`,
+      ),
+    );
+    await shot('academy-court-upgrade');
+    await js(`document.querySelector('[data-resume]').click()`);
+    assert.ok(
+      await wait(
+        `${ds}.mode==='first'&&+${ds}.eye===1&&document.querySelector('.sky-world select').value==='lite'`,
+      ),
+    );
+    await js(
+      `document.querySelector('.sky-world canvas').dispatchEvent(new Event('webglcontextlost'))`,
+    );
+    assert.ok(
+      await wait(
+        `!!document.querySelector('#nav [data-route="study"].is-active')&&!document.querySelector('.sky-world')`,
+      ),
     );
     console.log('world preferences reload and context loss OK');
     console.log('world OK');
