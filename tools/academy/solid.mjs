@@ -68,6 +68,7 @@ export async function collision(bytes, roadBytes) {
       },
     });
   }
+  let furniture;
   function move(from, delta, lift) {
     const p = from.clone(),
       steps = Math.max(1, Math.ceil(delta.length() / 0.075)),
@@ -79,7 +80,7 @@ export async function collision(bytes, roadBytes) {
         q.z += dz;
         const y = supported(q.x, q.z, p.y);
         normal.setScalar(0);
-        if (y === null) return false;
+        if (y === null || (q.z > 56 && q.z < 61 && furniture?.(q.x, q.z))) return false;
         q.y = y;
         if (wall(q, lift)) return false;
         p.copy(q);
@@ -102,6 +103,9 @@ export async function collision(bytes, roadBytes) {
   }
   return {
     ground,
+    setFurniture(fn) {
+      furniture = fn;
+    },
     move,
     clearance,
     dispose() {

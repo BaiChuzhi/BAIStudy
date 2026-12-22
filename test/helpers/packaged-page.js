@@ -247,6 +247,17 @@ async function exercisePage(report, root, timeout) {
         read(`document.querySelector('.sky-world')?.dataset.state==='ready'`),
       );
       await click('[data-ui-toggle]');
+      await wait('八向星盘可见', () =>
+        read(
+          `document.querySelector('.sky-world nav')?.offsetWidth>0 && document.querySelectorAll('.sky-world [data-stop]').length===8`,
+        ),
+      );
+      await click('.astrolabe-bar [data-leaf="2"]');
+      await wait('行旅设置展开', () =>
+        read(
+          `document.querySelector('[data-leave]')?.offsetWidth>0 && !document.querySelector('.sky-head').getAnimations().some(a=>a.playState==='running')`,
+        ),
+      );
       await click('[data-leave]');
     }
     await wait('首页显示引导中输入的名字', () =>

@@ -31,7 +31,9 @@ export function receipt(host, tr, labels, result, signal, tiers) {
           `<div><span>${labels[id]}</span><b>+${delta} ${units[id]}</b></div>${to > from ? `<p>Lv.${from} → Lv.${to} · ${tiers[to]}</p>` : ''}`,
       )
       .join('') +
-    (flowers ? `<footer>${tr(`新开 ${flowers} 朵花`, `${flowers} new blooms`)}</footer>` : '');
+    (flowers
+      ? `<footer>${tr(`新开 ${flowers} 朵花 · 学园币 +${flowers * 10}`, `${flowers} new blooms · +${flowers * 10} coins`)}</footer>`
+      : '');
   host.append(card);
   host.dataset.earned = xp;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');

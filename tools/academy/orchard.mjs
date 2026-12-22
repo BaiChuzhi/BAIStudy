@@ -146,7 +146,13 @@ export function orchard(scene, host, tr, signal) {
       add(petals, x, y, z, 0.095, 0.095, 0.107, 0, 0xffac20);
     }
     if (end >= 3 && trunk) anchors = trunk.userData.fruitAnchors ??= branches();
-    const fruits = trunk ? Math.min(anchors.length, [0, 0, 0, 6, 14, 26, 48][end]) : 0;
+    const capacity = trunk ? Math.min(anchors.length, [0, 0, 0, 6, 14, 26, 48][end]) : 0;
+    const total = Math.max(0, Math.floor(p.score / 10) - 4),
+      remaining = Math.max(
+        0,
+        total - (Number.isSafeInteger(p.picked) && p.picked > 0 ? p.picked : 0),
+      );
+    const fruits = total ? Math.ceil((Math.min(capacity, total) * remaining) / total) : 0;
     fruit.count = fruits;
     for (let i = 0; i < fruits; i++) fruit.setColorAt(i, new T.Color(i % 3 ? 0xff9a22 : 0xef5127));
     if (fruits) hang();

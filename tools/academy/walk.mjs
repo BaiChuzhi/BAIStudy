@@ -22,15 +22,29 @@ export function walk({
   stops,
   navigate,
 }) {
-  const { root, suit, pose, read, stanceRoot } = avatar(scene),
+  const { root, suit, pose, read, stanceRoot, lounge } = avatar(scene),
     pos = root.position,
     velocity = new V(),
     ray = new T.Raycaster(),
     up = new V(0, 1, 0);
   pos.set(0, 0.16, 18);
   ray.firstHitOnly = true;
-  let solid, worldModel;
+  let solid,
+    worldModel,
+    seat = null;
+  function stand() {
+    if (!seat) return;
+    seat = null;
+    lounge(null);
+    pos.set(3.32, -6.54, 59.95);
+    yaw = root.rotation.y = 0;
+    pitch = 0.23;
+    keys.clear();
+    delete host.dataset.posture;
+    sync();
+  }
   function reset() {
+    stand();
     pos.set(0, 0.16, 18);
     velocity.setScalar(0);
     vy = jump = air = yaw = root.rotation.y = 0;
@@ -111,6 +125,7 @@ export function walk({
     sync();
   }
   function orbit() {
+    stand();
     book.update(null, false);
     active = false;
     elapsed = duration;
@@ -138,6 +153,13 @@ export function walk({
         e.target?.tagName === 'SELECT'
       )
         return;
+      if (seat) {
+        if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Escape', 'Space', 'KeyR'].includes(e.code)) {
+          e.preventDefault();
+          stand();
+        }
+        return;
+      }
       if (e.code === 'KeyR') reset();
       else if (e.code === 'KeyV') pov.click();
       else if (e.code === 'KeyC') outfit.click();
@@ -199,8 +221,9 @@ export function walk({
     }
     return dist;
   }
-  const travelTo = (dest) =>
+  const travelTo = (dest, params, chapter) =>
     navigate(dest, {
+      ...(chapter ? { chapter, params } : {}),
       pos: pos.clone().addScaledVector(up, -jump).toArray(),
       angle: root.rotation.y,
       formal,
@@ -221,7 +244,7 @@ export function walk({
     stops,
     reduce,
     enter: travelTo,
-    canOpen: () => active && started && elapsed >= duration && !jump && !vy,
+    canOpen: () => !seat && active && started && elapsed >= duration && !jump && !vy,
     warp(id) {
       const target = worldModel.getObjectByName(id === 'tree' ? 'SPAWN' : 'PORTAL_' + id).position;
       reset();
@@ -254,6 +277,23 @@ export function walk({
         blend = Number(first);
         resume();
       }
+    }
+    if (seat) {
+      keys.clear();
+      pose(dt, 0, 0, 0, 0, 1, 0);
+      lounge(seat);
+      const lying = seat === 'bed';
+      camera.position
+        .copy(pos)
+        .add(new V(pos.x > 3 ? -2.12 : 2.12, lying ? 2.75 : 1.68, lying ? -1.17 : 2.36));
+      controls.target.copy(pos).add(new V(0, lying ? 0.74 : 0.9, 0));
+      camera.lookAt(controls.target);
+      camera.fov = 49;
+      camera.updateProjectionMatrix();
+      host.dataset.speed = '0';
+      host.dataset.x = pos.x.toFixed(2);
+      host.dataset.z = pos.z.toFixed(2);
+      return true;
     }
     if (book.busy) {
       keys.clear();
@@ -370,6 +410,41 @@ export function walk({
     step,
     travelTo,
     orbit,
+    stand,
+    recline(kind, point) {
+      if (book.busy || !active || !started) return;
+      reset();
+      book.update(null, false);
+      opt.audio.play(kind);
+      seat = kind;
+      pos.copy(point);
+      root.rotation.y = kind === 'bed' ? 0 : Math.PI;
+      host.dataset.posture = kind;
+    },
+    visit(id) {
+      if (!active || !started || book.busy) return;
+      opt.audio.play('warp', 0.65);
+      reset();
+      if (id === 'room') {
+        pos.set(3.32, -6.54, 61.3);
+        pitch = first ? 0.36 : 0.26;
+      } else if (id === 'home') {
+        pos.set(0, -6.54, 59.45);
+        pos.y = solid.ground(pos.x, pos.z, pos.y) ?? pos.y;
+        yaw = root.rotation.y = Math.atan2(1.95, -1.2);
+        pitch = first ? 0.5 : 0.3;
+      } else pos.set(0, 0.16, 12);
+      boom = zoom;
+    },
+    get position() {
+      if (seat) return new V(3.45, -6.54, 60.4);
+      const ground = pos.clone();
+      ground.y -= jump;
+      return ground;
+    },
+    get heading() {
+      return yaw;
+    },
     get active() {
       return active;
     },

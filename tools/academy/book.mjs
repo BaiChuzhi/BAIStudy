@@ -2,7 +2,7 @@
 import * as T from 'three';
 import portals from './portals.json';
 import { handbook } from './handbook.mjs';
-import { crest, paper, dust, sound } from './folio.mjs';
+import { crest, paper, dust } from './folio.mjs';
 import paths from './paths.json';
 import { spots, nearby, visible } from './spots.mjs';
 const V = T.Vector3,
@@ -149,7 +149,7 @@ export function interaction({
   canOpen,
   warp,
 }) {
-  const audio = sound(opt.signal);
+  const audio = opt.audio;
   const { book, paint, animate } = volume(root),
     panel = document.createElement('aside');
   panel.className = 'sky-action';
@@ -193,6 +193,28 @@ export function interaction({
       draw();
     }
     camera.updateMatrixWorld();
+    if (best) {
+      const w = host.clientWidth,
+        h = host.clientHeight;
+      const p = best.point.clone();
+      p.y += host.dataset.mode === 'first' ? 1.63 : 2.05;
+      const view = p.applyMatrix4(camera.matrixWorldInverse);
+      const back = view.z >= -0.045;
+      const screen = view.clone().applyMatrix4(camera.projectionMatrix);
+      const pad = Math.min(w / 2, panel.offsetWidth / 2 + 15);
+      const x = back
+        ? view.x < 0
+          ? pad
+          : w - pad
+        : T.MathUtils.clamp(((1 + screen.x) * w) / 2, pad, w - pad);
+      const y = back
+        ? h * 0.49
+        : T.MathUtils.clamp(((1 - screen.y) * h) / 2, Math.min(127, h * 0.33), h - 107);
+      panel.style.left = x + 'px';
+      panel.style.top = y + 'px';
+      panel.dataset.edge =
+        back || Math.abs(screen.x) > 1 - (2 * pad) / w ? (x < w / 2 ? 'left' : 'right') : '';
+    }
     let used = 0;
     const shown = [];
     for (const a of candidates) {
@@ -252,7 +274,7 @@ export function interaction({
     start(false);
   }
   function start(portable) {
-    if (!reduce) audio.play();
+    if (!reduce) audio.play('book');
     sequence = {
       portable,
       t: 0,
@@ -268,7 +290,8 @@ export function interaction({
     if (!sequence) return;
     journal.hide();
     sequence = null;
-    audio.silence();
+    audio.stop('book');
+    if (!reduce) audio.play('close');
     book.visible = false;
     delete host.dataset.book;
     host.style.removeProperty('--paper');

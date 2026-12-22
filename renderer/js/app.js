@@ -470,6 +470,7 @@
   }
 
   const App = {
+    currentRoute: () => state.route,
     /**
      * The shell's file helpers — locating a file in the file manager.
      * Shared with the settings page, which shows the same paths.

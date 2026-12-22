@@ -306,5 +306,28 @@ export function avatar(scene) {
     for (const m of mats.values()) m.opacity = visibility;
     shadow.material.opacity = 0.31 * visibility;
   }
-  return { root, suit, pose, read, stanceRoot };
+  function lounge(kind) {
+    shadow.visible = !kind;
+    stanceRoot.rotation.x = 0;
+    hips.rotation.x = 0;
+    casual.children.forEach((o) => {
+      if (o.position.z > 0.15) o.visible = !kind;
+    });
+    if (!kind) return;
+    const lying = kind === 'bed';
+    stanceRoot.position.y = 0;
+    hips.position.set(0, lying ? 0.82 : 0.63, 0);
+    hips.rotation.set(lying ? PI / 2 : 0, 0, 0);
+    body.rotation.set(0, 0, 0);
+    head.rotation.set(lying ? -0.1 : 0, 0, 0);
+    if(lying)eyes.forEach(eye=>eye.scale.y=.09);
+    for (const l of limbs) {
+      l.thigh.rotation.x = lying ? 0 : PI / 2;
+      l.shin.rotation.x = lying ? 0 : -PI / 2;
+      l.shoe.rotation.x = 0;
+      l.arm.rotation.set(lying ? 0.1 : 0.24, 0, l.s * 0.12);
+      l.elbow.rotation.set(lying ? 0.15 : 1.15, 0, 0);
+    }
+  }
+  return { root, suit, pose, read, stanceRoot, lounge };
 }

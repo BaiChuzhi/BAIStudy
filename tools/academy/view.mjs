@@ -1,6 +1,9 @@
 /* global window, document, devicePixelRatio, ResizeObserver, URL, fetch, AbortController, requestAnimationFrame, cancelAnimationFrame */
 import * as T from 'three';
 import { walk } from './walk.mjs';
+import { compass } from './compass.mjs';
+import { academyAudio } from './audio.mjs';
+import { life } from './life.mjs';
 import { breeze } from './breeze.mjs';
 import { growth } from './growth.mjs';
 import { collision } from './solid.mjs';
@@ -27,24 +30,30 @@ window.openSkyAcademy = function (
     Object.keys(portals).map((k) => [k, labels[stops.indexOf(k)] || k]),
   );
   host.innerHTML = `<div class="sky-head"><strong>BAIStudy / ${tr('浮空学园', 'Sky Academy')}</strong><button data-ui-toggle aria-expanded="false">${tr('菜单', 'Menu')}</button><div class="sky-controls" hidden><select aria-label="${tr('画质', 'Quality')}"><option value="academy">${tr('标准', 'Standard')}</option><option value="lite">${tr('轻量', 'Lite')}</option></select></div><button data-leave>${tr('返回经典大厅', 'Classic lobby')} Esc</button></div><nav>${labels.map((l, i) => `<button data-stop="${i}">${l}</button>`).join('')}</nav><output role="status"></output><small>${tr('左键旋转 · 右键平移 · 滚轮缩放 · WASD 移动 · Q/E 升降', 'Drag to orbit · Right drag to pan · Scroll to zoom · WASD move · Q/E down/up')}</small>`;
+  if (saved?.chapter) host.dataset.resumeChapter = saved.chapter;
+  host.querySelector('nav').setAttribute('aria-label', tr('岛屿航拍', 'Island views'));
+  const icons = [
+    'M3 10L12 3L21 10L12 17Z M3 14L12 21L21 14',
+    'M12 22V10M6 21H18M5 15L2 11L6 6L12 2L18 6L22 11L19 15Z',
+    'M12 20Q8 16 2 17V4Q8 3 12 7Q16 3 22 4V17Q16 16 12 20V7',
+    'M12 21V11Q10 3 2 4Q2 14 12 14Q22 13 22 4Q14 3 12 11',
+    'M2 9Q9 8 12 3Q15 8 22 9ZM6 10V18M18 10V18M3 19H21M9 14H15',
+    'M2 11L12 3L22 11M5 9V21H19V9M10 21V14H14V21',
+    'M4 3L20 19M20 3L4 19M5 13L11 19M13 19L19 13',
+    'M8 3H16M10 4V10L3 20H21L14 10V4M7 15H17',
+  ];
+  host.querySelectorAll('[data-stop]').forEach((b, i) => {
+    b.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[i]}"/></svg><span>${labels[i]}</span>`;
+  });
   const status = host.querySelector('output'),
     select = host.querySelector('select'),
-    uiToggle = host.querySelector('[data-ui-toggle]'),
     uiControls = host.querySelector('.sky-controls');
-  const setMenu = (open) => {
-    uiControls.hidden = !open;
-    host.toggleAttribute('data-menu', open);
-    uiToggle.setAttribute('aria-expanded', String(open));
-    uiToggle.textContent = open ? tr('收起', 'Close') : tr('学园菜单', 'Menu');
-  };
-  setMenu(false);
-  uiToggle.onclick = () => setMenu(uiControls.hidden);
-  host.querySelector('nav').onclick = () => setMenu(false);
-  host.addEventListener('pointerdown', (e) => {
-    if (e.target.tagName === 'CANVAS') setMenu(false);
-  });
+  const qualityRow = document.createElement('label');
+  qualityRow.textContent = tr('画质', 'Quality');
+  select.replaceWith(qualityRow);
+  qualityRow.append(select);
   const ac = new AbortController(),
-    opt = { signal: ac.signal };
+    opt = { signal: ac.signal, audio: academyAudio(host, tr, ac.signal) };
   let renderer,
     controls,
     frame,
@@ -56,6 +65,7 @@ window.openSkyAcademy = function (
     t0 = 0,
     dirty = true;
   const keys = new Set(),
+    setMenu = compass(host, tr, ac.signal, keys),
     scene = new T.Scene(),
     camera = new T.PerspectiveCamera(51, 1, 0.04, 900);
   let nearRequest,
@@ -140,7 +150,7 @@ window.openSkyAcademy = function (
   window.addEventListener(
     'keydown',
     (e) => {
-      if (host.dataset.book) return;
+      if (host.dataset.book || host.dataset.posture) return;
       if (e.key === 'Escape' && !uiControls.hidden) {
         e.preventDefault();
         setMenu(false);
@@ -196,12 +206,16 @@ window.openSkyAcademy = function (
         side: T.BackSide,
         depthWrite: false,
         vertexShader: `varying vec3 ray; void main(){ ray=position; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.); }`,
-        fragmentShader: `varying vec3 ray; uniform float windTime;
+        fragmentShader: `varying vec3 ray; uniform float windTime,night,mist;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){vec3 d=normalize(ray);vec3 horizon=vec3(.98,.89,.78);vec3 col=mix(horizon,vec3(.16,.49,.89),smoothstep(-.06,.55,d.y));
       if(d.y<0.){vec2 p=(cameraPosition.xz+d.xz*(cameraPosition.y+64.)/max(.025,-d.y))*.017-windTime*vec2(.016,.006);float f=0.,w=.52;for(int i=0;i<6;i++){f+=w*noise(p);p=mat2(1.8,1.,-1.,1.8)*p+12.;w*=.5;}
       vec3 mist=mix(vec3(.31,.56,.8),vec3(1.,.98,.94),smoothstep(.29,.68,f));col=mix(horizon,mist,smoothstep(0.,.35,-d.y));}
+      col=mix(col,vec3(1.,.39,.17),4.*night*(1.-night)*.53*(1.-smoothstep(.0,.65,abs(d.y))));
+      col=mix(col,col*vec3(.052,.081,.20),night*night);
+      if(night>.8&&d.y>.03){vec2 q=d.xz/(d.y+.4)*165.;col+=vec3(.94,.9,.72)*(1.-smoothstep(.025,.14,length(fract(q)-.5)))*step(.985,hash(floor(q)));}
+      col=mix(col,vec3(.41,.51,.56)*(1.-night*.8),mist*.64);
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
       }`,
@@ -266,6 +280,7 @@ window.openSkyAcademy = function (
       },
       opt,
     );
+    const updateLife = life({ host, scene, sky, sun, player, tr, opt });
     function go(i) {
       if (!model || host.dataset.book) return;
       player.orbit();
@@ -389,6 +404,7 @@ window.openSkyAcademy = function (
           dirty = true;
         }
       }
+      if (model && host.dataset.state === 'ready') updateLife(dt, solid);
       if (model && host.dataset.state === 'ready' && weather.step(dt, camera, player.active))
         dirty = true;
       if (host.dataset.state === 'ready' && learning.tick(t, dt)) {
@@ -413,12 +429,14 @@ window.openSkyAcademy = function (
           nearKey &&
           player.active &&
           controls.target.distanceTo(model.getObjectByName('PORTAL_' + nearKey).position) < 16;
+        host.toggleAttribute('data-indoor', Boolean(inside));
         bounce.intensity = T.MathUtils.damp(bounce.intensity, inside ? 10 : 0, 6, dt);
         bounce.position.copy(controls.target).lerp(camera.position, 0.43);
         bounce.position.y += 1.6;
         renderer.render(scene, camera);
         dirty = false;
       }
+      if (host.dataset.state === 'ready') opt.audio.tick(dt, player);
     }
     select.onchange = load;
     load();

@@ -162,6 +162,43 @@
 
   const pct = (a, b) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
 
+  // One source for the Home view and the academy journal, including exact card IDs.
+  function dailyPlan() {
+    const S = window.Store,
+      at = Date.now();
+    const dueByDeck = S.data.decks
+      .map((deck) => ({ deck, cardIds: S.dueCards(deck, at).map((card) => card.id) }))
+      .filter((group) => group.cardIds.length);
+    return {
+      dueByDeck,
+      due: dueByDeck.reduce((n, g) => n + g.cardIds.length, 0),
+      newCardIds: newWordIds(S.data.decks),
+    };
+  }
+  const daily = {
+    plan: dailyPlan,
+    weeklyProgress,
+    goalText,
+    review: (groups) =>
+      groups.length
+        ? {
+            mode: 'review',
+            dueSelection: groups.map(({ deck, cardIds }) => ({ deckId: deck.id, cardIds })),
+          }
+        : undefined,
+    micro: (newCardIds) => ({ newCardIds, deckId: 'all' }),
+    note(day, text) {
+      window.Store.data.notes[day] = text;
+      window.Store.touch();
+    },
+    add(text) {
+      const S = window.Store;
+      S.data.goals.unshift({ id: S.uid(), text: text.trim(), done: false });
+    },
+    check(goal, done) {
+      goal.done = done;
+    },
+  };
   const view = {
     render(el) {
       const S = window.Store;
@@ -170,12 +207,7 @@
       const data = S.data;
       const name = data.profile.name || t('home.anonymous');
       const today = S.today();
-      const at = Date.now();
-      const dueByDeck = data.decks
-        .map((deck) => ({ deck, cardIds: S.dueCards(deck, at).map((card) => card.id) }))
-        .filter(({ cardIds }) => cardIds.length);
-      const due = dueByDeck.reduce((sum, group) => sum + group.cardIds.length, 0);
-      const newCardIds = newWordIds(data.decks);
+      const { dueByDeck, due, newCardIds } = dailyPlan();
       const streak = data.streak.count || 0;
       const todayKey = S.dayKey();
       const note = data.notes[todayKey] || '';
@@ -496,16 +528,13 @@
 
       const goReview = (groups) => {
         if (!groups.length) return;
-        window.App.go('study', {
-          mode: 'review',
-          dueSelection: groups.map(({ deck, cardIds }) => ({ deckId: deck.id, cardIds })),
-        });
+        window.App.go('study', daily.review(groups));
       };
       el.querySelectorAll('[data-act="continue"]').forEach((b) =>
         b.addEventListener('click', () => goReview(dueByDeck)),
       );
       el.querySelector('[data-act="new-words"]').addEventListener('click', () => {
-        if (newCardIds.length) window.App.go('micro', { newCardIds, deckId: 'all' });
+        if (newCardIds.length) window.App.go('micro', daily.micro(newCardIds));
       });
       el.querySelector('[data-act="focus"]').addEventListener('click', () =>
         window.App.go('focus', { start: true }),
@@ -573,8 +602,7 @@
       ta.addEventListener('input', () => {
         // The text enters the save at once; only the disk write waits. A
         // re-render (adding a goal, switching language) therefore keeps it.
-        window.Store.data.notes[todayKey] = ta.value;
-        window.Store.touch();
+        daily.note(todayKey, ta.value);
         unwritten = true;
         state.classList.remove('is-failed');
         state.textContent = '…';
@@ -619,7 +647,7 @@
         b.addEventListener('click', () => {
           const g = window.Store.data.goals.find((x) => x.id === b.dataset.goal);
           if (g) {
-            g.done = !g.done;
+            daily.check(g, !g.done);
             window.Store.save();
             window.App.render();
           }
@@ -639,11 +667,7 @@
       const gi = el.querySelector('#goal-input');
       gi.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || !gi.value.trim()) return;
-        window.Store.data.goals.push({
-          id: window.Store.uid(),
-          text: gi.value.trim(),
-          done: false,
-        });
+        daily.add(gi.value);
         gi.value = '';
         window.Store.save();
         window.UI.toast(window.t('toast.goalAdded'));
@@ -655,6 +679,7 @@
   /* ------------------------------ manifest ------------------------------- */
   window.Luma.define({
     id: 'home',
+    daily,
     group: 'today',
     surface: 'nav',
     icon: 'home',

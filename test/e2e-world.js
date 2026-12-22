@@ -73,9 +73,81 @@ app.whenReady().then(async () => {
     assert.ok(await js(`document.querySelector('.sky-world nav').offsetWidth===0`));
     await js(`document.querySelector('[data-ui-toggle]').click()`);
     assert.ok(await js(`document.querySelector('.sky-world nav').offsetWidth>0`));
-    await shot('academy-menu');
+    const atlasShot = async (name) => {
+      await js(
+        `Promise.all(document.querySelector('.sky-world').getAnimations({subtree:true}).filter(a=>a.animationName==='atlas-enter').map(a=>a.finished)).then(()=>true)`,
+      );
+      await shot(name);
+    };
+    await key('ArrowRight');
+    await key('ArrowRight', false);
+    assert.equal(await js(`document.querySelector('[data-aim]').dataset.stop`), '1');
+    await atlasShot('academy-menu');
+    await key('KeyE');
+    await key('KeyE', false);
+    assert.equal(await js(`${ds}.leaf`), '2');
+    const audioButton = `document.querySelector('[data-academy-audio]')`;
+    await js(`${audioButton}.click()`);
+    assert.equal(await js(`${ds}.audio`), 'muted');
+    assert.equal(
+      await js(
+        `(()=>{window.dispatchEvent(new Event('focus'));${audioButton}.click();return ${ds}.audio})()`,
+      ),
+      'enabled',
+    );
+    await js(`window.dispatchEvent(new Event('blur'))`);
+    assert.equal(await js(`${ds}.audio`), 'muted');
+    await js(`window.dispatchEvent(new Event('focus'))`);
+    assert.equal(await js(`${ds}.audio`), 'enabled');
+    await atlasShot('academy-options');
+    await key('Escape');
+    await key('Escape', false);
+    await key('KeyM');
+    await key('KeyM', false);
+    assert.equal(await js(`${ds}.leaf`), '1');
+    const originalSize = win.getContentSize();
+    const minimum = win.getMinimumSize();
+    win.setMinimumSize(380, 340);
+    win.setContentSize(600, 490);
+    await atlasShot('academy-compact');
+    assert.ok(
+      await js(
+        `Array.from(document.querySelectorAll('[data-stop]')).every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})`,
+      ),
+    );
+    win.setContentSize(...originalSize);
+    win.setMinimumSize(...minimum);
     await js(`document.querySelector('[data-ui-toggle]').click()`);
     await shot('walk-casual');
+    const life = async (id) => {
+      const selector = `document.querySelector('[data-life="${id}"]')`;
+      assert.ok(await wait(`${selector} && !${selector}.disabled`));
+      await js(`${selector}.click()`);
+    };
+    await key('KeyP');
+    await key('KeyP', false);
+    assert.ok(
+      await wait(`${ds}.catMode==='free' && ['sleep','groom','watch','roam'].includes(${ds}.cat)`),
+    );
+    assert.ok(await js(`document.querySelector('[data-life="pet"]').disabled`));
+    await shot('cat-free');
+    await life('follow');
+    assert.ok(await wait(`${ds}.cat==='away'`));
+    await life('follow');
+    assert.ok(await wait(`${ds}.cat!=='away'`));
+    await life('pet');
+    await shot('life-cat');
+    await life('night');
+    assert.ok(await wait(`${ds}.daylight==='night'`));
+    await life('rain');
+    assert.ok(await wait(`${ds}.weather==='rain'`));
+    await js(`window.dispatchEvent(new Event('focus'))`);
+    assert.ok(await wait(`${ds}.ambience==='rain'`, 15000, '雨天切换环境音', `({...${ds}})`));
+    assert.ok(await wait(`+${ds}.samples===27`, 20000, '27 local sounds', `({...${ds}})`));
+    await shot('life-rain');
+    await life('day');
+    await life('clear');
+    await life('close');
     const tome = `document.querySelector('.academy-tome[open]')`;
     const chapter = async (i) => {
       await js(`${tome}.querySelector('[data-chapter="${i}"]').click()`);
@@ -102,7 +174,17 @@ app.whenReady().then(async () => {
     assert.ok(await js(`!!${tome}.querySelector('[data-tome-route="stats"]')`));
     await chapter(4);
     assert.equal(await js(`${tome}.querySelectorAll('[data-warp]').length`), 7);
-    assert.equal(await js(`${tome}.querySelectorAll('[data-tome-route]').length`), 30);
+    assert.equal(
+      await js(
+        `${tome}.querySelectorAll('.tome-routes:has([data-warp]) [data-tome-route]').length`,
+      ),
+      30,
+    );
+    assert.ok(
+      await js(
+        `Luma.list({surface:'nav'}).filter(m=>m.status==='live').every(m=>${tome}.querySelector('[data-tome-route="'+m.id+'"]'))`,
+      ),
+    );
     await bookShot('tome-travel');
     await chapter(5);
     await bookShot('tome-profile');
@@ -119,6 +201,25 @@ app.whenReady().then(async () => {
       ),
     );
     await bookShot('tome-notes');
+    await js(`${tome}.querySelector('[data-tome-route="home"]').click()`);
+    assert.ok(
+      await wait(
+        `document.querySelector('#journal')?.value==='WASD B · 复习笔记' && document.querySelector('.goal-row.is-done .goal-text')?.textContent==='复习今日错题'`,
+      ),
+    );
+    await js(
+      `(()=>{const n=document.querySelector('#journal');n.value='来自经典首页的修改';n.dispatchEvent(new Event('input'));document.querySelector('[data-return-world]').click()})()`,
+    );
+    assert.ok(await wait(ready));
+    await js(`document.querySelector('[data-handbook]').click()`);
+    assert.ok(
+      await wait(
+        `${tome}?.dataset.page==='6' && ${tome}.querySelector('textarea').value==='来自经典首页的修改'`,
+      ),
+    );
+    await js(
+      `(()=>{const n=${tome}.querySelector('textarea');n.value='WASD B · 复习笔记';n.dispatchEvent(new Event('input'));})()`,
+    );
     await js(
       `${tome}.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}))`,
     );
@@ -302,6 +403,11 @@ app.whenReady().then(async () => {
     assert.ok(await wait(`${ds}.destination==='profile' && +${ds}.speed===0`));
     assert.equal(await js(`document.querySelectorAll('[data-route-book]').length`), 1);
     const before = await js(`${ds}.z`);
+    assert.ok(
+      await js(
+        `(()=>{const r=document.querySelector('[data-route-book]').getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>0&&r.bottom<innerHeight*.89;})()`,
+      ),
+    );
     await shot('academy-prompt');
     // 开书到完成导航约 2.9 秒真实时间；慢速 runner 上单次 executeJavaScript 往返可能超过
     // 一秒，分两次投递 E 与 Esc 时翻书可能已经自动进入个人页面，因此在同一任务内原子投递。
@@ -375,7 +481,8 @@ app.whenReady().then(async () => {
     );
     await shot('academy-receipt');
     await js(`document.querySelector('[data-ui-toggle]').click()`);
-    await shot('academy-growth');
+    await js(`document.querySelector('.astrolabe-bar [data-leaf="0"]').click()`);
+    await atlasShot('academy-growth');
     await js(`document.querySelector('[data-ui-toggle]').click()`);
     assert.ok(await wait(`${ds}.mode==='third'&&${ds}.outfit==='suit'&&${ds}.z==='${before}'`));
     await key('KeyS', false);
@@ -396,7 +503,12 @@ app.whenReady().then(async () => {
     await key('KeyV', false);
     await js(`document.querySelector('[data-skip]').click()`);
     assert.ok(await wait(`+${ds}.eye===1`));
-    await js(`App.go('home')`);
+    assert.equal(
+      await js(
+        `(()=>{const host=document.querySelector('.sky-world');App.go('home');return host.dataset.audio})()`,
+      ),
+      'closed',
+    );
     assert.ok(await js(`!document.querySelector('.sky-world')`));
     const settings = async (start) => {
       await js(
@@ -488,6 +600,77 @@ app.whenReady().then(async () => {
       ),
     );
     console.log('world preferences reload and context loss OK');
+    await js(`document.querySelector('#academy-entry').click()`);
+    assert.ok(await wait(ready));
+    await key('KeyP');
+    await key('KeyP', false);
+    assert.ok(await wait(`${ds}.catMode==='free'`));
+    await life('lead');
+    await life('pick');
+    await life('fruit');
+    assert.ok(await wait(`Store.data.pet.academyLife.used===1 && Store.data.pet.affection===4`));
+    await life('collar1');
+    await life('home');
+    await life('rug');
+    await life('lamp');
+    assert.ok(await wait(`${ds}.lamp==='false'`));
+    await life('rest');
+    assert.ok(await wait(`${ds}.cat==='sleep' && ${ds}.detail==='home'`));
+    await shot('life-lodge');
+    await life('room');
+    assert.equal(await js(`+${ds}.coins`), 20);
+    assert.ok(await js(`document.querySelector('[data-life="bed"]').disabled`));
+    await shot('room-shop');
+    await life('lie');
+    assert.ok(await wait(`${ds}.posture==='bed'`));
+    await shot('room-basic');
+    await key('Space');
+    await key('Space', false);
+    assert.ok(await wait(`!${ds}.posture`));
+    const openRoom = async () => {
+      await key('KeyP');
+      await key('KeyP', false);
+      await life('room');
+    };
+    await openRoom();
+    await life('chair');
+    await life('chair');
+    assert.ok(await wait(`+${ds}.coins===0`));
+    await life('sit');
+    assert.ok(await wait(`${ds}.posture==='chair'`));
+    await shot('room-sit');
+    await js(`document.querySelector('.sky-stand').click()`);
+    await js(
+      `for(const d of Store.weekStats().slice(0,2)){Object.assign(Store.bucket(d.key),{reviewed:10,focusMin:15})}Promise.resolve(Store.save(true)).then(()=>true)`,
+    );
+    await openRoom();
+    assert.equal(await js(`+${ds}.coins`), 40);
+    await life('bed');
+    await life('bed');
+    assert.ok(await wait(`+${ds}.coins===0`));
+    await life('flip');
+    await life('lie');
+    assert.ok(await wait(`${ds}.posture==='bed'`));
+    await shot('room-lie');
+    await key('Space');
+    await key('Space', false);
+    assert.ok(await wait(`!!document.querySelector('.sky-use-room:not([hidden])')`));
+    await key('KeyF');
+    await key('KeyF', false);
+    assert.ok(await wait(`!!${ds}.posture`));
+    await restart();
+    assert.ok(await wait(ready));
+    assert.ok(
+      await js(
+        `Store.data.pet.academyLife.used===1 && Store.data.pet.academyLife.picked===1 && Store.data.pet.academyLife.collar===1 && Store.data.pet.academyLife.rug===1 && Store.data.pet.academyLife.lamp===false && Store.data.pet.affection===4`,
+      ),
+    );
+    assert.ok(
+      await js(
+        `['bed','chair','cover','seat','flip'].every(k=>Store.data.pet.academyLife.room[k]===true)`,
+      ),
+    );
+    console.log('life and furnishings saved and restored');
     console.log('world OK');
     app.exit(0);
   } catch (e) {

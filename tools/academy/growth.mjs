@@ -87,7 +87,10 @@ export function growth(scene, host, tr, labels, signal, saved) {
     shortcut.className = 'sky-quest-toggle';
     shortcut.type = 'button';
     shortcut.textContent = tr(`每日任务 ${done}/2  ›`, `Daily tasks ${done}/2  ›`);
-    shortcut.onclick = () => host.querySelector('[data-ui-toggle]').click();
+    shortcut.onclick = () => {
+      host.querySelector('[data-ui-toggle]').click();
+      host.querySelector('[data-leaf="0"]')?.click();
+    };
     panel.append(shortcut);
     let index = 0;
     function gem(x, y, z, r, color) {
@@ -142,7 +145,7 @@ export function growth(scene, host, tr, labels, signal, saved) {
       button.dataset.lit = String(n > 0);
       const rank = levels[id].level;
       button.title = `Lv.${rank} · ${tiers[rank]} · ${units[i]} ${n}`;
-      button.textContent = labels[id] + (rank ? ' · ' + rank : '');
+      button.querySelector('span').textContent = labels[id] + (rank ? ' · ' + rank : '');
       panel.querySelector(`[data-island="${id}"]`).title = button.title;
       panel
         .querySelector(`[data-island="${id}"]`)
@@ -162,6 +165,7 @@ export function growth(scene, host, tr, labels, signal, saved) {
     const store = window.Store,
       p = progress(store?.data, store?.dayKey?.());
     p.tasks = quests(p, store?.weekStats?.(), store?.data?.settings?.weeklyGoalMin);
+    p.picked = store?.data?.pet?.academyLife?.picked || 0;
     const stamp = JSON.stringify(p);
     if (key === stamp) return false;
     key = stamp;

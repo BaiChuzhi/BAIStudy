@@ -96,6 +96,8 @@
       if (session?.host !== host) return;
       stop();
       if (automatic) window.App.go('home');
+      else if (host.dataset.homeChanged && window.App.currentRoute?.() === 'home')
+        window.App.render();
     };
     const fail = () => {
       if (session?.host !== host) return;
@@ -123,7 +125,8 @@
       }
       bookmark = snapshot;
       stop();
-      window.App.go(id);
+      if (snapshot.chapter) window.App.go(id, snapshot.params);
+      else window.App.go(id);
       const back = document.createElement('button');
       back.className = 'sky-enter sky-return';
       back.dataset.returnWorld = '';

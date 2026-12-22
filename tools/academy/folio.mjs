@@ -1,4 +1,3 @@
-/* global window */
 import * as T from 'three';
 const inks = {
   tree: '#88611b',
@@ -123,71 +122,5 @@ export function dust(book) {
       m.setMatrixAt(i, o.matrix);
     }
     m.instanceMatrix.needsUpdate = true;
-  };
-}
-export function sound(signal) {
-  let ctx,
-    queue = [];
-  const silence = () => {
-    for (const o of queue) o.stop();
-    queue = [];
-  };
-  signal.addEventListener(
-    'abort',
-    () => {
-      silence();
-      ctx?.close();
-    },
-    { once: true },
-  );
-  return {
-    silence,
-    play() {
-      if (window.Store?.data?.settings?.sound === false || !window.AudioContext) return;
-      try {
-        ctx ??= new window.AudioContext();
-        ctx.resume().catch(() => {});
-        silence();
-        const start = ctx.currentTime;
-        for (const [lag, hz, dur, level] of [
-          [0.05, 340, 0.34, 0.105],
-          [0.68, 740, 0.32, 0.084],
-          [1, 2050, 0.29, 0.038],
-          [1.12, 2800, 0.25, 0.033],
-          [1.25, 3400, 0.3, 0.026],
-          [1.84, 659, 0.62, 0.024],
-          [1.95, 988, 0.61, 0.012],
-        ]) {
-          const when = start + lag,
-            env = ctx.createGain();
-          let src;
-          if (lag < 1.8) {
-            const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
-            const v = b.getChannelData(0);
-            for (let i = 0; i < v.length; i++) v[i] = Math.random() * 2 - 1;
-            src = ctx.createBufferSource();
-            src.buffer = b;
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.setValueAtTime(hz, when);
-            filter.frequency.exponentialRampToValueAtTime(hz * 0.51, when + dur);
-            src.connect(filter).connect(env);
-          } else {
-            src = ctx.createOscillator();
-            src.frequency.value = hz;
-            src.connect(env);
-          }
-          env.gain.setValueAtTime(0, when);
-          env.gain.linearRampToValueAtTime(level, when + dur * 0.19);
-          env.gain.exponentialRampToValueAtTime(0.00001, when + dur);
-          env.connect(ctx.destination);
-          src.start(when);
-          src.stop(when + dur);
-          queue.push(src);
-        }
-      } catch {
-        silence();
-      }
-    },
   };
 }

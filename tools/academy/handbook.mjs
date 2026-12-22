@@ -51,6 +51,7 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
     notice;
   function save(force = false) {
     if (S.writeBlocked) return;
+    host.dataset.homeChanged = 'true';
     const rev = ++revision;
     dirty = true;
     if (notice) notice.textContent = tr('保存中…', 'Saving…');
@@ -74,10 +75,11 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
     el(r, 'b', b);
     return r;
   }
-  function route(parent, id, text = title(id)) {
+  const home = window.Luma.get('home').daily;
+  function route(parent, id, text = title(id), params) {
     const b = btn(parent, text, () => {
       close();
-      enter(id);
+      enter(id, params, page + 1);
     });
     b.dataset.tomeRoute = id;
     b.disabled = !window.Luma.get(id);
@@ -88,13 +90,13 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
     const caption = el(body, 'label', day + ' · ' + tr('与首页共享', 'Shared with Home'));
     const note = el(caption, 'textarea');
     note.dataset.tomeNote = '';
+    note.maxLength = 600;
     note.value = S.data.notes[day] || '';
     note.readOnly = blocked;
     note.placeholder = tr('记下今天的收获或疑问…', 'What did you learn today?');
     note.oninput = () => {
       if (blocked) return;
-      S.data.notes[day] = note.value;
-      S.touch();
+      home.note(day, note.value);
       save();
     };
     const bar = el(body, 'div', null, 'tome-line');
@@ -109,7 +111,7 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
     const form = el(body, 'form');
     const task = el(form, 'input');
     task.placeholder = tr('添加待办…', 'New task…');
-    task.maxLength = 150;
+    task.maxLength = 60;
     task.disabled = blocked;
     task.setAttribute('aria-label', task.placeholder);
     el(form, 'button', tr('添加', 'Add')).disabled = blocked;
@@ -123,10 +125,10 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
         check.type = 'checkbox';
         check.checked = !!g.done;
         check.disabled = blocked;
-        el(line, 'span', g.builtinKey ? window.t(g.builtinKey) : g.text);
+        el(line, 'span', home.goalText(g));
         check.onchange = () => {
           if (blocked) return;
-          g.done = check.checked;
+          home.check(g, check.checked);
           save(true);
         };
       }
@@ -134,13 +136,14 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
     form.onsubmit = (e) => {
       e.preventDefault();
       if (blocked || !task.value.trim()) return;
-      S.data.goals.unshift({ id: S.uid(), text: task.value.trim(), done: false });
+      home.add(task.value);
       task.value = '';
       refresh();
       save(true);
       task.focus();
     };
     refresh();
+    route(body, 'home', tr('在首页继续编辑 →', 'Continue on Home →'));
   }
   function show(i) {
     if (i < 0 || i >= 6) return;
@@ -161,8 +164,43 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
       week = S.weekStats(),
       levels = ranks(p.islands);
     if (i === 0) {
-      const tasks = quests(p, week, S.data.settings.weeklyGoalMin);
+      const plan = home.plan(),
+        weekly = home.weeklyProgress();
+      const tasks = quests(p, week, weekly.target);
+      tasks[2].done = weekly.done;
+      const quick = el(body, 'div', null, 'tome-routes');
+      const pending = S.data.goals.filter((g) => g && !g.done);
+      route(quick, 'home', tr('今日首页', 'Home'));
+      route(
+        quick,
+        'study',
+        plan.due
+          ? tr(`复习到期 ${plan.due} 张`, `Review ${plan.due} due`)
+          : tr('浏览卡组', 'Study decks'),
+        home.review(plan.dueByDeck),
+      );
+      if (plan.newCardIds.length)
+        route(
+          quick,
+          'micro',
+          tr(`新学 ${plan.newCardIds.length} 张`, `Learn ${plan.newCardIds.length}`),
+          home.micro(plan.newCardIds),
+        );
+      route(quick, 'focus', tr('开始专注', 'Start focus'), { start: true });
+      btn(
+        body,
+        tr(`首页待办 · ${pending.length} 项未完成 →`, `${pending.length} open tasks →`),
+        () => show(5),
+      ).className = 'tome-todo';
       el(body, 'p', day + ' · ' + tr(`累计开花 ${p.flowers} 朵`, `${p.flowers} blooms`));
+      el(
+        body,
+        'p',
+        tr(
+          '每日两项委托各奖励 10 学园币。按 P 打开小屋装修兑换家具。',
+          'Each daily quest earns 10 coins. Close the book and press P for furnishings.',
+        ),
+      );
       tasks.forEach((q, j) => {
         const r = row(
           tr(
@@ -171,16 +209,25 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
           )[j],
           `${q.done} / ${q.goal}`,
         );
-        route(r, q.route, q.complete ? tr('已达成', 'Done') : tr('前往 →', 'Go →'));
+        if (q.complete) el(r, 'span', tr('已达成', 'Done'));
+        else
+          route(
+            r,
+            q.route,
+            tr('前往 →', 'Go →'),
+            j === 0 ? home.review(plan.dueByDeck) : undefined,
+          );
       });
-      el(
-        body,
-        'p',
-        tr(
-          '每天复习 10 次、专注 15 分钟各开一朵花。达到周目标时，树下金环点亮。',
-          'Each daily goal earns a bloom. Meet the weekly target to light the halo.',
-        ),
-      );
+      if (plan.dueByDeck.length) {
+        el(body, 'h3', tr('按卡组复习', 'Review by deck'));
+        for (const group of plan.dueByDeck) {
+          const r = row(
+            S.deckTitle(group.deck),
+            window.t('study.due', { n: group.cardIds.length }),
+          );
+          route(r, 'study', tr('复习', 'Review'), home.review([group]));
+        }
+      }
     }
     if (i === 1) {
       el(
@@ -216,6 +263,9 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
         'p',
         tr('选择落脚点，或直接打开学习模块。', 'Travel to an entrance or open a module.'),
       );
+      const others = window.Luma.list({ surface: 'nav' }).filter(
+        (m) => !ids.some((id) => portals[id].routes.includes(m.id)) && m.status === 'live',
+      );
       for (const id of ids) {
         const group = el(body, 'div', null, 'tome-routes');
         const b = btn(group, label(id) + ' ↗', () => {
@@ -224,6 +274,11 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
         });
         b.dataset.warp = id;
         for (const dest of portals[id].routes) route(group, dest);
+      }
+      if (others.length) {
+        el(body, 'h3', tr('经典大厅 · 其他模块', 'Other modules'));
+        const more = el(body, 'div', null, 'tome-routes');
+        for (const m of others) route(more, m.id);
       }
     }
     if (i === 4) {
@@ -272,9 +327,11 @@ export function handbook({ host, tr, labels, stops, title, enter, warp, close, s
   );
   return {
     open() {
-      show(0);
+      const index = Number(host.dataset.resumeChapter || 1) - 1;
+      delete host.dataset.resumeChapter;
+      show(tabs[index] ? index : 0);
       d.showModal();
-      tabs[0].focus();
+      tabs[page].focus();
     },
     hide() {
       if (d.open) {
