@@ -7,10 +7,17 @@
   <img src="assets/brand/png/lockup.png" width="360" alt="BAIStudy" />
 </picture>
 
-**一株会发光的幼苗。简单学习，快乐学习。**
+**在经典首页复习，在 3D 浮空学园看见知识树长大。**
 
-27 项学习能力由 30 个注册模块承载：6 门课程各有中英文版（103 个章节主题、206 个双语章节条目）、8,928 张记忆卡片、
-90 道代码题、12 个逻辑电路关卡、10 款游戏。核心学习与游戏可离线使用；MySQL 镜像为可选联网能力，无账号体系。
+两种界面共享学习进度。无需注册，核心功能可离线使用。
+
+<a href="https://github.com/BaiChuzhi/BAIStudy/releases/download/academy-20261222-preview/BAIStudy-2.1.0-Academy-20261222-x64-Setup.exe"><img src="docs/brand/download-windows.svg" width="340" alt="下载 Windows x64 预览版安装包" /></a>
+
+**Windows 10 / 11 · x64 · 245 MiB**　[版本说明与 SHA-256 校验值](https://github.com/BaiChuzhi/BAIStudy/releases/tag/academy-20261222-preview)
+
+<sub>2.1.0 浮空学园预览版 · 安装包未签名，Windows 可能提示未知发布者。安装使用无需 Node.js。</sub>
+
+![浮空学园全景：六座岛屿围绕中央知识树，云海上有栈桥相连](docs/screenshots/academy-overview.jpg)
 
 <img alt="Electron 33" src="https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white" />
 <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?logo=windows11&logoColor=white" />
@@ -27,7 +34,18 @@
 
 </div>
 
-![首页：四个数字、三张「接下来」、四块「这里有什么」](docs/screenshots/home.jpg)
+## 浮空学园实机截图
+
+| 探索七座浮岛 | 打开今天的学习计划 |
+| :--: | :--: |
+| ![八向学园星盘](docs/screenshots/academy-compass.jpg) | ![学园之书的今日委托与复习入口](docs/screenshots/academy-journal.jpg) |
+| 按 **M** 打开星盘，选择一个方位俯瞰学园。 | 按 **B** 翻开学园之书，复习到期卡片或开始专注。 |
+| ![知识树下与橘猫互动](docs/screenshots/academy-cat.jpg) | ![用学园币兑换小屋家具](docs/screenshots/academy-lodge.jpg) |
+| 在树下遇见橘猫，走近后按 **P** 摸摸它。 | 每天复习 10 次、专注 15 分钟，各得 10 学园币，可用来换家具。 |
+
+想直接开始学习？在「设置 → 启动与世界」选择经典首页，笔记、待办和复习进度都会保留。
+
+![经典首页：学习数据、今日计划与课程入口](docs/screenshots/home.jpg)
 
 ## 它是什么
 
@@ -77,6 +95,10 @@
 | 代码模块 | **30 个注册模块**：11 nav、18 hidden、1 footer；目录文件数不等同于注册模块数 | `core/kernel.js` + `modules/*/index.js` |
 
 ## 快速开始
+
+**安装使用：** 在 [GitHub Releases](https://github.com/BaiChuzhi/BAIStudy/releases/tag/academy-20261222-preview) 的 Assets 中选择 `BAIStudy-2.1.0-Academy-20261222-x64-Setup.exe`，无需下载 Source code。
+
+**从源码运行：** 以下步骤仅供开发者使用。
 
 ```bash
 git clone https://github.com/BaiChuzhi/BAIStudy.git
