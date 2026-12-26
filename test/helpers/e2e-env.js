@@ -28,6 +28,8 @@ const { app } = require('electron');
 // skip it (splash.js reads this through preload) and the one assertion that
 // cares about it re-plays it on demand.
 process.env.BAI_SKIP_SPLASH = '1';
+// Legacy suites exercise the classic shell. The world suite tests automatic startup.
+process.env.BAI_CLASSIC_START = '1';
 
 // Timers in a background/occluded window must not be throttled: a suite
 // that waits for a timer-driven UI would otherwise wait longer the busier

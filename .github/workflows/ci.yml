@@ -6,7 +6,7 @@ name: CI
 # Windows, so the runner is Windows — not Linux with xvfb.
 on:
   push:
-    branches: [main, master, 'verify/nsis-*']
+    branches: [main, master, 'verify/nsis-*', 'feature/world-3d-foundation']
   pull_request:
   workflow_dispatch:
 
@@ -209,3 +209,12 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }
           if ((Test-Path $exe) -or (Test-Path $un[0].FullName) -or (Registrations) -or @($links | Where-Object { Test-Path $_ }).Count) { throw 'Uninstall left application files, registration or shortcuts' }
           'Verified real install, installed app and uninstall.' >> $env:GITHUB_STEP_SUMMARY
+      - name: 保存已验证的学园预览安装包
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/world-3d-foundation'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BAIStudy-SkyAcademy-Windows-x64
+          path: release/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

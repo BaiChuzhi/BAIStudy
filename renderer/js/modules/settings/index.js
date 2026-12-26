@@ -137,6 +137,19 @@
         </div>
 
         <div class="settings-grid">
+          <div class="card" id="academy-preferences" style="grid-column:1/-1">
+            <div class="card__head"><span class="card__title">${t('world.title')}</span></div>
+            ${Object.entries(window.Academy.options)
+              .map(
+                ([
+                  key,
+                  values,
+                ]) => `<div class="set-row"><div class="set-row__text"><div class="set-row__title" id="world-label-${key}">${t('world.' + key)}</div></div>
+            <div class="seg" role="group" aria-labelledby="world-label-${key}">${values.map((v) => `<button type="button" data-world-pref="${key}" value="${v}" class="seg__btn ${window.Academy.preferences()[key] === v ? 'is-active' : ''}" aria-pressed="${window.Academy.preferences()[key] === v}">${t('world.' + v)}</button>`).join('')}</div></div>`,
+              )
+              .join('')}
+            <div class="set-row__hint">${t('world.hint')}</div>
+          </div>
           <div class="card">
             <div class="card__head">
               <span class="card__title">${t('settings.language')}</span>
@@ -352,6 +365,18 @@
         btn.addEventListener('click', () => window.App.files.showItem(btn.dataset.showItem));
       });
 
+      el.querySelectorAll('[data-world-pref]').forEach((b) => {
+        b.onclick = () => {
+          const key = b.dataset.worldPref;
+          if (!window.Academy.options[key]?.includes(b.value)) return;
+          s.academy = { ...window.Academy.preferences(), [key]: b.value };
+          el.querySelectorAll(`[data-world-pref="${key}"]`).forEach((x) => {
+            x.classList.toggle('is-active', x === b);
+            x.setAttribute('aria-pressed', String(x === b));
+          });
+          window.Store.save(true);
+        };
+      });
       el.querySelectorAll('[data-lang-set]').forEach((b) => {
         b.addEventListener('click', () => window.App.setLanguage(b.dataset.langSet));
       });

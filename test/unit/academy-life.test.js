@@ -1,0 +1,46 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ready = import('../../tools/academy/life-state.mjs');
+test('furniture ownership survives feeding and free re-equipping', async () => {
+  const { wallet, furnish } = await ready;
+  const { changeLife } = await ready;
+  assert.equal(furnish({}, 1, 'chair'), null);
+  const a = furnish({}, 2, 'chair');
+  assert.equal(wallet(a, 2).coins, 0);
+  assert.equal(furnish(a, 5, 'bed'), null);
+  const b = furnish(a, 6, 'bed');
+  const c = changeLife(b, 100, 'pick', 'tree');
+  assert.equal(wallet(c, 6).coins, 0);
+  assert.equal(wallet(c, 6).room.cover, true);
+  assert.equal(wallet(furnish(c, 6, 'bed'), 6).room.cover, false);
+  assert.equal(wallet(c, 7).coins, 10);
+});
+test('life: one fruit per threshold, location and inventory guards', async () => {
+  const { changeLife, lifeState } = await ready;
+  const p = { affection: 0, food: { kibble: 1, can: 0 } };
+  assert.equal(changeLife(p, 49, 'pick', 'tree'), null);
+  assert.equal(changeLife(p, 50, 'pick', 'home'), null);
+  const a = changeLife(p, 50, 'pick', 'tree');
+  assert.equal(changeLife(a, 50, 'pick', 'tree'), null);
+  assert.equal(lifeState(a, 60).ripe, 1);
+  const b = changeLife(a, 50, 'fruit', '');
+  assert.equal(b.affection, 4);
+  assert.equal(changeLife(b, 50, 'fruit', ''), null);
+  assert.equal(lifeState(b, 50).fruit, 0);
+  assert.equal(p.academyLife, undefined);
+  assert.equal(changeLife(b, 50, 'rug', 'tree'), null);
+  assert.equal(changeLife(b, 50, 'rug', 'home').academyLife.rug, 1);
+});
+test('life: classic food, decay, cap and protected counts', async () => {
+  const { changeLife, lifeState } = await ready;
+  const now = Date.now();
+  const p = { affection: 99, lastFedAt: now - 43200000, food: { can: 1, kibble: 0 } };
+  assert.equal(lifeState(p, 0, now).affection, 96);
+  const fed = changeLife(p, 0, 'can', '', now);
+  assert.equal(fed.affection, 100);
+  assert.equal(fed.food.can, 0);
+  assert.equal(p.food.can, 1);
+  assert.equal(changeLife(fed, 0, 'can', '', now), null);
+  assert.equal(lifeState({ academyLife: { picked: -1, used: 99 } }, 0).fruit, 0);
+});

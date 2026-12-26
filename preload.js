@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('luma', {
    */
   boot: {
     skipSplash: process.env.BAI_SKIP_SPLASH === '1',
+    classicStart: process.env.BAI_CLASSIC_START === '1',
   },
 
   store: {

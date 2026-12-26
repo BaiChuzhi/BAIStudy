@@ -239,6 +239,27 @@ async function exercisePage(report, root, timeout) {
     await click('#onboard-name');
     await send('Input.insertText', { text: name });
     await click('#onboard-begin');
+    await wait('启动进入学园或经典首页', () =>
+      read(`!!document.querySelector('.sky-world,.hero__title')`),
+    );
+    if (await read(`!!document.querySelector('.sky-world')`)) {
+      await wait('学园模型与碰撞加载', () =>
+        read(`document.querySelector('.sky-world')?.dataset.state==='ready'`),
+      );
+      await click('[data-ui-toggle]');
+      await wait('八向星盘可见', () =>
+        read(
+          `document.querySelector('.sky-world nav')?.offsetWidth>0 && document.querySelectorAll('.sky-world [data-stop]').length===8`,
+        ),
+      );
+      await click('.astrolabe-bar [data-leaf="2"]');
+      await wait('行旅设置展开', () =>
+        read(
+          `document.querySelector('[data-leave]')?.offsetWidth>0 && !document.querySelector('.sky-head').getAnimations().some(a=>a.playState==='running')`,
+        ),
+      );
+      await click('[data-leave]');
+    }
     await wait('首页显示引导中输入的名字', () =>
       read(
         `document.querySelector('#onboarding').hidden && document.querySelector('.hero__title em')?.textContent === ${JSON.stringify(name)}`,

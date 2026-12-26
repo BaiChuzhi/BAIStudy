@@ -902,6 +902,8 @@
   /* ------------------------------------------------------------------ */
 
   function mount(el, ctx) {
+    state.offKey?.();
+    state.offMascot?.();
     ctxRef = ctx;
     // The hall's own numbers are computed in hallHtml(); mount only needs the
     // sound flag for the top bar.
@@ -916,6 +918,7 @@
           <header class="lb-top">
             <span class="lb-top__brand">${CREST}<span class="lb-top__name">BAISTUDY</span></span>
             <span class="lb-top__spacer"></span>
+            <button type="button" class="sky-enter" data-world>${t('lobby.world')}</button>
             <div class="lb-tools">
               <button class="lb-tool" data-tool="settings" aria-label="${esc(t('lobby.tool.settings'))}">
                 ${icon('sliders', 20)}<span class="lb-tool__tip">${esc(t('lobby.tool.settings'))}</span>
@@ -954,6 +957,8 @@
       </div>`;
 
     state.root = el.querySelector('#lb-root');
+    const launch = el.querySelector('[data-world]');
+    launch.onclick = () => window.Academy.open();
     state.modal = el.querySelector('#lb-modal');
     document.body.classList.add('is-lobby');
 
@@ -1081,6 +1086,7 @@
     document.addEventListener('keydown', onKey);
     state.offKey = () => document.removeEventListener('keydown', onKey);
 
+    // Academy launch and return are owned by the application shell.
     // Warm the catalog in the background: the library and the two pickers
     // all read it, and waiting for it on click would show a flash of empty.
     loadCatalog().catch(() => {});
